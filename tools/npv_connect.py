@@ -11,13 +11,9 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from npvt_envelope import (
-    MAX_ENVELOPE_BYTES,
-    MalformedEnvelope,
-    UnsupportedVersion,
-    inspect_envelope,
-    parse_envelope,
-)
+from npv_input import inspect_npv, parse_open_configs
+from npvo_profile import translate_open_profile
+from npvt_envelope import MAX_ENVELOPE_BYTES, MalformedEnvelope, UnsupportedVersion
 from xray_profile import ProfileError, prepare_xray_config
 
 ENGINE_ARGS = ("run", "-format", "json", "-config", "stdin:")
@@ -55,10 +51,23 @@ def default_engine():
     return "xray"
 
 
-def load_profile(data, decoder):
+def load_profile(data, decoder=None, profile=None):
     if data.lstrip().startswith(b"{"):
+        if profile is not None:
+            raise CommandError("profile_selection_not_applicable")
         return data
-    parse_envelope(data)
+    if data.startswith(b"NPVO1\n"):
+        entries = parse_open_configs(data)
+        if profile is None:
+            if len(entries) != 1:
+                raise CommandError("profile_selection_required")
+            profile = 1
+        if not 1 <= profile <= len(entries):
+            raise CommandError("profile_out_of_range")
+        return translate_open_profile(entries[profile - 1])
+    inspect_npv(data)
+    if profile is not None:
+        raise CommandError("profile_selection_not_applicable")
     if decoder is None:
         raise CommandError("needs_authorized_decoder")
     program = executable(decoder)
@@ -177,7 +186,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("inspect", "check", "connect"))
     parser.add_argument("file", type=Path)
-    parser.add_argument("--decoder", help="explicitly trusted local NPVT decoder executable")
+    parser.add_argument("--decoder", help="explicitly trusted local decoder for protected NPV")
+    parser.add_argument("--profile", type=int, help="1-based profile index in an open NPVO1 export")
     parser.add_argument("--xray", default=default_engine(), help="Xray executable path")
     parser.add_argument("--port", type=int, default=10808, help="loopback SOCKS port")
     parser.add_argument("--probe", type=probe_url, help="HTTP(S) test URL reached through the proxy")
@@ -188,15 +198,17 @@ def main(argv=None):
     try:
         with args.file.open("rb") as source:
             data = source.read(MAX_ENVELOPE_BYTES + 1)
+        if len(data) > MAX_ENVELOPE_BYTES:
+            raise MalformedEnvelope("input exceeds size limit")
         if args.action == "inspect":
             if data.lstrip().startswith(b"{"):
                 prepare_xray_config(data, args.port)
                 result = {"status": "xray_profile"}
             else:
-                result = inspect_envelope(data)
+                result = inspect_npv(data)
             print(json.dumps(result))
             return 0
-        document = load_profile(data, args.decoder)
+        document = load_profile(data, args.decoder, args.profile)
         config = prepare_xray_config(document, args.port)
         engine = executable(args.xray)
         check_profile(engine, config)
