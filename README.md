@@ -88,10 +88,12 @@ authorized portable decoder or an export in a supported format.
   through its file picker. One profile measured 559 ms in the app and reached
   `CONNECTED` with the app reporting flowing traffic. The test VPN was then
   disconnected.
-- On Linux x64, Xray v26.9.9 passed configuration validation and carried an
-  HTTP request via SOCKS5 to a controlled loopback endpoint. The listener
-  closed after the probe. The decoder interface also passed a synthetic
-  envelope and stub-decoder test.
-- The upstream Linux and Windows x64 archive hashes were checked against the
-  release metadata. Windows execution and a desktop connection using the
-  real sample remain pending.
+- A Bubblewrap desktop sandbox mounted the project read-only and exposed
+  only loopback networking. Native Linux x64 Xray v26.9.9 validated the profile,
+  carried an HTTP request through SOCKS5 and closed the listener after the
+  probe. A synthetic NPVT envelope exercised the decoder interface through
+  the same sandbox. The real sample returned `needs_authorized_decoder`.
+- The same isolated loopback test passed with the Windows x64 Xray executable
+  under Wine. Native Windows and a desktop connection using the real sample
+  remain pending. The Linux and Windows x64 archive hashes were checked
+  against the upstream release metadata.
