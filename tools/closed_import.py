@@ -33,7 +33,7 @@ def open_npvt(data: bytes, apk: str):
 
 
 def check_lock(lock):
-    """Reject restrictions that cannot be established on this desktop host."""
+    """Validate lock metadata without enforcing legacy import restrictions."""
     if not isinstance(lock, dict):
         raise ImportErrorSafe("invalid_lock")
     supported = {"version", "isLocked", "onlyMobileNetwork", "expiryDate", "message",
@@ -48,16 +48,14 @@ def check_lock(lock):
     for key in ("isLocked", "onlyMobileNetwork"):
         if type(lock.get(key, False)) is not bool:
             raise ImportErrorSafe("invalid_lock")
-    if lock.get("onlyMobileNetwork", False):
-        raise ImportErrorSafe("mobile_network_required")
-    for key, status in (("password", "passphrase_required"),
-                        ("deviceIds", "device_restriction"),
-                        ("expiryDate", "expiry_not_verified")):
+    restricted = bool(lock.get("onlyMobileNetwork", False))
+    for key in ("password", "deviceIds", "expiryDate"):
         value = lock.get(key, "")
         if not isinstance(value, str):
             raise ImportErrorSafe("invalid_lock")
         if _text(value):
-            raise ImportErrorSafe(status)
+            restricted = True
+    return restricted
 
 
 def profile_to_xray(entry):

@@ -33,14 +33,19 @@ def main(argv=None):
         if data.startswith(b"NPVS"):
             raise CommandError("npvs_decoder_unavailable")
         entries, lock = open_npvt(data, args.apk)
-        check_lock(lock)
+        restricted = check_lock(lock)
         if args.action == "inspect":
-            print(json.dumps({"status": "imported", "profile_count": len(entries)}))
+            for entry in entries:
+                restricted = check_lock(entry.get("lockConfig", {})) or restricted
+            print(json.dumps({"status": "imported", "profile_count": len(entries),
+                              "restrictions_ignored": restricted}))
             return 0
         if args.profile is None or not 1 <= args.profile <= len(entries):
             raise CommandError("profile_selection_required")
         entry = entries[args.profile - 1]
-        check_lock(entry.get("lockConfig", {}))
+        restricted = check_lock(entry.get("lockConfig", {})) or restricted
+        if restricted:
+            print(json.dumps({"warning": "restrictions_ignored"}), file=sys.stderr)
         config = prepare_xray_config(profile_to_xray(entry), args.port, allow_insecure_tls=True)
         outbound = json.loads(config)["outbounds"][0]
         if outbound.get("streamSettings", {}).get("tlsSettings", {}).get("allowInsecure") is True:
