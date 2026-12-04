@@ -36,7 +36,7 @@ def _constant(_value):
     raise ProfileError("Invalid profile JSON")
 
 
-def _validate_tree(value, depth=0):
+def _validate_tree(value, depth=0, allow_insecure_tls=False):
     if depth > 16:
         raise ProfileError("Profile settings are too deeply nested")
     if isinstance(value, dict):
@@ -46,21 +46,21 @@ def _validate_tree(value, depth=0):
             name = key.lower().replace("_", "").replace("-", "")
             if name in _FORBIDDEN_KEYS or name.endswith("file"):
                 raise ProfileError("Unsupported profile setting")
-            if name == "allowinsecure" and item is not False:
+            if name == "allowinsecure" and item is not False and not (allow_insecure_tls and item is True):
                 raise ProfileError("Insecure TLS is not supported")
-            _validate_tree(item, depth + 1)
+            _validate_tree(item, depth + 1, allow_insecure_tls)
     elif isinstance(value, list):
         if len(value) > 128:
             raise ProfileError("Profile settings are too large")
         for item in value:
-            _validate_tree(item, depth + 1)
+            _validate_tree(item, depth + 1, allow_insecure_tls)
     elif isinstance(value, float) and not math.isfinite(value):
         raise ProfileError("Invalid profile setting")
     elif not isinstance(value, (str, int, float, bool, type(None))):
         raise ProfileError("Invalid profile setting")
 
 
-def prepare_xray_config(document: bytes, socks_port: int) -> bytes:
+def prepare_xray_config(document: bytes, socks_port: int, *, allow_insecure_tls=False) -> bytes:
     """Return a JSON config with one local SOCKS inbound and one proxy outbound.
 
     Only the selected outbound's settings, streamSettings, and mux are copied.
@@ -110,7 +110,7 @@ def prepare_xray_config(document: bytes, socks_port: int) -> bytes:
             if key == "streamSettings" and not set(source[key]).issubset(_STREAM_KEYS):
                 raise ProfileError("Unsupported stream setting")
             outbound[key] = source[key]
-    _validate_tree(outbound)
+    _validate_tree(outbound, allow_insecure_tls=allow_insecure_tls)
     config = {
         "log": {"loglevel": "none"},
         "inbounds": [{"listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
