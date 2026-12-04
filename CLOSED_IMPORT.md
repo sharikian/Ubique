@@ -12,7 +12,8 @@ npv-closed-import connect profile.npvt --profile 1 --xray /path/to/xray --probe 
 
 The connection uses a loopback SOCKS proxy and `curl` for the HTTP probe.
 It does not configure a system VPN. The importer keeps decoded configurations
-in memory and does not print them. It rejects restrictions it cannot evaluate.
+in memory and does not print them. It does not enforce legacy password, device,
+expiration, or mobile-network restrictions; it reports when they are present.
 NPVS5 is not implemented. Some profiles require an Xray version supporting
 their original TLS settings; the importer warns when certificate verification
 is disabled by the profile. An Xray release may reject such a profile.
