@@ -38,6 +38,10 @@ segments. It still returns status 4 at the 32-byte integrity comparison.
 During that execution, reads of the mapped Go library did not overlap the
 standard ELF relocation destinations. This observation covers only that
 execution and does not rule out packed relocations or initialization effects.
+Another local experiment, `vendor/analysis/npvs/arm_loader_full_experimental.py`,
+maps the entire Go BSS and approximates anonymous and RELRO mappings. It also
+returned status 4. The actual Android process map and initialization remain
+unverified; this result does not establish that the package is invalid.
 
 Two isolated, experimental NPVS primitives are in `tools/npvs_metadata.py`
 and `tools/npvs_wrapped_key.py` (dependencies: `requirements-npvs.txt`). They
