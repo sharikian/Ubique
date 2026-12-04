@@ -43,3 +43,7 @@ Two isolated, experimental NPVS primitives are in `tools/npvs_metadata.py`
 and `tools/npvs_wrapped_key.py` (dependencies: `requirements-npvs.txt`). They
 are not connected to the importer and have only been exercised with synthetic
 inputs; the envelope, derivation and full document path remain unverified.
+
+`tools/npvs_envelope.py` implements structural NPVS5 framing and bounds from
+static disassembly of `parseCompactHeader`. The local protected sample parses
+as method 2, with no recipients. This does not authenticate or decrypt it.
