@@ -74,11 +74,13 @@ def _stream(fields):
                 raise ProfileError("Invalid TCP HTTP Host header")
             request["headers"] = {"Host": hosts}
         stream["tcpSettings"] = {"header": {"type": "http", "request": request}}
-    elif header_type != "none" or host or path:
+    elif header_type != "none" or path:
         raise ProfileError("Unsupported TCP header settings")
 
     fingerprint = fields.get("fingerPrint", "")
-    sni = fields.get("sni", "")
+    # Android uses the TCP host as a fallback server name for TLS/REALITY,
+    # even when the TCP header itself is disabled.
+    sni = fields.get("sni", "") or (host if network in {"tcp", "raw"} else "")
     public_key = fields.get("publicKey", "")
     short_id = fields.get("shortId", "")
     if security == "tls":
@@ -90,14 +92,16 @@ def _stream(fields):
         if fingerprint:
             stream["tlsSettings"]["fingerprint"] = fingerprint
     elif security == "reality":
+        if not sni:
+            raise ProfileError("Missing open profile server name")
         settings = {
-            "serverName": _nonempty(fields, "sni"),
+            "serverName": sni,
             "fingerprint": _nonempty(fields, "fingerPrint"),
             "publicKey": _nonempty(fields, "publicKey"),
             "shortId": short_id,
         }
         stream["realitySettings"] = settings
-    elif security != "none" or sni or fingerprint or public_key or short_id:
+    elif security != "none" or fields.get("sni") or fingerprint or public_key or short_id:
         raise ProfileError("Unsupported open profile security settings")
     return stream
 
@@ -123,8 +127,13 @@ def translate_open_profile(entry: dict) -> bytes:
     for key in ("tlsAllowInsecure", "insecure", "persistJson"):
         if type(profile.get(key, False)) is not bool:
             raise ProfileError("Invalid open profile flag")
-        if profile.get(key):
-            raise ProfileError("Insecure TLS is not supported" if key != "persistJson" else "Saved JSON requires a separate importer")
+    if profile.get("persistJson"):
+        raise ProfileError("Saved JSON requires a separate importer")
+    # Android gives tlsAllowInsecure precedence over the legacy insecure flag.
+    # The current desktop Xray rejects insecure TLS, so fail explicitly.
+    insecure = profile.get("tlsAllowInsecure", profile.get("insecure", False))
+    if insecure and _text(profile.get("security", "")) != "reality":
+        raise ProfileError("Insecure TLS is not supported")
 
     ignored = {"addedTime", "configType", "insecure", "persistJson", "remarks", "tlsAllowInsecure"}
     fields = {key: _text(value) for key, value in profile.items() if key not in ignored}
