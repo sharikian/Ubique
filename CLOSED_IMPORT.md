@@ -22,3 +22,12 @@ Build with Python, JADX, the local Android APK, and the dependencies in
 on the target OS; `--export-tables` and `--tables` can pass the extracted
 build input between build environments. Keep that input out of version control.
 The binaries are not a claim of full Android import compatibility.
+
+NPVS investigation: the recovered ARM entry checks its caller's mapped ELF
+and reads the installed split APK. A Unicorn experiment using an isolated
+synthetic process map progressed past locating the Go ELF and loading both
+native libraries, but returned status 4 at the subsequent native check. This
+is not an Android runtime and does not establish a working NPVS decoder.
+The local, untracked `vendor/analysis/npvs/arm_harness_experimental.py`
+retains the partial experiment; it requires Unicorn, pyelftools and the local
+APK artifacts. It uses synthetic inputs and must not be used as a decoder.
