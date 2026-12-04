@@ -1,0 +1,2 @@
+# Experimental NPVS cryptographic primitives; not required by the NPVT CLI.
+cryptography==48.0.0
