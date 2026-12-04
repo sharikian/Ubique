@@ -31,3 +31,15 @@ is not an Android runtime and does not establish a working NPVS decoder.
 The local, untracked `vendor/analysis/npvs/arm_harness_experimental.py`
 retains the partial experiment; it requires Unicorn, pyelftools and the local
 APK artifacts. It uses synthetic inputs and must not be used as a decoder.
+
+A follow-up harness `vendor/analysis/npvs/arm_harness_diagnostic.py` models
+separate descriptors, file-backed mappings, and maps derived from ELF load
+segments. It still returns status 4 at the 32-byte integrity comparison.
+During that execution, reads of the mapped Go library did not overlap the
+standard ELF relocation destinations. This observation covers only that
+execution and does not rule out packed relocations or initialization effects.
+
+Two isolated, experimental NPVS primitives are in `tools/npvs_metadata.py`
+and `tools/npvs_wrapped_key.py` (dependencies: `requirements-npvs.txt`). They
+are not connected to the importer and have only been exercised with synthetic
+inputs; the envelope, derivation and full document path remain unverified.
