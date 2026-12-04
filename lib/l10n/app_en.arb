@@ -1,0 +1,3054 @@
+{
+  "desktopSystemProxyInactive": "System proxy not managed by OneXray",
+  "desktopAllViaProxy": "All proxy traffic",
+  "desktopAllViaProxyDescription": "Route all proxy requests through the selected servers.",
+  "desktopCaptureMode": "Connection mode",
+  "desktopVpnTunnel": "VPN tunnel",
+  "desktopLocalProxy": "Local proxy",
+  "desktopProxyPort": "Proxy port",
+  "desktopAutoSystemProxy": "Set system proxy automatically",
+  "desktopProxyManualHint": "Set the HTTP or SOCKS5 address in the apps you want to proxy. Clear those settings before stopping the proxy.",
+  "desktopSystemProxyUnavailable": "Unavailable on this system",
+  "desktopSystemProxyActive": "System proxy configured",
+  "desktopProxyHttp": "HTTP / HTTPS",
+  "desktopProxySocks": "SOCKS5",
+  "desktopProxyRunning": "Running",
+  "desktopProxyStopped": "Stopped",
+  "desktopCopyProxyAddress": "Copy proxy address",
+  "desktopProxyPortConflict": "The local proxy port conflicts with LAN sharing.",
+  "tunnelDeleteVpnConfiguration": "Delete VPN configuration",
+  "tunnelUninstallSystemExtension": "Uninstall system extension",
+  "tunnelVpnRemovalChecking": "Checking VPN configuration…",
+  "tunnelVpnRemovalEditionFailed": "Could not identify the VPN edition",
+  "tunnelDeleteVpnConfigurationConfirmation": "This stops the VPN and deletes OneXray's VPN configuration from system settings. Your servers and app settings are kept. You will need to allow VPN access again the next time you connect.",
+  "tunnelUninstallSystemExtensionConfirmation": "This stops the VPN, deletes OneXray's VPN configuration and uninstalls its system extension. Your servers and app settings are kept. macOS may ask for administrator authentication and require a restart. You will need to approve the system extension and VPN access again the next time you connect.",
+  "tunnelVpnConfigurationRemoved": "VPN configuration deleted.",
+  "tunnelSystemExtensionRemoved": "VPN configuration and system extension removed.",
+  "tunnelSystemExtensionRestartRequired": "Restart your Mac to finish uninstalling the system extension.",
+  "tunnelVpnRemovalFailed": "VPN removal failed",
+  "configurationContentTitle": "Configuration content",
+  "connectionSessionTitle": "This session",
+  "connectionSessionDuration": "Duration",
+  "tunnelIpv6Enabled": "IPv6 enabled",
+  "tunnelIpv6Disabled": "IPv6 disabled",
+  "tunnelSystemCapture": "System capture",
+  "tunnelPresets": "Presets",
+  "tunnelApnsPreset": "Route APNs through proxy",
+  "tunnelApnsPresetDescription": "Captures all traffic and sends Apple push notifications through your current proxy.",
+  "tunnelApnsPresetRequiresIos": "Requires iOS or iPadOS 16.4 or later.",
+  "tunnelApnsPresetUnavailableForConfiguration": "Unavailable for the current routing configuration.",
+  "tunnelApnsPresetApplied": "Applied to this connection",
+  "tunnelApnsPresetPendingSave": "Save to apply",
+  "tunnelApnsPresetManaged": "Managed by the APNs proxy preset",
+  "tunnelApnsPresetTurnOff": "Turn off APNs proxy preset",
+  "tunnelApnsPresetEnableReconnect": "Enable and reconnect",
+  "tunnelApnsPresetDisableReconnect": "Disable and reconnect",
+  "tunnelApnsPresetCellularDisconnect": "Your On Demand rule disconnects the VPN on cellular.",
+  "tunnelConnectionParameters": "Connection parameters",
+  "tunnelCurrentPlatform": "Current platform",
+  "subscriptionInformationTitle": "Subscription information",
+  "settingsAppLanguage": "App language",
+  "settingsDockIcon": "Dock icon",
+  "settingsHomeScreenIcon": "Home Screen icon",
+  "settingsManualConnection": "Connect manually",
+  "settingsAppearanceAndLanguage": "Appearance & language",
+  "settingsStartupAndSystem": "Startup & system",
+  "pageTunnelDescription": "System capture, tunnel networking and platform policies.",
+  "pageXrayDescription": "Core runtime, diagnostics and connection resources.",
+  "pageRoutingDescription": "Choose traffic handling or manage routing profiles.",
+  "headerSwitchToLight": "Switch to light theme",
+  "headerSwitchToDark": "Switch to dark theme",
+  "navigationWorkspace": "Workspace",
+  "navigationSystemAndCore": "System & core",
+  "serverDialingTitle": "Server dialing",
+  "serverDialingDomainStrategy": "Domain resolution",
+  "serverDialingSystem": "System default",
+  "serverDialingUseIp": "IPv4 + IPv6",
+  "serverDialingIpv4First": "IPv4 first",
+  "serverDialingIpv6First": "IPv6 first",
+  "serverDialingHappyEyeballsUnavailable": "Requires IPv6 and System default or IPv4 + IPv6.",
+  "serverDialingScopeHelp": "Applies to server connections in Smart, Custom and All VPN modes. Raw JSON, advanced templates and provider configurations keep their own settings.",
+  "serverDialingFallbackHelp": "Use strategies prefer the selected IP family. If Core DNS cannot resolve the server, Xray may fall back to system resolution; these settings do not strictly block the other IP family.",
+  "serverDialingDnsHelp": "Explicit strategies and Happy Eyeballs resolve servers directly through tunnel DNS. Routing DNS settings remain separate.",
+  "serverDialingHappyEyeballsHelp": "Happy Eyeballs races IPv4 and IPv6 TCP connections. Available with IPv6 enabled and System default or IPv4 + IPv6 selected. Other strategies retain this preference without applying it.",
+  "serverDialingIpv6Help": "With IPv6 disabled, explicit strategies use IPv4. System default remains unchanged, and IPv6 address literals are still allowed.",
+  "serverSortTitle": "Sort servers",
+  "serverSortDefault": "Default order",
+  "serverSortName": "Name",
+  "serverSortLatency": "Latency",
+  "pageHelp": "Help",
+  "lanProxyConfiguration": "Xray configuration",
+  "lanProxyTitle": "LAN proxy sharing",
+  "lanProxyListenAddress": "Listen address",
+  "lanProxyPort": "Port",
+  "lanProxyProtocolHint": "Supports both HTTP and SOCKS5 proxies; SOCKS5 supports UDP.",
+  "lanProxyRawJsonNotice": "Not available in Raw JSON mode. Configure sharing in your Raw JSON inbounds instead.",
+  "lanProxySecurityHint": "Without authentication, other apps may use the shared proxy and detect that you’re using a VPN.",
+  "lanProxyAuthentication": "Authentication",
+  "lanProxyRequireAuthentication": "Require authentication",
+  "lanProxyUsername": "Username",
+  "lanProxyPassword": "Password",
+  "lanProxyUsernameInvalid": "Enter a username up to 255 UTF-8 bytes, without colons or control characters.",
+  "lanProxyPasswordInvalid": "Enter a password up to 255 UTF-8 bytes, without control characters.",
+  "lanProxyClientHint": "On other devices, enter this device's LAN IP address and this port in proxy settings. Sharing is available only while the VPN is running.",
+  "lanProxyNextStartNotice": "Applies the next time you start VPN from OneXray.",
+  "automationTitle": "External automation",
+  "automationEnable": "Allow external automation",
+  "automationSummary": "Start or stop VPN from Tasker, MacroDroid or Automate using an authenticated Android broadcast.",
+  "automationTokenHint": "This token controls VPN. Keep it private and remove it before sharing templates.",
+  "automationResetConfirm": "Existing tasks will stop working until you replace their token. Resetting does not stop the current VPN.",
+  "automationParameters": "Broadcast parameters",
+  "automationCopyParameters": "Copy parameters",
+  "automationCopied": "Copied",
+  "automationConfigurationHint": "Uses the last generated configuration. After changes, connect once in OneXray first.",
+  "automationPermissionHint": "Complete VPN and local network permissions in OneXray first. If a request fails, tap the notification to resolve it. OneXray will not open automatically.",
+  "automationHelp": "Automation setup and troubleshooting",
+  "localApiTitle": "Local API",
+  "localApiEnable": "Enable local API",
+  "localApiPort": "Port",
+  "localApiPortInvalid": "Enter a port between 1024 and 65535.",
+  "localApiEndpoint": "Saved endpoint",
+  "localApiListening": "Listening",
+  "localApiStopped": "Not listening",
+  "localApiToken": "Access token",
+  "localApiTokenHint": "Generated when first enabled and kept until reset. Reset takes effect immediately; update your tools with the new token.",
+  "localApiCopyToken": "Copy token",
+  "localApiResetToken": "Reset token",
+  "localApiTokenCopied": "Access token copied",
+  "localApiTokenReset": "Access token reset. Copy the new token to your tools.",
+  "localApiAppRequired": "Available only while OneXray is running. Listens on 127.0.0.1 and does not start or stop the VPN.",
+  "jsonEditorErrorLocation": "Line {line}, column {column}",
+  "jsonEditorLocateError": "Locate error",
+  "jsonEditorCopyError": "Copy error",
+  "jsonEditorSuggestions": "Suggestions",
+  "jsonEditorSuggestion": "Insert {value}",
+  "jsonEditorEarlierDraftSaved": "The earlier draft was saved. Your newer edits have not been saved.",
+  "@jsonEditorErrorLocation": {"placeholders": {"line": {"type": "int"}, "column": {"type": "int"}}},
+  "@jsonEditorSuggestion": {"placeholders": {"value": {"type": "String"}}},
+  "subscriptionPackageTitle": "Subscription plan",
+  "subscriptionPackageUnlimited": "Unlimited data",
+  "subscriptionPackageExhausted": "Data allowance used up",
+  "subscriptionPackageExpired": "Expired",
+  "subscriptionPackageNoExpiry": "No expiry",
+  "subscriptionPackageNotProvided": "Not provided",
+  "subscriptionPackageUsed": "Used",
+  "subscriptionPackageTotal": "Data allowance",
+  "subscriptionPackageRemaining": "Remaining",
+  "subscriptionPackageExpiry": "Expires",
+  "subscriptionPackageRemainingSummary": "{value} remaining",
+  "@subscriptionPackageRemainingSummary": {
+    "placeholders": {"value": {"type": "String"}}
+  },
+  "subscriptionPackageUsedSummary": "{value} used",
+  "@subscriptionPackageUsedSummary": {
+    "placeholders": {"value": {"type": "String"}}
+  },
+  "subscriptionPackageTotalSummary": "{value} allowance",
+  "@subscriptionPackageTotalSummary": {
+    "placeholders": {"value": {"type": "String"}}
+  },
+  "subscriptionPackageExpiresInDays": "{days, plural, one {Expires in 1 day} other {Expires in {days} days}}",
+  "@subscriptionPackageExpiresInDays": {
+    "placeholders": {"days": {"type": "int"}}
+  },
+  "subscriptionPackageUpdatedAt": "Retrieved: {time}",
+  "@subscriptionPackageUpdatedAt": {
+    "placeholders": {"time": {"type": "String"}}
+  },
+  "trafficWidgetAdd": "Add traffic widget",
+  "trafficWidgetManualHint": "Add the OneXray traffic widget from your launcher's widget picker.",
+  "backupAutomatic": "Automatic backup",
+  "backupInterval": "Backup interval",
+  "backupIntervalHint": "Applies only to automatic backups, independently of data updates.",
+  "backupScheduleNotice": "Checks when the app starts, resumes or is running. VPN is not required. A suspended or closed app cannot back up on a fixed schedule.",
+  "backupTitle": "Backup & restore",
+  "backupScope": "Back up local servers, Raw JSON, subscriptions, custom routes, Smart routing settings, custom Geodata sources and VPN settings for this platform. VPN settings restore only on the same platform. Files, subscription server caches and final exit selection are excluded.",
+  "backupSensitiveWarning": "Backups are unencrypted and include credentials and private keys. Keep them private.",
+  "backupLocation": "Backup location",
+  "backupChooseExisting": "Choose existing file",
+  "backupCreateFile": "Create backup file",
+  "backupChooseFolder": "Choose OneDrive folder",
+  "backupUseICloud": "Use iCloud Drive",
+  "backupSwitchToCloud": "Switch to cloud backup",
+  "backupSwitchToLocal": "Switch to local backup",
+  "backupChangeLocation": "Change backup location",
+  "backupAndroidHint": "Choose or create one document in Google Drive using the system picker. Future backups overwrite that same document. Creating another file may produce a numbered copy.",
+  "backupWindowsHint": "Choose a folder already synchronized by OneDrive. OneXray writes one fixed backup file there; OneDrive manages synchronization.",
+  "backupAppleHint": "Use iCloud Drive or a file outside OneXray's data folder to keep the backup when removing the app. On iOS, choose a folder to create the file.",
+  "backupNotConfigured": "No backup location selected",
+  "backupExistingTitle": "File already contains data",
+  "backupExistingPrompt": "Restore the configurations in this file, or overwrite it with a backup of your current configurations.",
+  "backupOverwrite": "Overwrite backup",
+  "backupNow": "Back up now",
+  "backupRestore": "Restore",
+  "backupRestoreFrom": "Restore from backup",
+  "backupRestoreTitle": "Replace connection configurations?",
+  "backupRestoreWarning": "This stops the VPN, replaces all connection configurations and clears subscription server caches. Only matching-platform VPN settings are restored; permissions and other local settings stay unchanged. Restore works offline and does not reconnect the VPN.",
+  "backupEmptyWarning": "This backup has no servers, Raw JSON, subscriptions or custom routes. Restoring it clears your existing connection configurations.",
+  "backupSummary": "Local servers: {nodes} · Raw JSON: {raw} · Subscriptions: {subscriptions} · Custom routes: {routes}",
+  "backupPendingCount": "Geodata sources to download later: {count}.",
+  "backupConflicts": "These local sources will be replaced and their old files removed: {files}",
+  "backupCreatedAt": "Backup created: {date}",
+  "backupLastSuccess": "Last file write on this device: {date}",
+  "backupNeverWritten": "No successful backup write on this device yet.",
+  "backupWritten": "Backup file written.",
+  "backupRestored": "Configurations restored. Geodata sources pending download: {count}.",
+  "backupUnbind": "Unbind location",
+  "backupUnbindWarning": "This disables backup to this location without deleting its file. You can select it again later.",
+  "backupFailed": "Backup or restore failed",
+  "backupSyncNotice": "A successful write is not confirmation of cloud upload. Synchronization depends on the system and provider. An interrupted Android provider write may leave an incomplete backup.",
+  "@backupSummary": {"placeholders":{"nodes":{"type":"int"},"raw":{"type":"int"},"subscriptions":{"type":"int"},"routes":{"type":"int"}}},
+  "@backupPendingCount": {"placeholders":{"count":{"type":"int"}}},
+  "@backupRestored": {"placeholders":{"count":{"type":"int"}}},
+  "@backupConflicts": {"placeholders":{"files":{"type":"String"}}},
+  "@backupCreatedAt": {"placeholders":{"date":{"type":"String"}}},
+  "@backupLastSuccess": {"placeholders":{"date":{"type":"String"}}},
+  "geodataPendingDownload": "Not downloaded. Download this source before using configurations that require it.",
+  "geodataUpdateWaiting": "Waiting",
+  "geodataUpdateVerifying": "Verifying…",
+  "geodataUpdateSaving": "Saving…",
+  "routingNormalConfiguration": "Normal configuration",
+  "routingAdvancedJson": "Advanced JSON",
+  "routingAdvancedTemplate": "Advanced routing template",
+  "routingAdvancedNotice": "Start outbounds with 1–3 empty objects for entry nodes. OneXray supplies selected servers, the proxy balancer, direct/block and platform settings. You control DNS and rule order. Round robin leaves unmatched traffic on the first entry node. With lowest-latency selection, managed VPN and LAN traffic also use the proxy balancer after your rules. Extra inbounds need explicit routing rules. See the documentation before editing.",
+  "routingFakeDns": "Use FakeDNS",
+  "routingFakeDnsHint": "Return virtual IPs and restore domains before routing. Domains matched by local DNS still use real IPs. Cached DNS results may temporarily affect access after disconnecting or reconnecting.",
+  "routingFragment": "Use Fragment",
+  "routingFragmentHint": "Fragment TLS handshakes. This may improve access on some networks and increase connection time.",
+  "routingRuleMoreConditions": "More matching conditions",
+  "routingRuleProtocol": "Application protocols",
+  "routingRuleProtocolHint": "Match sniffed traffic protocols, not the server's VLESS or VMess protocol. Detection may not identify all traffic.",
+  "routingRuleLocalOS": "Operating systems",
+  "routingRuleLocalOSHint": "Apply this rule only when Xray runs on a selected operating system. Leave empty to apply on all systems.",
+  "routingCustomDnsHint": "The local DNS domain list comes only from direct rules without other conditions. DNS queries do not evaluate the protocol, port or other conditions of a later connection.",
+  "routingLocalDnsAddress": "Local DNS address",
+  "tunnelDnsServerNameHint": "Used only for DNS over TLS on Apple platforms. The DNS addresses and server name must belong to the same service and match its TLS certificate.",
+  "menuShortcutChooseConfiguration": "Switch configuration",
+  "menuShortcutUpdateSubscriptions": "Update subscriptions",
+  "menuBarReconnect": "Reconnect",
+  "routingDnsSettings": "DNS",
+  "routingDnsSettingsHint": "Resolver order follows routing priority. Proxy exceptions use proxy DNS; unconditional direct domains use direct DNS.",
+  "routingDnsProxy": "Proxy DNS",
+  "routingDnsDirect": "Direct DNS",
+  "routingDnsPrimary": "Primary resolver",
+  "routingDnsFallback": "Fallback resolver",
+  "routingDnsAddFallback": "Add fallback resolver",
+  "routingDnsNonAddress": "Other DNS queries",
+  "routingDnsNonAddressProxy": "Proxy",
+  "routingDnsNonAddressDirect": "Direct",
+  "routingDnsNonAddressEmpty": "Empty answer",
+  "routingDnsNonAddressHint": "Proxy and Direct forward non-A/AAAA queries to the original DNS destination through the proxy or directly. Empty answer replies immediately with no records, without waiting for a timeout. Applies even if direct DNS is off.",
+  "routingDnsSameExitOnly": "Keep fallback DNS on the same exit",
+  "routingDnsSameExitOnlyHint": "When enabled, direct DNS failures only try direct fallbacks. When disabled, they may try proxy DNS. Proxy exceptions never fall back to direct DNS.",
+  "routingDnsCache": "Cache DNS answers",
+  "routingSniffingSettings": "Traffic sniffing",
+  "routingSniffingHint": "Identify HTTP, TLS and QUIC domains for domain-based routing.",
+  "routingSniffingEnabled": "Enable sniffing",
+  "routingSniffingRouteOnly": "Use sniffed domain only for routing",
+  "routingSniffingRouteOnlyHint": "Keep the original connection destination while applying domain routing. FakeDNS still needs domain restoration.",
+  "routingSniffingFakeDnsHint": "Turn off FakeDNS before disabling sniffing.",
+  "routingSniffingMore": "More sniffing settings",
+  "routingSniffingMetadataOnly": "Inspect metadata only",
+  "routingSniffingMetadataOnlyHint": "Do not inspect HTTP, TLS or QUIC content. Domain restoration from FakeDNS remains available.",
+  "routingSelectionStrategy": "Proxy selection",
+  "routingSelectionRoundRobin": "Round robin",
+  "routingSelectionLeastPing": "Lowest latency",
+  "routingSelectionHint": "Probe only proxy chains selected for this connection. New proxy connections use the lowest measured latency; existing sessions stay on their current chain. Failed probes do not switch traffic to direct.",
+  "routingSelectionSingleHint": "Probing requires at least two proxy paths.",
+  "routingSelectionProbeSettings": "Observation settings",
+  "routingSelectionProbeUrl": "Probe URL",
+  "routingSelectionProbeInterval": "Probe interval",
+  "routingSelectionInterval30": "30 seconds",
+  "routingSelectionInterval60": "60 seconds",
+  "routingSelectionInterval300": "5 minutes",
+  "routingSelectionProbeConcurrency": "Probe chains concurrently",
+  "runtimeRoutingStatus": "Runtime paths",
+  "runtimeRoutingUnknown": "Unknown",
+  "runtimeRoutingAlive": "Available",
+  "runtimeRoutingFailed": "Failed",
+  "runtimeRoutingUpdatedAt": "Last probe {time}",
+  "runtimeRoutingHint": "Shows HTTP reachability of the probe URL. Results do not indicate service unlocking or the path used by existing sessions.",
+  "@runtimeRoutingUpdatedAt": {"placeholders":{"time":{"type":"String"}}},
+  "@@locale": "en",
+  "buttonRetry": "Retry",
+  "validationNameRequired": "name required",
+  "validationNameDuplicate": "name has existed",
+  "validationUrlRequired": "URL required",
+  "validationUrlInvalid": "URL is invalid",
+  "validationUrlDuplicate": "URL has existed",
+  "validationJsonInvalid": "JSON invalid",
+  "validationPortInvalid": "port is invalid",
+  "menuPickImage": "Choose from photos",
+  "buttonOK": "OK",
+  "buttonCancel": "Cancel",
+  "buttonOpenSettings": "Open system settings",
+  "buttonSaveFailed": "Save failed",
+  "settingsDefaultsRestored": "Defaults restored in the editor. Save to apply.",
+  "@settingsDefaultsRestored": {
+    "description": "Restoring defaults changes the draft only; no settings have been saved yet."
+  },
+  "buttonAddFailed": "Add failed",
+  "resultSuccess": "successfully",
+  "resultFailed": "failed",
+  "menuBarStartVpn": "Start VPN",
+  "menuBarStopVpn": "Stop VPN",
+  "menuBarShowApp": "Show OneXray",
+  "menuBarQuitApp": "Quit",
+  "menuBarQuitAndStopVpn": "Quit and Stop VPN",
+  "actionResult": "{action} {result}",
+  "@actionResult": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "homePageOpenSettings": "Permission is denied. Open Settings to allow it?",
+  "permissionDialogTitle": "Permission Required",
+  "systemExtensionApprovalHint": "Allow OneXray’s system extension in System Settings, then try again.\nmacOS 15 or later: General → Login Items & Extensions → Network Extensions.\nmacOS 14 or earlier: Privacy & Security.",
+  "@systemExtensionApprovalHint": {
+    "description": "Guidance shown after macOS system extension activation still requires approval."
+  },
+  "dnsPageTitle": "DNS",
+  "xrayRawPageTitle": "Raw JSON",
+  "subscriptionDownloadFailed": "Failed to download the subscription",
+  "subscriptionHwidTitle": "Send device identifier (HWID)",
+  "subscriptionHwidDescription": "Only enable this if your provider requires it. Sends a random identifier unique to this subscription, not hardware information. Turning it off does not remove the provider's device record.",
+  "subscriptionHwidRequired": "This provider requires a supported device identifier. Enable HWID for this subscription, or contact your provider if it is already enabled.",
+  "subscriptionHwidLimitReached": "The provider reported a device limit or registration failure. Manage your devices with the provider or contact their support.",
+  "subscriptionHwidRejected": "The provider rejected device verification. Check this subscription's HWID setting or contact your provider.",
+  "subscriptionGenerateAgeKey": "Generate Key",
+  "subscriptionReplaceAgeKeyMessage": "The current age key will be replaced. The previous key cannot decrypt responses encrypted for it.",
+  "subscriptionGenerateAgeKeyFailed": "Unable to generate an age key",
+  "subscriptionInvalidAgeSecretKey": "The age key pair is incomplete or invalid",
+  "subscriptionMissingAgeSecretKey": "This encrypted subscription requires an age secret key",
+  "subscriptionDecryptFailed": "Unable to decrypt the subscription with this age key",
+  "subscriptionDecryptedTooLarge": "The decrypted subscription exceeds the 16 MiB limit",
+  "sharePageOneXrayLink": "OneXray link",
+  "sharePageQRCode": "QRCode",
+  "sharePageSaveQRCode": "Save QR image",
+  "sharePageShowQRCode": "Show QR code",
+  "sharePageLink": "Link",
+  "sharePageCopyLink": "Copy share link",
+  "settingsPageDesktop": "Desktop",
+  "desktopSettingsPageSectionStartup": "Startup",
+  "settingsPageLaunchAtLogin": "Launch at login",
+  "settingsPageLaunchAtLoginDescription": "Start OneXray when you sign in",
+  "settingsPageStartHidden": "Start hidden",
+  "settingsPageStartHiddenDescription": "Open without showing the main window",
+  "settingsPageLaunchAtLoginRequiresApproval": "System approval required",
+  "settingsPageLaunchAtLoginApprovalDescription": "Allow OneXray in your system's login or startup app settings",
+  "settingsPageLaunchAtLoginUnavailable": "Launch at login is unavailable",
+  "settingsPageLaunchAtLoginUpdateFailed": "Unable to update launch at login",
+  "appUpdateAlreadyLatest": "You are using the latest version",
+  "appUpdateCheckFailed": "Failed to check for updates. Please try again later.",
+  "appUpdateAvailable": "Update available",
+  "appUpdateDialogTitle": "New version available",
+  "appUpdateCurrentVersion": "Current version",
+  "appUpdateLatestVersion": "Latest version",
+  "appUpdateOpen": "Go to update",
+  "appUpdateLater": "Later",
+  "appUpdateSkipVersion": "Skip this version",
+  "tunSettingsPageExcludeCellularServicesTip": "Keep supported cellular service traffic outside the VPN. iOS 16.4+ / macOS 13.3+.",
+  "tunSettingsPageExcludeAPNsTip": "Keep Apple Push Notification service traffic outside the VPN. iOS 16.4+ / macOS 13.3+.",
+  "tunSettingsPageExcludeDeviceCommunicationTip": "Keep communication with connected Apple devices outside the VPN. iOS 17.4+ / macOS 14.4+.",
+  "autoUpdatePageIntervalOneDay": "One day",
+  "autoUpdatePageIntervalThreeDays": "Three days",
+  "autoUpdatePageIntervalOneWeek": "One week",
+  "logFileViewerContinueFollowing": "Continue following",
+  "logFileViewerShowingRecent": "Showing recent log",
+  "appIconPageSetFailed": "Failed to set new App Icon",
+  "desktopSettingsPageHideDockIcon": "Hide Dock icon",
+  "desktopSettingsPageHideDockIconDescription": "Apply immediately to the current App session",
+  "themePageTitle": "Theme",
+  "themePageSystem": "System",
+  "themePageSystemDescription": "Follow the device appearance",
+  "themePageLight": "Light",
+  "themePageLightDescription": "Always use the light appearance",
+  "themePageDark": "Dark",
+  "themePageDarkDescription": "Always use the dark appearance",
+  "prototypeConnect": "Connect",
+  "@prototypeConnect": {
+    "description": "Approved prototype copy: Connect"
+  },
+  "prototypeServers": "Servers",
+  "@prototypeServers": {
+    "description": "Approved prototype copy: Servers"
+  },
+  "prototypeAdvanced": "Advanced",
+  "@prototypeAdvanced": {
+    "description": "Approved prototype copy: Advanced"
+  },
+  "prototypeSettings": "Settings",
+  "@prototypeSettings": {
+    "description": "Approved prototype copy: Settings"
+  },
+  "prototypeBack": "Back",
+  "@prototypeBack": {
+    "description": "Approved prototype copy: Back"
+  },
+  "prototypeCancel": "Cancel",
+  "@prototypeCancel": {
+    "description": "Approved prototype copy: Cancel"
+  },
+  "prototypeClose": "Close",
+  "prototypeCloseDialog": "Close dialog",
+  "prototypeChooseRawConfiguration": "Choose a Raw JSON configuration",
+  "@prototypeClose": {
+    "description": "Approved prototype copy: Close"
+  },
+  "prototypeDone": "Done",
+  "@prototypeDone": {
+    "description": "Approved prototype copy: Done"
+  },
+  "prototypeSave": "Save",
+  "@prototypeSave": {
+    "description": "Approved prototype copy: Save"
+  },
+  "prototypeAdd": "Add",
+  "@prototypeAdd": {
+    "description": "Approved prototype copy: Add"
+  },
+  "prototypeEdit": "Edit",
+  "@prototypeEdit": {
+    "description": "Approved prototype copy: Edit"
+  },
+  "prototypeDelete": "Delete",
+  "@prototypeDelete": {
+    "description": "Approved prototype copy: Delete"
+  },
+  "prototypeShare": "Share",
+  "@prototypeShare": {
+    "description": "Approved prototype copy: Share"
+  },
+  "prototypeContinue": "Continue",
+  "@prototypeContinue": {
+    "description": "Approved prototype copy: Continue"
+  },
+  "prototypeRetry": "Retry",
+  "@prototypeRetry": {
+    "description": "Approved prototype copy: Retry"
+  },
+  "prototypeTryAgain": "Try again",
+  "@prototypeTryAgain": {
+    "description": "Approved prototype copy: Try again"
+  },
+  "prototypePleaseWait": "Please wait",
+  "@prototypePleaseWait": {
+    "description": "Approved prototype copy: Please wait"
+  },
+  "prototypeNotSelected": "Not selected",
+  "@prototypeNotSelected": {
+    "description": "Approved prototype copy: Not selected"
+  },
+  "prototypeMoreActions": "More actions",
+  "@prototypeMoreActions": {
+    "description": "Approved prototype copy: More actions"
+  },
+  "prototypeNameSaved": "{name} was saved",
+  "@prototypeNameSaved": {
+    "description": "Approved prototype copy: {name} was saved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeApplyChange": "Apply this change?",
+  "@prototypeApplyChange": {
+    "description": "Approved prototype copy: Apply this change?"
+  },
+  "prototypeReconnectNotice": "The current connection will briefly stop and restart. This usually takes only a few seconds.",
+  "@prototypeReconnectNotice": {
+    "description": "Approved prototype copy: The VPN will briefly disconnect and reconnect. This usually takes only a few seconds."
+  },
+  "prototypeApplyAndReconnect": "Apply and reconnect",
+  "@prototypeApplyAndReconnect": {
+    "description": "Approved prototype copy: Apply and reconnect"
+  },
+  "prototypeNameActive": "{name} is now active",
+  "@prototypeNameActive": {
+    "description": "Approved prototype copy: {name} is now active",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeSetupProgress": "Setup progress",
+  "@prototypeSetupProgress": {
+    "description": "Approved prototype copy: Setup progress"
+  },
+  "prototypeWelcomePrivacy": "Welcome & privacy",
+  "@prototypeWelcomePrivacy": {
+    "description": "Approved prototype copy: Welcome & privacy"
+  },
+  "prototypeSystemSetup": "System setup",
+  "@prototypeSystemSetup": {
+    "description": "Approved prototype copy: System setup"
+  },
+  "prototypeWelcome": "Welcome to OneXray",
+  "@prototypeWelcome": {
+    "description": "Approved prototype copy: Welcome to OneXray"
+  },
+  "prototypeWelcomeSubtitle": "Your servers. A simpler connection.",
+  "@prototypeWelcomeSubtitle": {
+    "description": "Approved prototype copy: Your servers. A simpler connection."
+  },
+  "prototypeNoDataCollection": "OneXray does not collect usage or browsing data.",
+  "@prototypeNoDataCollection": {
+    "description": "Approved prototype copy: OneXray does not collect usage or browsing data."
+  },
+  "prototypeBringOwnServers": "You need to provide your own servers or subscriptions.",
+  "@prototypeBringOwnServers": {
+    "description": "Approved prototype copy: You need to provide your own servers or subscriptions."
+  },
+  "prototypePrivacyPolicy": "Privacy policy",
+  "@prototypePrivacyPolicy": {
+    "description": "Approved prototype copy: Privacy policy"
+  },
+  "prototypeNoDataUpload": "OneXray does not collect or upload usage, browsing, or analytics data.",
+  "@prototypeNoDataUpload": {
+    "description": "Approved prototype copy: OneXray does not collect or upload usage, browsing, or analytics data."
+  },
+  "prototypeConfiguredSourcesNotice": "You provide your own servers and subscriptions. Connections and data updates contact the sources you configure.",
+  "@prototypeConfiguredSourcesNotice": {
+    "description": "Approved prototype copy: You provide your own servers and subscriptions. Connections and data updates contact the sources you configure."
+  },
+  "prototypeRegionPrivacyNotice": "Region detection only suggests a direct region. No location permission is needed; you can choose manually or skip.",
+  "@prototypeRegionPrivacyNotice": {
+    "description": "Approved prototype copy: Region detection only suggests a direct region. No location permission is needed; you can choose manually or skip."
+  },
+  "prototypeReadFullPrivacyPolicy": "Read the full privacy policy",
+  "@prototypeReadFullPrivacyPolicy": {
+    "description": "Approved prototype copy: Read the full privacy policy"
+  },
+  "prototypeAgreeAndContinue": "Agree and continue",
+  "@prototypeAgreeAndContinue": {
+    "description": "Approved prototype copy: Agree and continue"
+  },
+  "prototypeGetReadyToConnect": "Get ready to connect",
+  "@prototypeGetReadyToConnect": {
+    "description": "Approved prototype copy: Get ready to connect"
+  },
+  "prototypeSetupOnce": "Set up once, then connect from Home.",
+  "@prototypeSetupOnce": {
+    "description": "Approved prototype copy: Set up once, then connect from Home."
+  },
+  "prototypeLocalConfigurationReady": "Local configuration and routing data are ready",
+  "setupStorageUnavailable": "Could not open app data",
+  "setupOpenDataFolder": "Open data folder",
+  "@prototypeLocalConfigurationReady": {
+    "description": "Approved prototype copy: Local configuration and routing data are ready"
+  },
+  "prototypeVpnPermission": "VPN permission",
+  "@prototypeVpnPermission": {
+    "description": "Approved prototype copy: VPN permission"
+  },
+  "prototypeAllowAddVpn": "Allow OneXray to add a VPN configuration.",
+  "@prototypeAllowAddVpn": {
+    "description": "Approved prototype copy: Allow OneXray to add a VPN configuration."
+  },
+  "prototypeAuthorized": "Authorized",
+  "@prototypeAuthorized": {
+    "description": "Approved prototype copy: Authorized"
+  },
+  "prototypeSetUpVpn": "Set up VPN",
+  "@prototypeSetUpVpn": {
+    "description": "Approved prototype copy: Set up VPN"
+  },
+  "prototypePermissionNotGranted": "Permission not granted",
+  "@prototypePermissionNotGranted": {
+    "description": "Approved prototype copy: Permission not granted"
+  },
+  "prototypeAwaitingPermission": "Awaiting permission",
+  "@prototypeAwaitingPermission": {
+    "description": "Approved prototype copy: Awaiting permission"
+  },
+  "prototypeVpnPermissionRequired": "VPN permission is required. Please retry to continue.",
+  "@prototypeVpnPermissionRequired": {
+    "description": "Approved prototype copy: VPN permission is required. Please retry to continue."
+  },
+  "prototypeSetupDoesNotStartVpn": "This process will not start the VPN.",
+  "@prototypeSetupDoesNotStartVpn": {
+    "description": "Approved prototype copy: This process will not start the VPN."
+  },
+  "prototypeXrayOutboundInterface": "Xray outbound interface",
+  "@prototypeXrayOutboundInterface": {
+    "description": "Approved prototype copy: Xray outbound interface"
+  },
+  "prototypeCurrentInternetInterface": "Current internet interface",
+  "@prototypeCurrentInternetInterface": {
+    "description": "Approved prototype copy: Current internet interface"
+  },
+  "prototypeChooseInterfaceNotice": "Choose the interface used to access the network. Required on Windows / Linux only.",
+  "@prototypeChooseInterfaceNotice": {
+    "description": "Approved prototype copy: Choose the interface used to access the network. Required on Windows / Linux only."
+  },
+  "prototypeInterfaceSelectionNotice": "Select the network interface Xray uses to connect. Only the interface name is saved.",
+  "@prototypeInterfaceSelectionNotice": {
+    "description": "Approved prototype copy: Select the network interface Xray uses to connect. Only the interface name is saved."
+  },
+  "prototypeWhereWillYouUse": "Where will you use OneXray?",
+  "@prototypeWhereWillYouUse": {
+    "description": "Approved prototype copy: Where will you use OneXray?"
+  },
+  "prototypeChooseCountryRegion": "Choose your country or region",
+  "@prototypeChooseCountryRegion": {
+    "description": "Approved prototype copy: Choose your country or region"
+  },
+  "prototypeRegionSearch": "Search by region name or code",
+  "@prototypeRegionSearch": {
+    "description": "Approved prototype copy: Search by region name or code"
+  },
+  "prototypeNoRegionsFound": "No regions match your search.",
+  "@prototypeNoRegionsFound": {
+    "description": "Approved prototype copy: No regions match your search."
+  },
+  "prototypeRegionSuggested": "Suggested from the current network. Please confirm.",
+  "@prototypeRegionSuggested": {
+    "description": "Approved prototype copy: Suggested from the current network. Please confirm."
+  },
+  "prototypeRegionSelectedManually": "Selected manually. Confirm to use it in Smart Routing.",
+  "@prototypeRegionSelectedManually": {
+    "description": "Approved prototype copy: Selected manually. Confirm to use it in Smart Routing."
+  },
+  "prototypeRegionSkipNotice": "Skipping keeps existing settings; new installs default to Mainland China.",
+  "@prototypeRegionSkipNotice": {
+    "description": "Approved prototype copy: Skipping keeps existing settings; new installs default to Mainland China."
+  },
+  "prototypeSkip": "Skip",
+  "@prototypeSkip": {
+    "description": "Approved prototype copy: Skip"
+  },
+  "prototypeConfirmAndContinue": "Confirm and continue",
+  "@prototypeConfirmAndContinue": {
+    "description": "Approved prototype copy: Confirm and continue"
+  },
+  "prototypeAddServers": "Add servers",
+  "@prototypeAddServers": {
+    "description": "Approved prototype copy: Add servers"
+  },
+  "prototypeImportServersSubtitle": "Import your servers or subscription.",
+  "@prototypeImportServersSubtitle": {
+    "description": "Approved prototype copy: Import your servers or subscription."
+  },
+  "prototypeServersReadyForHome": "Servers added. You are ready to go to Home.",
+  "@prototypeServersReadyForHome": {
+    "description": "Approved prototype copy: Servers added. You are ready to go to Home."
+  },
+  "prototypeAddLater": "Add later",
+  "@prototypeAddLater": {
+    "description": "Approved prototype copy: Add later"
+  },
+  "prototypeGoToHome": "Go to Home",
+  "@prototypeGoToHome": {
+    "description": "Approved prototype copy: Go to Home"
+  },
+  "prototypeStartUsingOneXray": "Start using OneXray",
+  "@prototypeStartUsingOneXray": {
+    "description": "Approved prototype copy: Start using OneXray"
+  },
+  "prototypeUseCompleteRawJson": "Use a complete Raw JSON configuration",
+  "@prototypeUseCompleteRawJson": {
+    "description": "Approved prototype copy: Use a complete Raw JSON configuration"
+  },
+  "prototypeDisconnected": "Disconnected",
+  "@prototypeDisconnected": {
+    "description": "Approved prototype copy: Disconnected"
+  },
+  "prototypeConnecting": "Connecting…",
+  "@prototypeConnecting": {
+    "description": "Approved prototype copy: Connecting…"
+  },
+  "prototypeConnected": "Connected",
+  "@prototypeConnected": {
+    "description": "Approved prototype copy: Connected"
+  },
+  "prototypeDisconnecting": "Disconnecting…",
+  "@prototypeDisconnecting": {
+    "description": "Approved prototype copy: Disconnecting…"
+  },
+  "prototypeConnectionFailed": "Connection failed",
+  "@prototypeConnectionFailed": {
+    "description": "Approved prototype copy: Connection failed"
+  },
+  "prototypeDisconnect": "Disconnect",
+  "@prototypeDisconnect": {
+    "description": "Approved prototype copy: Disconnect"
+  },
+  "prototypeReadyToProtectConnection": "Ready to protect your connection",
+  "@prototypeReadyToProtectConnection": {
+    "description": "Approved prototype copy: Ready to protect your connection"
+  },
+  "prototypePreparingSecureConnection": "Preparing a secure connection",
+  "@prototypePreparingSecureConnection": {
+    "description": "Approved prototype copy: Preparing a secure connection"
+  },
+  "prototypeFinishingConnection": "Finishing the current connection",
+  "@prototypeFinishingConnection": {
+    "description": "Approved prototype copy: Finishing the current connection"
+  },
+  "prototypeCheckNetwork": "Check your network, then try again.",
+  "@prototypeCheckNetwork": {
+    "description": "Approved prototype copy: Check your network, then try again."
+  },
+  "prototypeJustConnected": "Just connected",
+  "@prototypeJustConnected": {
+    "description": "Approved prototype copy: Just connected"
+  },
+  "prototypeProtectedMinutes": "Protected for {minutes} min",
+  "@prototypeProtectedMinutes": {
+    "description": "Approved prototype copy: Protected for {minutes} min",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeProtectedHoursMinutes": "Protected for {hours} h {minutes} min",
+  "@prototypeProtectedHoursMinutes": {
+    "description": "Approved prototype copy: Protected for {hours} h {minutes} min",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeAutomaticSelection": "Automatic selection",
+  "@prototypeAutomaticSelection": {
+    "description": "Approved prototype copy: Automatic selection"
+  },
+  "prototypeAutomaticOneEntry": "Automatic selection · 1 entry node",
+  "@prototypeAutomaticOneEntry": {
+    "description": "Approved prototype copy: Automatic selection · 1 entry node"
+  },
+  "prototypeAutomaticEntries": "Automatic selection · {count} entry nodes",
+  "@prototypeAutomaticEntries": {
+    "description": "Approved prototype copy: Automatic selection · {count} entry nodes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeChooseBySpeedAvailability": "Prefer cached successful delays; unmeasured and failed tests remain eligible.",
+  "@prototypeChooseBySpeedAvailability": {
+    "description": "Approved prototype copy: Choose by speed and availability"
+  },
+  "prototypeFastLatency": "Fast · {latency} ms",
+  "@prototypeFastLatency": {
+    "description": "Node latency at or below 500 ms",
+    "placeholders": {
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeAvailableLatency": "Available · {latency} ms",
+  "@prototypeAvailableLatency": {
+    "description": "Approved prototype copy: Available · {latency} ms",
+    "placeholders": {
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeSlowLatency": "Slow · {latency} ms",
+  "@prototypeSlowLatency": {
+    "description": "Approved prototype copy: Slow · {latency} ms",
+    "placeholders": {
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeTemporarilyUnavailable": "Temporarily unavailable",
+  "@prototypeTemporarilyUnavailable": {
+    "description": "Approved prototype copy: Temporarily unavailable"
+  },
+  "prototypeTrafficMethod": "Traffic method",
+  "@prototypeTrafficMethod": {
+    "description": "Approved prototype copy: Traffic method"
+  },
+  "prototypeSmartRouting": "Smart Routing",
+  "@prototypeSmartRouting": {
+    "description": "Approved prototype copy: Smart Routing"
+  },
+  "prototypeSmartRoutingRecommended": "Smart Routing (recommended)",
+  "@prototypeSmartRoutingRecommended": {
+    "description": "Approved prototype copy: Smart Routing (recommended)"
+  },
+  "prototypeSmartRoutingDescription": "Keep the local network and directly reachable sites direct. Send other traffic through the VPN.",
+  "@prototypeSmartRoutingDescription": {
+    "description": "Approved prototype copy: Keep the local network and directly reachable sites direct. Send other traffic through the VPN."
+  },
+  "prototypeAllViaVpn": "All via VPN",
+  "@prototypeAllViaVpn": {
+    "description": "Approved prototype copy: All via VPN"
+  },
+  "prototypeAllViaVpnDescription": "Send all internet traffic through the selected server, except system-required traffic.",
+  "@prototypeAllViaVpnDescription": {
+    "description": "Approved prototype copy: Send all internet traffic through the selected server, except system-required traffic."
+  },
+  "prototypeCustomRouting": "Custom Routing",
+  "@prototypeCustomRouting": {
+    "description": "Approved prototype copy: Custom Routing"
+  },
+  "prototypeCustomRoutingDescription": "Handle traffic using your ordered rules.",
+  "@prototypeCustomRoutingDescription": {
+    "description": "Approved prototype copy: Handle traffic using your ordered rules."
+  },
+  "prototypeCustomRuleCount": "Custom Routing · {count} rules",
+  "@prototypeCustomRuleCount": {
+    "description": "Approved prototype copy: Custom Routing · {count} rules",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeExpertMode": "Expert mode",
+  "@prototypeExpertMode": {
+    "description": "Approved prototype copy: Expert mode"
+  },
+  "prototypeTraffic": "Traffic",
+  "@prototypeTraffic": {
+    "description": "Approved prototype copy: Traffic"
+  },
+  "prototypeCurrentSpeed": "Current speed",
+  "@prototypeCurrentSpeed": {
+    "description": "Approved prototype copy: Current speed"
+  },
+  "prototypeThisConnection": "This connection",
+  "@prototypeThisConnection": {
+    "description": "Approved prototype copy: This connection"
+  },
+  "prototypeDownload": "Download",
+  "@prototypeDownload": {
+    "description": "Approved prototype copy: Download"
+  },
+  "prototypeUpload": "Upload",
+  "@prototypeUpload": {
+    "description": "Approved prototype copy: Upload"
+  },
+  "prototypeOrdinaryConnectionRunning": "The ordinary connection is still running. Select a configuration to switch.",
+  "@prototypeOrdinaryConnectionRunning": {
+    "description": "Approved prototype copy: The ordinary connection is still running. Select a configuration to switch."
+  },
+  "prototypeAddRawJsonHint": "Add a complete Xray configuration, then select it here to connect.",
+  "@prototypeAddRawJsonHint": {
+    "description": "Approved prototype copy: Add a complete Xray configuration, then select it here to connect."
+  },
+  "prototypeAddRawJson": "Add Raw JSON",
+  "@prototypeAddRawJson": {
+    "description": "Approved prototype copy: Add Raw JSON"
+  },
+  "prototypeEditRawJson": "Edit Raw JSON",
+  "@prototypeEditRawJson": {
+    "description": "Approved prototype copy: Edit Raw JSON"
+  },
+  "prototypeConfigurationName": "Configuration name",
+  "@prototypeConfigurationName": {
+    "description": "Approved prototype copy: Configuration name"
+  },
+  "prototypeSeconds": "{count} seconds",
+  "@prototypeSeconds": {
+    "description": "Approved prototype copy: {count} seconds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeRawManagedSettingsNotice": "This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by OneXray.",
+  "@prototypeRawManagedSettingsNotice": {
+    "description": "Approved prototype copy: This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by OneXray."
+  },
+  "prototypeRawAdditionalSettingsNotice": "Configure additional inbounds, DNS, FakeDNS, and advanced routing here. OneXray manages platform tunIn settings; other tunIn fields are preserved.",
+  "@prototypeRawAdditionalSettingsNotice": {
+    "description": "Raw JSON editor guidance: user tunIn fields are preserved except for platform-managed settings."
+  },
+  "prototypeRawJsonLimit": "You can save up to 3 Raw JSON configurations",
+  "@prototypeRawJsonLimit": {
+    "description": "Approved prototype copy: You can save up to 3 Raw JSON configurations"
+  },
+  "prototypeReplaceEditorJson": "Replace the JSON currently in the editor?",
+  "@prototypeReplaceEditorJson": {
+    "description": "Approved prototype copy: Replace the JSON currently in the editor?"
+  },
+  "prototypeJsonImportedIntoEditor": "JSON imported into the editor. Save to keep it.",
+  "@prototypeJsonImportedIntoEditor": {
+    "description": "Approved prototype copy: JSON imported into the editor. Save to keep it."
+  },
+  "prototypeCannotReadContent": "Could not read the content. Check the file or clipboard and try again.",
+  "@prototypeCannotReadContent": {
+    "description": "Approved prototype copy: Could not read the content. Check the file or clipboard and try again."
+  },
+  "prototypeRawJsonShareWarning": "The original JSON may contain server credentials. Share or export it only to a trusted destination.",
+  "@prototypeRawJsonShareWarning": {
+    "description": "Approved prototype copy: The original JSON may contain server credentials. Share or export it only to a trusted destination."
+  },
+  "prototypeReadClipboard": "Read clipboard",
+  "@prototypeReadClipboard": {
+    "description": "Approved prototype copy: Read clipboard"
+  },
+  "prototypeExportJson": "Export JSON",
+  "@prototypeExportJson": {
+    "description": "Approved prototype copy: Export JSON"
+  },
+  "prototypeConfigurationLinksCopied": "Configuration share links copied",
+  "@prototypeConfigurationLinksCopied": {
+    "description": "Approved prototype copy: Configuration share links copied"
+  },
+  "prototypeOriginalJsonExported": "Original JSON exported",
+  "@prototypeOriginalJsonExported": {
+    "description": "Approved prototype copy: Original JSON exported"
+  },
+  "prototypeSharingDataSourceLinks": "Sharing includes {count} routing data source links, not the data files.",
+  "@prototypeSharingDataSourceLinks": {
+    "description": "Approved prototype copy: Sharing includes {count} routing data source links, not the data files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeActiveConfiguration": "Active configuration",
+  "@prototypeActiveConfiguration": {
+    "description": "Approved prototype copy: Active configuration"
+  },
+  "prototypeCompleteXrayConfiguration": "Complete Xray configuration",
+  "@prototypeCompleteXrayConfiguration": {
+    "description": "Approved prototype copy: Complete Xray configuration"
+  },
+  "prototypeRawRuntimeOverrideNotice": "Uses the complete configuration. OneXray manages tunnel platform settings, logs and statistics.",
+  "@prototypeRawRuntimeOverrideNotice": {
+    "description": "Raw JSON runtime ownership notice, including the limited platform tunIn override."
+  },
+  "prototypeAddServersToOneXray": "Add servers to OneXray",
+  "@prototypeAddServersToOneXray": {
+    "description": "Approved prototype copy: Add servers to OneXray"
+  },
+  "prototypeChooseAddMethod": "Choose how you want to add servers.",
+  "@prototypeChooseAddMethod": {
+    "description": "Approved prototype copy: Choose how you want to add servers."
+  },
+  "prototypeScanQrCode": "Scan QR code",
+  "@prototypeScanQrCode": {
+    "description": "Approved prototype copy: Scan QR code"
+  },
+  "prototypePasteLink": "Paste link",
+  "@prototypePasteLink": {
+    "description": "Approved prototype copy: Paste link"
+  },
+  "prototypeAddSubscription": "Add subscription",
+  "@prototypeAddSubscription": {
+    "description": "Approved prototype copy: Add subscription"
+  },
+  "prototypeImportFile": "Import file",
+  "@prototypeImportFile": {
+    "description": "Approved prototype copy: Import file"
+  },
+  "prototypeAddManually": "Add manually",
+  "@prototypeAddManually": {
+    "description": "Approved prototype copy: Add manually"
+  },
+  "prototypeAddJsonManually": "Add JSON manually",
+  "@prototypeAddJsonManually": {
+    "description": "Approved prototype copy: Add JSON manually"
+  },
+  "prototypeImportLinks": "Import links",
+  "@prototypeImportLinks": {
+    "description": "Approved prototype copy: Import links"
+  },
+  "prototypeNoSupportedLinks": "No supported links were recognized. Check the input and try again.",
+  "@prototypeNoSupportedLinks": {
+    "description": "Approved prototype copy: No supported links were recognized. Check the input and try again."
+  },
+  "prototypeSubscriptionName": "Subscription name",
+  "@prototypeSubscriptionName": {
+    "description": "Approved prototype copy: Subscription name"
+  },
+  "prototypeSubscriptionLink": "Subscription link",
+  "@prototypeSubscriptionLink": {
+    "description": "Approved prototype copy: Subscription link"
+  },
+  "prototypeSubscriptionDescription": "A subscription is a server list supplied by your provider. OneXray can check it for updates later. Supports VMessAEAD / VLESS, Hysteria2, SS, SOCKS and Trojan share links.",
+  "@prototypeSubscriptionDescription": {
+    "description": "Subscription explanation and supported share formats, shown in both the add and edit forms."
+  },
+  "prototypeAgeEncryption": "Age encryption",
+  "@prototypeAgeEncryption": {
+    "description": "Approved prototype copy: Age encryption"
+  },
+  "prototypeAgeSupportNotice": "Enter Age keys only when your subscription provider supports encrypted subscriptions. Age does not replace HTTPS.",
+  "@prototypeAgeSupportNotice": {
+    "description": "Approved prototype copy: Enter Age keys only when your subscription provider supports encrypted subscriptions. Age does not replace HTTPS."
+  },
+  "prototypeAgeSecretKey": "Age Secret Key",
+  "@prototypeAgeSecretKey": {
+    "description": "Approved prototype copy: Age Secret Key"
+  },
+  "prototypeAgePublicKey": "Age Public Key",
+  "@prototypeAgePublicKey": {
+    "description": "Approved prototype copy: Age Public Key"
+  },
+  "prototypeRevealKey": "Reveal key",
+  "@prototypeRevealKey": {
+    "description": "Approved prototype copy: Reveal key"
+  },
+  "prototypeHideKey": "Hide key",
+  "@prototypeHideKey": {
+    "description": "Approved prototype copy: Hide key"
+  },
+  "prototypeAgeBothKeysRequired": "Enter both Age keys or leave both empty.",
+  "@prototypeAgeBothKeysRequired": {
+    "description": "Approved prototype copy: Enter both Age keys or leave both empty."
+  },
+  "prototypeReplaceAgeKeys": "Replace the existing Age keys?",
+  "@prototypeReplaceAgeKeys": {
+    "description": "Approved prototype copy: Replace the existing Age keys?"
+  },
+  "prototypeAgeHybrid": "Hybrid (ML-KEM-768 + X25519)",
+  "@prototypeAgeHybrid": {
+    "description": "Approved prototype copy: Hybrid (ML-KEM-768 + X25519)"
+  },
+  "prototypeClear": "Clear",
+  "@prototypeClear": {
+    "description": "Approved prototype copy: Clear"
+  },
+  "prototypeXrayNodeJson": "Xray node JSON",
+  "@prototypeXrayNodeJson": {
+    "description": "Approved prototype copy: Xray node JSON"
+  },
+  "prototypeNodeJsonHint": "The root object must contain a non-empty outbounds array.",
+  "@prototypeNodeJsonHint": {
+    "description": "Approved prototype copy: The root object must contain a non-empty outbounds array."
+  },
+  "prototypeImportPreview": "Import preview",
+  "@prototypeImportPreview": {
+    "description": "Approved prototype copy: Import preview"
+  },
+  "prototypeConfirmAdd": "Confirm add",
+  "@prototypeConfirmAdd": {
+    "description": "Approved prototype copy: Confirm add"
+  },
+  "prototypeUsableNodes": "Usable nodes: {count}",
+  "@prototypeUsableNodes": {
+    "description": "Approved prototype copy: Usable nodes: {count}",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeServersAdded": "Servers added",
+  "@prototypeServersAdded": {
+    "description": "Approved prototype copy: Servers added"
+  },
+  "prototypeSubscriptionNotAdded": "No usable nodes were recognized. The subscription was not added.",
+  "@prototypeSubscriptionNotAdded": {
+    "description": "Approved prototype copy: No usable nodes were recognized. The subscription was not added."
+  },
+  "prototypeSubscriptionExistingNodesKept": "No usable nodes were recognized. Existing nodes were kept.",
+  "@prototypeSubscriptionExistingNodesKept": {
+    "description": "Approved prototype copy: No usable nodes were recognized. Existing nodes were kept."
+  },
+  "prototypeSubscriptionsImported": "{count} subscriptions imported.",
+  "@prototypeSubscriptionsImported": {
+    "description": "Number of subscriptions imported successfully.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeFollowSystem": "Follow system",
+  "@prototypeFollowSystem": {
+    "description": "Approved prototype copy: Follow system"
+  },
+  "prototypeSimplifiedChinese": "Simplified Chinese",
+  "@prototypeSimplifiedChinese": {
+    "description": "Approved prototype copy: Simplified Chinese"
+  },
+  "prototypeTraditionalChinese": "Traditional Chinese",
+  "@prototypeTraditionalChinese": {
+    "description": "Approved prototype copy: Traditional Chinese"
+  },
+  "prototypeEnglish": "English",
+  "@prototypeEnglish": {
+    "description": "Approved prototype copy: English"
+  },
+  "prototypeRussian": "Russian",
+  "@prototypeRussian": {
+    "description": "Approved prototype copy: Russian"
+  },
+  "prototypePersian": "Persian",
+  "@prototypePersian": {
+    "description": "Approved prototype copy: Persian"
+  },
+  "prototypeAddServer": "Add server",
+  "@prototypeAddServer": {
+    "description": "Approved prototype copy: Add server"
+  },
+  "prototypeAutomaticRecommended": "Automatic (recommended)",
+  "@prototypeAutomaticRecommended": {
+    "description": "Approved prototype copy: Automatic (recommended)"
+  },
+  "prototypeCurrentServerLatency": "Current: {name} · {latency} ms",
+  "@prototypeCurrentServerLatency": {
+    "description": "Approved prototype copy: Current: {name} · {latency} ms",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "latency": {
+        "type": "Object"
+      }
+    }
+  },
+  "prototypeFavorites": "Favorites",
+  "@prototypeFavorites": {
+    "description": "Approved prototype copy: Favorites"
+  },
+  "prototypeBySubscription": "By subscription",
+  "@prototypeBySubscription": {
+    "description": "Approved prototype copy: By subscription"
+  },
+  "prototypeSubscriptions": "Subscriptions",
+  "@prototypeSubscriptions": {
+    "description": "Approved prototype copy: Subscriptions"
+  },
+  "prototypeSearchSubscriptionsServers": "Search subscriptions or servers",
+  "@prototypeSearchSubscriptionsServers": {
+    "description": "Approved prototype copy: Search subscriptions or servers"
+  },
+  "prototypeGroupAvailability": "{available}/{total} available · best {latency} ms",
+  "@prototypeGroupAvailability": {
+    "description": "Approved prototype copy: {available}/{total} available · best {latency} ms",
+    "placeholders": {
+      "available": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "latency": {
+        "type": "Object"
+      }
+    }
+  },
+  "prototypeUse": "Use",
+  "@prototypeUse": {
+    "description": "Approved prototype copy: Use"
+  },
+  "prototypeUseEntryServers": "Use {count} entry servers",
+  "@prototypeUseEntryServers": {
+    "description": "Approved prototype copy: Use {count} entry servers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeSource": "Source",
+  "@prototypeSource": {
+    "description": "Approved prototype copy: Source"
+  },
+  "prototypeNotTested": "Not tested",
+  "@prototypeNotTested": {
+    "description": "Approved prototype copy: Not tested"
+  },
+  "prototypeNoMatchingSubscriptions": "No matching results",
+  "@prototypeNoMatchingSubscriptions": {
+    "description": "Empty search results for subscriptions, servers, and manual groups"
+  },
+  "prototypeCurrentSelection": "Current selection",
+  "@prototypeCurrentSelection": {
+    "description": "Approved prototype copy: Current selection"
+  },
+  "prototypeNoServersYet": "No servers yet",
+  "@prototypeNoServersYet": {
+    "description": "Approved prototype copy: No servers yet"
+  },
+  "prototypeCheckedToday": "Checked today",
+  "@prototypeCheckedToday": {
+    "description": "Approved prototype copy: Checked today"
+  },
+  "prototypeCheckedJustNow": "Checked just now",
+  "@prototypeCheckedJustNow": {
+    "description": "Approved prototype copy: Checked just now"
+  },
+  "prototypeRemoveFavorite": "Remove favorite",
+  "@prototypeRemoveFavorite": {
+    "description": "Approved prototype copy: Remove favorite"
+  },
+  "prototypeAddFavorite": "Add favorite",
+  "@prototypeAddFavorite": {
+    "description": "Approved prototype copy: Add favorite"
+  },
+  "prototypeServerCount": "{count} servers",
+  "@prototypeServerCount": {
+    "description": "Approved prototype copy: {count} servers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeManualAdditions": "Manual additions",
+  "@prototypeManualAdditions": {
+    "description": "Approved prototype copy: Manual additions"
+  },
+  "prototypeNotEnoughServers": "Not enough available servers",
+  "@prototypeNotEnoughServers": {
+    "description": "Approved prototype copy: Not enough available servers"
+  },
+  "prototypeNoAvailableEntries": "No available entry servers",
+  "@prototypeNoAvailableEntries": {
+    "description": "Approved prototype copy: No available entry servers"
+  },
+  "prototypeFinalExitEntryConflict": "The final exit cannot also be the entry server",
+  "@prototypeFinalExitEntryConflict": {
+    "description": "Approved prototype copy: The final exit cannot also be the entry server"
+  },
+  "prototypeChooseTrafficMethod": "Choose a traffic method",
+  "@prototypeChooseTrafficMethod": {
+    "description": "Approved prototype copy: Choose a traffic method"
+  },
+  "prototypeChooseNamedRoute": "Choose one named route",
+  "@prototypeChooseNamedRoute": {
+    "description": "Approved prototype copy: Choose one named route"
+  },
+  "prototypeNoCustomRoutes": "No custom routes yet",
+  "@prototypeNoCustomRoutes": {
+    "description": "Approved prototype copy: No custom routes yet"
+  },
+  "prototypeNewCustomRoute": "New custom route",
+  "@prototypeNewCustomRoute": {
+    "description": "Approved prototype copy: New custom route"
+  },
+  "prototypeCustomRouteLimit": "You can save up to 3 custom routes",
+  "@prototypeCustomRouteLimit": {
+    "description": "Approved prototype copy: You can save up to 3 custom routes"
+  },
+  "prototypeRuleCount": "{count} rules",
+  "@prototypeRuleCount": {
+    "description": "Approved prototype copy: {count} rules",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeWillUseName": "Will use: {name}",
+  "@prototypeWillUseName": {
+    "description": "Approved prototype copy: Will use: {name}",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeCannotUndo": "This change cannot be undone.",
+  "@prototypeCannotUndo": {
+    "description": "Approved prototype copy: This change cannot be undone."
+  },
+  "prototypeEditSubscription": "Edit subscription",
+  "@prototypeEditSubscription": {
+    "description": "Approved prototype copy: Edit subscription"
+  },
+  "prototypeEditServer": "Edit server",
+  "@prototypeEditServer": {
+    "description": "Approved prototype copy: Edit server"
+  },
+  "prototypeShareSubscription": "Share subscription",
+  "@prototypeShareSubscription": {
+    "description": "Approved prototype copy: Share subscription"
+  },
+  "prototypeShareServer": "Share server",
+  "@prototypeShareServer": {
+    "description": "Approved prototype copy: Share server"
+  },
+  "prototypeXrayOutboundJson": "Xray outbound JSON",
+  "@prototypeXrayOutboundJson": {
+    "description": "Approved prototype copy: Xray outbound JSON"
+  },
+  "prototypeSubscriptionOutboundHint": "The outbound must contain a tag and protocol. Subscription updates may replace local changes.",
+  "@prototypeSubscriptionOutboundHint": {
+    "description": "Approved prototype copy: The outbound must contain a tag and protocol. Subscription updates may replace local changes."
+  },
+  "prototypeSubscriptionShareWarning": "Anyone with this link may access the subscription. Age secret keys are never included.",
+  "@prototypeSubscriptionShareWarning": {
+    "description": "Approved prototype copy: Anyone with this link may access the subscription. Age secret keys are never included."
+  },
+  "prototypeServerShareWarning": "This link may contain server credentials. Share it only with people you trust.",
+  "@prototypeServerShareWarning": {
+    "description": "Approved prototype copy: This link may contain server credentials. Share it only with people you trust."
+  },
+  "prototypeDeleteServer": "Delete this server?",
+  "@prototypeDeleteServer": {
+    "description": "Approved prototype copy: Delete this server?"
+  },
+  "prototypeDeleteSource": "Delete this source?",
+  "@prototypeDeleteSource": {
+    "description": "Approved prototype copy: Delete this source?"
+  },
+  "prototypeSourceDeleteWarning": "{count} servers will be removed. Invalid connection selections will return to Automatic, and a deleted VPN final exit will be cleared. The current connection will keep running until you disconnect.",
+  "@prototypeSourceDeleteWarning": {
+    "description": "Approved prototype copy: {count} servers will be removed. Invalid connection selections will return to Automatic, and a deleted VPN final exit will be cleared. The current connection will keep running until you disconnect.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeCheckForUpdates": "Check for updates",
+  "@prototypeCheckForUpdates": {
+    "description": "Approved prototype copy: Check for updates"
+  },
+  "prototypeSubscriptionUpdateFailed": "Subscription update failed",
+  "@prototypeSubscriptionUpdateFailed": {
+    "description": "Approved prototype copy: Subscription update failed"
+  },
+  "prototypeSubscriptionSaved": "Subscription saved",
+  "@prototypeSubscriptionSaved": {
+    "description": "Approved prototype copy: Subscription saved"
+  },
+  "prototypeChangesApplyToFutureUpdates": "Changes apply to future updates, not the running connection.",
+  "@prototypeChangesApplyToFutureUpdates": {
+    "description": "Approved prototype copy: Changes apply to future updates, not the running connection."
+  },
+  "prototypeSmartRoutingSettings": "Smart Routing settings",
+  "@prototypeSmartRoutingSettings": {
+    "description": "Approved prototype copy: Smart Routing settings"
+  },
+  "smartRoutingDirectAndBlock": "Direct and blocked traffic",
+  "@smartRoutingDirectAndBlock": {
+    "description": "Smart Routing section for direct traffic and blocking rules"
+  },
+  "smartRoutingProxyConnection": "Proxy connections",
+  "@smartRoutingProxyConnection": {
+    "description": "Smart Routing section for proxy connection settings"
+  },
+  "prototypeDirectPrivateAddresses": "Direct local network and private addresses",
+  "@prototypeDirectPrivateAddresses": {
+    "description": "Approved prototype copy: Direct local network and private addresses"
+  },
+  "prototypeDirectPrivateAddressesHint": "Reach routers, NAS devices, and private addresses without using the VPN.",
+  "@prototypeDirectPrivateAddressesHint": {
+    "description": "Approved prototype copy: Reach routers, NAS devices, and private addresses without using the VPN."
+  },
+  "prototypeDirectAppleServices": "Direct Apple services",
+  "@prototypeDirectAppleServices": {
+    "description": "Approved prototype copy: Direct Apple services"
+  },
+  "prototypeDirectAppleServicesHint": "Keep App Store, iCloud, and other Apple services on the local connection.",
+  "@prototypeDirectAppleServicesHint": {
+    "description": "Approved prototype copy: Keep App Store, iCloud, and other Apple services on the local connection."
+  },
+  "directWindowsServices": "Direct Windows services",
+  "@directWindowsServices": {
+    "description": "Smart Routing switch for direct connections to Windows-related services."
+  },
+  "directWindowsServicesHint": "Connect directly to Microsoft and Bing domains; route GitHub through the VPN.",
+  "@directWindowsServicesHint": {
+    "description": "Microsoft and Bing use direct routing, with a higher-priority GitHub proxy exception when the Windows services switch is enabled."
+  },
+  "smartRoutingGooglePlayViaVpn": "Google Play via VPN",
+  "@smartRoutingGooglePlayViaVpn": {
+    "description": "Smart Routing switch for the Google Play proxy exception."
+  },
+  "smartRoutingGooglePlayViaVpnHint": "Use the VPN for Google Play’s regional API and download domains, including DNS queries. Requires Mainland China in Direct regions.",
+  "@smartRoutingGooglePlayViaVpnHint": {
+    "description": "Explains the Google Play exception and its direct region requirement."
+  },
+  "windowsServices": "Windows services",
+  "@windowsServices": {
+    "description": "Windows services label in the Smart Routing direct-traffic preview."
+  },
+  "prototypeBlockAdDomains": "Block common ad domains",
+  "@prototypeBlockAdDomains": {
+    "description": "Approved prototype copy: Block common ad domains"
+  },
+  "prototypeBlockAdDomainsHint": "Use the built-in ad domain list. A few sites may be affected.",
+  "@prototypeBlockAdDomainsHint": {
+    "description": "Approved prototype copy: Use the built-in ad domain list. A few sites may be affected."
+  },
+  "prototypeDirectRegions": "Direct regions",
+  "@prototypeDirectRegions": {
+    "description": "Approved prototype copy: Direct regions"
+  },
+  "prototypeDirectRegionsHint": "Sites and IP addresses in the selected regions stay direct.",
+  "@prototypeDirectRegionsHint": {
+    "description": "Approved prototype copy: Sites and IP addresses in the selected regions stay direct."
+  },
+  "prototypeSearchDirectRegions": "Search direct regions",
+  "@prototypeSearchDirectRegions": {
+    "description": "Approved prototype copy: Search direct regions"
+  },
+  "prototypeSelectedCount": "{count} selected",
+  "@prototypeSelectedCount": {
+    "description": "Approved prototype copy: {count} selected",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeClearAll": "Clear all",
+  "@prototypeClearAll": {
+    "description": "Approved prototype copy: Clear all"
+  },
+  "prototypeSupportedRegions": "Supported regions",
+  "@prototypeSupportedRegions": {
+    "description": "Approved prototype copy: Supported regions"
+  },
+  "prototypeNoDirectRegions": "No direct regions",
+  "@prototypeNoDirectRegions": {
+    "description": "Approved prototype copy: No direct regions"
+  },
+  "prototypeMoreRegions": "{name} and {count} more",
+  "@prototypeMoreRegions": {
+    "description": "Approved prototype copy: {name} and {count} more",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeAutomaticEntryServers": "Automatic entry servers",
+  "@prototypeAutomaticEntryServers": {
+    "description": "Approved prototype copy: Automatic entry servers"
+  },
+  "prototypeAutomaticEntryServersHint": "Cached successful delays rank first; unmeasured and failed tests remain eligible.",
+  "@prototypeAutomaticEntryServersHint": {
+    "description": "Approved prototype copy: Use the best available servers and distribute new connections when more than one is selected."
+  },
+  "prototypeVpnFinalExit": "VPN final exit",
+  "@prototypeVpnFinalExit": {
+    "description": "Approved prototype copy: VPN final exit"
+  },
+  "prototypeVpnFinalExitHint": "Optional. VPN traffic reaches the Internet through this fixed server.",
+  "@prototypeVpnFinalExitHint": {
+    "description": "Approved prototype copy: Optional. VPN traffic reaches the Internet through this fixed server."
+  },
+  "prototypeNotSet": "Not set",
+  "@prototypeNotSet": {
+    "description": "Approved prototype copy: Not set"
+  },
+  "prototypeDistributedEntries": "New connections are distributed across {count} entry servers.",
+  "@prototypeDistributedEntries": {
+    "description": "Approved prototype copy: New connections are distributed across {count} entry servers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeNoAdditionalExit": "No additional exit (recommended)",
+  "@prototypeNoAdditionalExit": {
+    "description": "Approved prototype copy: No additional exit (recommended)"
+  },
+  "prototypeEntryConnectsDirectly": "The selected entry server connects directly to the Internet.",
+  "@prototypeEntryConnectsDirectly": {
+    "description": "Approved prototype copy: The selected entry server connects directly to the Internet."
+  },
+  "prototypeRouteName": "Route name",
+  "@prototypeRouteName": {
+    "description": "Approved prototype copy: Route name"
+  },
+  "prototypeRouteNameRequired": "Route name is required",
+  "@prototypeRouteNameRequired": {
+    "description": "Approved prototype copy: Route name is required"
+  },
+  "prototypeRouteNameUnique": "Route names must be unique",
+  "@prototypeRouteNameUnique": {
+    "description": "Approved prototype copy: Route names must be unique"
+  },
+  "prototypeRuleList": "Rule list",
+  "@prototypeRuleList": {
+    "description": "Approved prototype copy: Rule list"
+  },
+  "prototypeRulesMatchInOrder": "Rules match from top to bottom and stop after the first match.",
+  "@prototypeRulesMatchInOrder": {
+    "description": "Approved prototype copy: Rules match from top to bottom and stop after the first match."
+  },
+  "prototypeRuleName": "Rule name",
+  "@prototypeRuleName": {
+    "description": "Approved prototype copy: Rule name"
+  },
+  "prototypeAddRule": "Add rule",
+  "@prototypeAddRule": {
+    "description": "Approved prototype copy: Add rule"
+  },
+  "prototypeEditRule": "Edit rule",
+  "@prototypeEditRule": {
+    "description": "Approved prototype copy: Edit rule"
+  },
+  "prototypeRuleConditionsHint": "All specified conditions must match.",
+  "@prototypeRuleConditionsHint": {
+    "description": "Approved prototype copy: We recommend setting one condition type only. If you set more than one, every type must match. Multiple values within one type match any one."
+  },
+  "prototypeMatchWhen": "Match when",
+  "@prototypeMatchWhen": {
+    "description": "Approved prototype copy: Match when"
+  },
+  "prototypeWebsitesDomains": "Websites and domains",
+  "@prototypeWebsitesDomains": {
+    "description": "Approved prototype copy: Websites and domains"
+  },
+  "prototypeDomainGeositeRule": "Domain or geosite rule",
+  "@prototypeDomainGeositeRule": {
+    "description": "Approved prototype copy: Domain or geosite rule"
+  },
+  "prototypeIpAddressesRanges": "IP addresses or ranges",
+  "@prototypeIpAddressesRanges": {
+    "description": "Approved prototype copy: IP addresses or ranges"
+  },
+  "prototypeIpCidrGeoipRule": "IP, CIDR, or geoip rule",
+  "@prototypeIpCidrGeoipRule": {
+    "description": "Approved prototype copy: IP, CIDR, or geoip rule"
+  },
+  "prototypeAddAnother": "Add another",
+  "@prototypeAddAnother": {
+    "description": "Approved prototype copy: Add another"
+  },
+  "prototypeRemoveEntry": "Remove this entry",
+  "@prototypeRemoveEntry": {
+    "description": "Approved prototype copy: Remove this entry"
+  },
+  "prototypeTargetPort": "Target port",
+  "@prototypeTargetPort": {
+    "description": "Approved prototype copy: Target port"
+  },
+  "prototypeNetworkType": "Network type",
+  "@prototypeNetworkType": {
+    "description": "Approved prototype copy: Network type"
+  },
+  "prototypeAny": "Any",
+  "@prototypeAny": {
+    "description": "Approved prototype copy: Any"
+  },
+  "prototypeThen": "Then",
+  "@prototypeThen": {
+    "description": "Approved prototype copy: Then"
+  },
+  "prototypeUseVpn": "Use VPN",
+  "@prototypeUseVpn": {
+    "description": "Approved prototype copy: Use VPN"
+  },
+  "prototypeDirect": "Direct",
+  "@prototypeDirect": {
+    "description": "Approved prototype copy: Direct"
+  },
+  "prototypeBlock": "Block",
+  "@prototypeBlock": {
+    "description": "Approved prototype copy: Block"
+  },
+  "prototypeWhenNoRuleMatches": "When no rule matches",
+  "@prototypeWhenNoRuleMatches": {
+    "description": "Approved prototype copy: When no rule matches"
+  },
+  "prototypeNoMatchConditions": "No match conditions yet",
+  "@prototypeNoMatchConditions": {
+    "description": "Approved prototype copy: No match conditions yet"
+  },
+  "prototypeVpnRuleHint": "Uses the current VPN connection without saving a server in this rule.",
+  "@prototypeVpnRuleHint": {
+    "description": "Approved prototype copy: Uses the current VPN connection without saving a server in this rule."
+  },
+  "prototypeDeleteRoute": "Delete route",
+  "@prototypeDeleteRoute": {
+    "description": "Approved prototype copy: Delete route"
+  },
+  "prototypeDeleteName": "Delete {name}?",
+  "@prototypeDeleteName": {
+    "description": "Approved prototype copy: Delete {name}?",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeRemoveRouteNotice": "This route and all of its rules will be removed.",
+  "@prototypeRemoveRouteNotice": {
+    "description": "Approved prototype copy: This route and all of its rules will be removed."
+  },
+  "prototypeCustomImportHint": "Import into the editor, then save. Sharing does not include selected servers.",
+  "@prototypeCustomImportHint": {
+    "description": "Approved prototype copy: Import into the editor, then save. Sharing does not include selected servers."
+  },
+  "prototypeReplaceCustomRoute": "Replace the custom route currently in the editor?",
+  "@prototypeReplaceCustomRoute": {
+    "description": "Approved prototype copy: Replace the custom route currently in the editor?"
+  },
+  "prototypeCustomImportedIntoEditor": "Custom route imported into the editor. Save to keep it.",
+  "@prototypeCustomImportedIntoEditor": {
+    "description": "Approved prototype copy: Custom route imported into the editor. Save to keep it."
+  },
+  "prototypeCannotReadCustomRoute": "Could not read this custom route. Use a custom routing JSON template.",
+  "@prototypeCannotReadCustomRoute": {
+    "description": "Approved prototype copy: Could not read this custom route. Use a custom routing JSON template."
+  },
+  "prototypeCustomShareWarning": "This routing template includes your rules and data source URLs, but no selected servers. Share it only with people you trust.",
+  "@prototypeCustomShareWarning": {
+    "description": "Approved prototype copy: This routing template includes your rules and data source URLs, but no selected servers. Share it only with people you trust."
+  },
+  "prototypeCustomJsonExported": "Custom routing JSON exported",
+  "@prototypeCustomJsonExported": {
+    "description": "Approved prototype copy: Custom routing JSON exported"
+  },
+  "prototypeAppearance": "Appearance",
+  "@prototypeAppearance": {
+    "description": "Approved prototype copy: Appearance"
+  },
+  "prototypeSystem": "System",
+  "@prototypeSystem": {
+    "description": "Approved prototype copy: System"
+  },
+  "prototypeLight": "Light",
+  "@prototypeLight": {
+    "description": "Approved prototype copy: Light"
+  },
+  "prototypeDark": "Dark",
+  "@prototypeDark": {
+    "description": "Approved prototype copy: Dark"
+  },
+  "prototypeAppIcon": "App icon",
+  "@prototypeAppIcon": {
+    "description": "Approved prototype copy: App icon"
+  },
+  "prototypeLanguage": "Language",
+  "@prototypeLanguage": {
+    "description": "Approved prototype copy: Language"
+  },
+  "prototypeChooseLanguage": "Choose the language used throughout OneXray.",
+  "@prototypeChooseLanguage": {
+    "description": "Approved prototype copy: Choose the language used throughout OneXray."
+  },
+  "prototypeLanguageSavedNotice": "Saving updates the language on every page. Server and subscription names stay as entered.",
+  "@prototypeLanguageSavedNotice": {
+    "description": "Approved prototype copy: Saving updates the language on every page. Server and subscription names stay as entered."
+  },
+  "prototypeStartup": "Startup",
+  "@prototypeStartup": {
+    "description": "Approved prototype copy: Startup"
+  },
+  "prototypeConnectAfterAppLaunch": "Connect after app launch",
+  "@prototypeConnectAfterAppLaunch": {
+    "description": "Approved prototype copy: Connect after app launch"
+  },
+  "prototypeLaunchAtLogin": "Launch at login",
+  "@prototypeLaunchAtLogin": {
+    "description": "Approved prototype copy: Launch at login"
+  },
+  "prototypeStartHidden": "Start hidden",
+  "@prototypeStartHidden": {
+    "description": "Approved prototype copy: Start hidden"
+  },
+  "prototypeHideDockIcon": "Hide Dock icon",
+  "@prototypeHideDockIcon": {
+    "description": "Approved prototype copy: Hide Dock icon"
+  },
+  "prototypeConfirmRestore": "Confirm restore",
+  "@prototypeConfirmRestore": {
+    "description": "Approved prototype copy: Confirm restore"
+  },
+  "prototypeClearData": "Clear data",
+  "@prototypeClearData": {
+    "description": "Approved prototype copy: Clear data"
+  },
+  "prototypeAbout": "About",
+  "@prototypeAbout": {
+    "description": "Approved prototype copy: About"
+  },
+  "prototypeAboutOneXray": "About OneXray",
+  "@prototypeAboutOneXray": {
+    "description": "Approved prototype copy: About OneXray"
+  },
+  "prototypeAppInformation": "App information, documentation, and support.",
+  "@prototypeAppInformation": {
+    "description": "Approved prototype copy: App information, documentation, and support."
+  },
+  "prototypeAppVersion": "App version",
+  "@prototypeAppVersion": {
+    "description": "Approved prototype copy: App version"
+  },
+  "prototypeCheckAppUpdates": "Check for app updates",
+  "@prototypeCheckAppUpdates": {
+    "description": "Approved prototype copy: Check for app updates"
+  },
+  "prototypeAboutUpdateAvailable": "About OneXray — update available",
+  "@prototypeAboutUpdateAvailable": {
+    "description": "Approved prototype copy: About OneXray — update available"
+  },
+  "prototypeVersionAvailable": "Version {version} is available",
+  "@prototypeVersionAvailable": {
+    "description": "Approved prototype copy: Version {version} is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeReleaseNotes": "Release notes",
+  "@prototypeReleaseNotes": {
+    "description": "Approved prototype copy: Release notes"
+  },
+  "prototypeHelpCommunity": "Help and community",
+  "@prototypeHelpCommunity": {
+    "description": "Approved prototype copy: Help and community"
+  },
+  "prototypeDocumentation": "Documentation",
+  "@prototypeDocumentation": {
+    "description": "Approved prototype copy: Documentation"
+  },
+  "prototypeRateOneXray": "Rate OneXray",
+  "@prototypeRateOneXray": {
+    "description": "Rate OneXray in the platform app store"
+  },
+  "prototypeCommunity": "Community",
+  "@prototypeCommunity": {
+    "description": "Approved prototype copy: Community"
+  },
+  "prototypeSendFeedback": "Send feedback",
+  "@prototypeSendFeedback": {
+    "description": "Approved prototype copy: Send feedback"
+  },
+  "prototypeSourceCode": "Source code",
+  "@prototypeSourceCode": {
+    "description": "Approved prototype copy: Source code"
+  },
+  "prototypeAcknowledgements": "Acknowledgements",
+  "@prototypeAcknowledgements": {
+    "description": "Approved prototype copy: Acknowledgements"
+  },
+  "prototypeData": "Data",
+  "@prototypeData": {
+    "description": "Approved prototype copy: Data"
+  },
+  "prototypeDataUpdates": "Data updates",
+  "@prototypeDataUpdates": {
+    "description": "Approved prototype copy: Data updates"
+  },
+  "prototypeDataUpdateIntervals": "Subscription and Geodata update intervals",
+  "@prototypeDataUpdateIntervals": {
+    "description": "Approved prototype copy: Subscription and Geodata update intervals"
+  },
+  "prototypeAutomaticUpdates": "Automatic updates",
+  "@prototypeAutomaticUpdates": {
+    "description": "Approved prototype copy: Automatic updates"
+  },
+  "prototypeUpdateInterval": "Update interval",
+  "@prototypeUpdateInterval": {
+    "description": "Approved prototype copy: Update interval"
+  },
+  "prototypeEveryDay": "Every day",
+  "@prototypeEveryDay": {
+    "description": "Approved prototype copy: Every day"
+  },
+  "prototypeEveryThreeDays": "Every 3 days",
+  "@prototypeEveryThreeDays": {
+    "description": "Approved prototype copy: Every 3 days"
+  },
+  "prototypeEveryWeek": "Every week",
+  "@prototypeEveryWeek": {
+    "description": "Approved prototype copy: Every week"
+  },
+  "prototypeSubscriptionUpdateGuard": "Updates replace subscription nodes only when at least one usable node is recognized. Otherwise, an error is reported and existing nodes are kept. Your current connection is not changed.",
+  "@prototypeSubscriptionUpdateGuard": {
+    "description": "Approved prototype copy: Updates replace subscription nodes only when at least one usable node is recognized. Otherwise, an error is reported and existing nodes are kept. Your current connection is not changed."
+  },
+  "prototypeGeodataUpdatesTogether": "Applies to default and custom routing data. Default geoip.dat and geosite.dat always update together.",
+  "@prototypeGeodataUpdatesTogether": {
+    "description": "Approved prototype copy: Applies to default and custom routing data. Default geoip.dat and geosite.dat always update together."
+  },
+  "prototypeUpdateTimingNotice": "Updates are checked when the interval has elapsed and the app can run. Exact background timing is not guaranteed. Turning automatic updates off does not disable manual updates.",
+  "@prototypeUpdateTimingNotice": {
+    "description": "Approved prototype copy: Updates are checked when the interval has elapsed and the app can run. Exact background timing is not guaranteed. Turning automatic updates off does not disable manual updates."
+  },
+  "prototypeSpeedTest": "Speed test",
+  "@prototypeSpeedTest": {
+    "description": "Approved prototype copy: Speed test"
+  },
+  "prototypeSpeedTestSummary": "Timeout and test URL",
+  "@prototypeSpeedTestSummary": {
+    "description": "Summary of the speed test settings page."
+  },
+  "prototypeTimeout": "Timeout",
+  "@prototypeTimeout": {
+    "description": "Approved prototype copy: Timeout"
+  },
+  "prototypeTimeoutHint": "A server is marked as timed out when its test exceeds this limit.",
+  "@prototypeTimeoutHint": {
+    "description": "Approved prototype copy: A server is marked as timed out when its test exceeds this limit."
+  },
+  "prototypeSpeedTestUrl": "Speed test URL",
+  "@prototypeSpeedTestUrl": {
+    "description": "Approved prototype copy: Speed test URL"
+  },
+  "prototypeSpeedTestUrlHint": "Choose a preset or enter an HTTP or HTTPS URL.",
+  "@prototypeSpeedTestUrlHint": {
+    "description": "Approved prototype copy: Choose a preset or enter an HTTP or HTTPS URL."
+  },
+  "prototypeCustomUrl": "Custom URL",
+  "@prototypeCustomUrl": {
+    "description": "Approved prototype copy: Custom URL"
+  },
+  "prototypeEnterHttpUrl": "Enter an HTTP or HTTPS URL.",
+  "@prototypeEnterHttpUrl": {
+    "description": "Approved prototype copy: Enter an HTTP or HTTPS URL."
+  },
+  "prototypeSpeedTestSavedNotice": "Changes apply to future speed tests without reconnecting the VPN.",
+  "@prototypeSpeedTestSavedNotice": {
+    "description": "Approved prototype copy: Changes apply to future speed tests without reconnecting the VPN."
+  },
+  "prototypeSettingsSaved": "Settings saved",
+  "@prototypeSettingsSaved": {
+    "description": "Approved prototype copy: Settings saved"
+  },
+  "prototypeVpnTunnel": "VPN tunnel",
+  "@prototypeVpnTunnel": {
+    "description": "Approved prototype copy: VPN tunnel"
+  },
+  "prototypeXrayRuntimeDiagnostics": "Xray",
+  "@prototypeXrayRuntimeDiagnostics": {
+    "description": "Xray tab in the Advanced page"
+  },
+  "prototypeSystemVpn": "System VPN",
+  "@prototypeSystemVpn": {
+    "description": "Approved prototype copy: System VPN"
+  },
+  "prototypeConnectionStatus": "Connection status",
+  "@prototypeConnectionStatus": {
+    "description": "Approved prototype copy: Connection status"
+  },
+  "prototypeRuntimeStatus": "Runtime status",
+  "@prototypeRuntimeStatus": {
+    "description": "Approved prototype copy: Runtime status"
+  },
+  "prototypeIpv4TunAddress": "IPv4 TUN address",
+  "@prototypeIpv4TunAddress": {
+    "description": "Approved prototype copy: IPv4 TUN address"
+  },
+  "prototypeIpv6TunAddress": "IPv6 TUN address",
+  "@prototypeIpv6TunAddress": {
+    "description": "Approved prototype copy: IPv6 TUN address"
+  },
+  "prototypeUseIpv6": "Use IPv6",
+  "@prototypeUseIpv6": {
+    "description": "Approved prototype copy: Use IPv6"
+  },
+  "prototypeTunnelDns": "Tunnel DNS",
+  "@prototypeTunnelDns": {
+    "description": "Approved prototype copy: Tunnel DNS"
+  },
+  "prototypeIpv4Dns": "IPv4 DNS",
+  "@prototypeIpv4Dns": {
+    "description": "Approved prototype copy: IPv4 DNS"
+  },
+  "prototypeIpv6Dns": "IPv6 DNS",
+  "@prototypeIpv6Dns": {
+    "description": "Approved prototype copy: IPv6 DNS"
+  },
+  "prototypeDomain": "Domain",
+  "@prototypeDomain": {
+    "description": "Approved prototype copy: Domain"
+  },
+  "prototypeChooseInterface": "Choose an interface",
+  "@prototypeChooseInterface": {
+    "description": "Approved prototype copy: Choose an interface"
+  },
+  "prototypeManagedInterfaceNotice": "Selected during initial setup. OneXray manages this setting. Raw JSON cannot override it.",
+  "@prototypeManagedInterfaceNotice": {
+    "description": "Approved prototype copy: Selected during initial setup. OneXray manages this setting. Raw JSON cannot override it."
+  },
+  "prototypeRestoreDefaults": "Restore default settings",
+  "@prototypeRestoreDefaults": {
+    "description": "Approved prototype copy: Restore default settings"
+  },
+  "prototypeSaveAndReconnect": "Save and reconnect",
+  "@prototypeSaveAndReconnect": {
+    "description": "Approved prototype copy: Save and reconnect"
+  },
+  "prototypeXrayCore": "Xray core",
+  "@prototypeXrayCore": {
+    "description": "Approved prototype copy: Xray core"
+  },
+  "prototypeRunningNormally": "Running normally",
+  "@prototypeRunningNormally": {
+    "description": "Approved prototype copy: Running normally"
+  },
+  "prototypeVersion": "Version",
+  "@prototypeVersion": {
+    "description": "Approved prototype copy: Version"
+  },
+  "prototypeUptime": "Uptime",
+  "@prototypeUptime": {
+    "description": "Approved prototype copy: Uptime"
+  },
+  "prototypeRoutingData": "Routing data (Geodata)",
+  "@prototypeRoutingData": {
+    "description": "Approved prototype copy: Routing data (Geodata)"
+  },
+  "prototypeRoutingDataSummary": "Manage data sources",
+  "@prototypeRoutingDataSummary": {
+    "description": "Approved prototype copy: View, add, and update local routing data files"
+  },
+  "prototypeAddDataSource": "Add data source",
+  "@prototypeAddDataSource": {
+    "description": "Approved prototype copy: Add data source"
+  },
+  "prototypeUpdateAll": "Update all",
+  "@prototypeUpdateAll": {
+    "description": "Approved prototype copy: Update all"
+  },
+  "prototypeDataType": "Data type",
+  "@prototypeDataType": {
+    "description": "Approved prototype copy: Data type"
+  },
+  "prototypeSavedFileName": "Name (saved file name)",
+  "@prototypeSavedFileName": {
+    "description": "Approved prototype copy: Name (saved file name)"
+  },
+  "prototypeEnterFileName": "Enter a file name.",
+  "@prototypeEnterFileName": {
+    "description": "Approved prototype copy: Enter a file name."
+  },
+  "prototypeHttpsDownloadAddress": "HTTPS download address",
+  "@prototypeHttpsDownloadAddress": {
+    "description": "Approved prototype copy: HTTPS download address"
+  },
+  "prototypeFileName": "File name",
+  "@prototypeFileName": {
+    "description": "Approved prototype copy: File name"
+  },
+  "prototypeSize": "Size",
+  "@prototypeSize": {
+    "description": "Approved prototype copy: Size"
+  },
+  "prototypeLastSuccessfulUpdate": "Last successful update",
+  "@prototypeLastSuccessfulUpdate": {
+    "description": "Approved prototype copy: Last successful update"
+  },
+  "prototypeDefaultRoutingData": "Default routing data",
+  "@prototypeDefaultRoutingData": {
+    "description": "Approved prototype copy: Default routing data"
+  },
+  "prototypeCustomRoutingData": "Custom routing data",
+  "@prototypeCustomRoutingData": {
+    "description": "Approved prototype copy: Custom routing data"
+  },
+  "prototypeCustomRuleDataset": "Custom rule dataset {count}",
+  "@prototypeCustomRuleDataset": {
+    "description": "Approved prototype copy: Custom rule dataset {count}",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeNoCustomRoutingData": "No custom routing data yet.",
+  "@prototypeNoCustomRoutingData": {
+    "description": "Approved prototype copy: No custom routing data yet."
+  },
+  "prototypeDeleteCustomDataset": "Delete custom dataset",
+  "@prototypeDeleteCustomDataset": {
+    "description": "Approved prototype copy: Delete custom dataset"
+  },
+  "prototypeDeleteCustomDatasetQuestion": "Delete this custom routing dataset?",
+  "@prototypeDeleteCustomDatasetQuestion": {
+    "description": "Approved prototype copy: Delete this custom routing dataset?"
+  },
+  "prototypeDeleteDatasetWarning": "Rules using this dataset may no longer match after deletion.",
+  "@prototypeDeleteDatasetWarning": {
+    "description": "Approved prototype copy: Rules using this dataset may no longer match after deletion."
+  },
+  "prototypeUpdate": "Update",
+  "@prototypeUpdate": {
+    "description": "Approved prototype copy: Update"
+  },
+  "prototypeGeodataAdded": "Geodata added",
+  "@prototypeGeodataAdded": {
+    "description": "Approved prototype copy: Geodata added"
+  },
+  "prototypeGeodataUpdated": "Geodata updated",
+  "@prototypeGeodataUpdated": {
+    "description": "Approved prototype copy: Geodata updated"
+  },
+  "prototypeLogs": "Logs",
+  "@prototypeLogs": {
+    "description": "Approved prototype copy: Logs"
+  },
+  "prototypeRuntimeConfiguration": "Runtime configuration",
+  "@prototypeRuntimeConfiguration": {
+    "description": "Approved prototype copy: Runtime configuration"
+  },
+  "prototypeRecordXrayLogs": "Record Xray logs",
+  "@prototypeRecordXrayLogs": {
+    "description": "Approved prototype copy: Record Xray logs"
+  },
+  "prototypeErrorLogLevel": "Error log level",
+  "@prototypeErrorLogLevel": {
+    "description": "Approved prototype copy: Error log level"
+  },
+  "prototypeWarning": "Warning",
+  "@prototypeWarning": {
+    "description": "Approved prototype copy: Warning"
+  },
+  "prototypeRecordDnsQueries": "Record DNS queries",
+  "@prototypeRecordDnsQueries": {
+    "description": "Approved prototype copy: Record DNS queries"
+  },
+  "prototypeHideLogIpAddresses": "Hide IP addresses in logs",
+  "@prototypeHideLogIpAddresses": {
+    "description": "Approved prototype copy: Hide IP addresses in logs"
+  },
+  "prototypeAccessLog": "Access log",
+  "@prototypeAccessLog": {
+    "description": "Approved prototype copy: Access log"
+  },
+  "prototypeErrorLog": "Error log",
+  "@prototypeErrorLog": {
+    "description": "Approved prototype copy: Error log"
+  },
+  "prototypeRecentXrayConfiguration": "Recently generated Xray configuration",
+  "@prototypeRecentXrayConfiguration": {
+    "description": "Approved prototype copy: Recently generated Xray configuration"
+  },
+  "prototypeManagedLogNotice": "OneXray manages both Xray log files. log settings in Raw JSON do not apply.",
+  "@prototypeManagedLogNotice": {
+    "description": "Approved prototype copy: OneXray manages both Xray log files. log settings in Raw JSON do not apply."
+  },
+  "prototypeFollowing": "Following",
+  "@prototypeFollowing": {
+    "description": "Approved prototype copy: Following"
+  },
+  "prototypeLocalLogNotice": "This log remains on this device unless you export it.",
+  "@prototypeLocalLogNotice": {
+    "description": "Approved prototype copy: This log remains on this device unless you export it."
+  },
+  "prototypeReadOnly": "Read only",
+  "@prototypeReadOnly": {
+    "description": "Approved prototype copy: Read only"
+  },
+  "prototypeExportOriginalConfiguration": "Export original configuration",
+  "@prototypeExportOriginalConfiguration": {
+    "description": "Approved prototype copy: Export original configuration"
+  },
+  "prototypeExportOriginalConfigurationQuestion": "Confirm export of the original configuration",
+  "@prototypeExportOriginalConfigurationQuestion": {
+    "description": "Approved prototype copy: Confirm export of the original configuration"
+  },
+  "prototypeExportOriginalConfigurationWarning": "The original configuration may contain sensitive data. Confirm before exporting.",
+  "@prototypeExportOriginalConfigurationWarning": {
+    "description": "Approved prototype copy: The original configuration may contain sensitive data. Confirm before exporting."
+  },
+  "prototypeExport": "Export",
+  "@prototypeExport": {
+    "description": "Approved prototype copy: Export"
+  },
+  "prototypeCustom": "Custom",
+  "@prototypeCustom": {
+    "description": "Approved prototype copy: Custom"
+  },
+  "prototypeErrorsOnly": "Errors only",
+  "@prototypeErrorsOnly": {
+    "description": "Approved prototype copy: Errors only"
+  },
+  "prototypeDueUpdatesRetryNotice": "Failed updates keep the current data and remain due. After the VPN connects, due automatic updates are retried; there is no separate retry switch.",
+  "@prototypeDueUpdatesRetryNotice": {
+    "description": "Approved prototype copy: Failed updates keep the current data and remain due. After the VPN connects, due automatic updates are retried; there is no separate retry switch."
+  },
+  "prototypeDataSource": "Data source",
+  "@prototypeDataSource": {
+    "description": "Approved prototype copy: Data source"
+  },
+  "prototypeSourceUrl": "Source URL",
+  "@prototypeSourceUrl": {
+    "description": "Approved prototype copy: Source URL"
+  },
+  "prototypeCopySourceUrl": "Copy source URL",
+  "@prototypeCopySourceUrl": {
+    "description": "Approved prototype copy: Copy source URL"
+  },
+  "prototypeSourceUrlCopied": "Source URL copied",
+  "@prototypeSourceUrlCopied": {
+    "description": "Approved prototype copy: Source URL copied"
+  },
+  "prototypeCategories": "Categories",
+  "@prototypeCategories": {
+    "description": "Approved prototype copy: Categories"
+  },
+  "prototypeSearchCategories": "Search categories",
+  "@prototypeSearchCategories": {
+    "description": "Approved prototype copy: Search categories"
+  },
+  "prototypeCopyRuleReference": "Copy rule reference",
+  "@prototypeCopyRuleReference": {
+    "description": "Approved prototype copy: Copy rule reference"
+  },
+  "prototypeRuleReferenceCopied": "Rule reference copied",
+  "@prototypeRuleReferenceCopied": {
+    "description": "Approved prototype copy: Rule reference copied"
+  },
+  "prototypeNoMatchingCategories": "No matching categories",
+  "@prototypeNoMatchingCategories": {
+    "description": "Approved prototype copy: No matching categories"
+  },
+  "prototypeAndroidSystemVpn": "Android system VPN",
+  "@prototypeAndroidSystemVpn": {
+    "description": "Approved prototype copy: Android system VPN"
+  },
+  "prototypeVpnAppScope": "VPN app scope",
+  "@prototypeVpnAppScope": {
+    "description": "Approved prototype copy: VPN app scope"
+  },
+  "prototypeAllApps": "All apps",
+  "@prototypeAllApps": {
+    "description": "Approved prototype copy: All apps"
+  },
+  "prototypeOnlySelectedApps": "Only selected apps",
+  "@prototypeOnlySelectedApps": {
+    "description": "Approved prototype copy: Only selected apps"
+  },
+  "prototypeAllExceptSelectedApps": "All except selected apps",
+  "@prototypeAllExceptSelectedApps": {
+    "description": "Approved prototype copy: All except selected apps"
+  },
+  "prototypeAllAppsUseVpn": "All installed apps use the VPN.",
+  "@prototypeAllAppsUseVpn": {
+    "description": "Approved prototype copy: All installed apps use the VPN."
+  },
+  "prototypeOnlySelectedAppsUseVpn": "Only the selected apps use the VPN.",
+  "@prototypeOnlySelectedAppsUseVpn": {
+    "description": "Approved prototype copy: Only the selected apps use the VPN."
+  },
+  "prototypeSelectedAppsBypassVpn": "Selected apps bypass the VPN.",
+  "@prototypeSelectedAppsBypassVpn": {
+    "description": "Approved prototype copy: Selected apps bypass the VPN."
+  },
+  "prototypeAppsUsingVpn": "Apps using the VPN",
+  "@prototypeAppsUsingVpn": {
+    "description": "Approved prototype copy: Apps using the VPN"
+  },
+  "prototypeAppsBypassingVpn": "Apps bypassing the VPN",
+  "@prototypeAppsBypassingVpn": {
+    "description": "Approved prototype copy: Apps bypassing the VPN"
+  },
+  "prototypeNoAppsSelected": "No apps selected",
+  "@prototypeNoAppsSelected": {
+    "description": "Approved prototype copy: No apps selected"
+  },
+  "prototypeSelectApps": "Select apps",
+  "@prototypeSelectApps": {
+    "description": "Approved prototype copy: Select apps"
+  },
+  "prototypeChooseAppsUseVpn": "Choose apps that use the VPN",
+  "@prototypeChooseAppsUseVpn": {
+    "description": "Approved prototype copy: Choose apps that use the VPN"
+  },
+  "prototypeChooseAppsBypassVpn": "Choose apps that bypass the VPN",
+  "@prototypeChooseAppsBypassVpn": {
+    "description": "Approved prototype copy: Choose apps that bypass the VPN"
+  },
+  "prototypeSearchInstalledApps": "Search installed apps",
+  "@prototypeSearchInstalledApps": {
+    "description": "Approved prototype copy: Search installed apps"
+  },
+  "prototypeAppsSelectedCount": "{count} apps selected",
+  "@prototypeAppsSelectedCount": {
+    "description": "Approved prototype copy: {count} apps selected",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeNoMatchingApps": "No installed apps match your search.",
+  "@prototypeNoMatchingApps": {
+    "description": "Approved prototype copy: No installed apps match your search."
+  },
+  "prototypeWindowsSystemVpn": "Windows system VPN",
+  "@prototypeWindowsSystemVpn": {
+    "description": "Approved prototype copy: Windows system VPN"
+  },
+  "prototypeSystemVpnPolicy": "System VPN policy",
+  "@prototypeSystemVpnPolicy": {
+    "description": "Approved prototype copy: System VPN policy"
+  },
+  "prototypeWindowsBypassNotice": "Applies to all apps. Bypassed traffic never enters Xray routing. Raw JSON cannot override these settings.",
+  "@prototypeWindowsBypassNotice": {
+    "description": "Approved prototype copy: Applies to all apps. Bypassed traffic never enters Xray routing. Raw JSON cannot override these settings."
+  },
+  "prototypeWindowsAutoConnectNotice": "Allow Windows to connect automatically. This depends on Windows settings and the active VPN profile; it does not guarantee an uninterrupted connection.",
+  "@prototypeWindowsAutoConnectNotice": {
+    "description": "Approved prototype copy: Allow Windows to connect automatically. This depends on Windows settings and the active VPN profile; it does not guarantee an uninterrupted connection."
+  },
+  "prototypeBypassLocalSubnets": "Bypass local subnets",
+  "@prototypeBypassLocalSubnets": {
+    "description": "Approved prototype copy: Bypass local subnets"
+  },
+  "prototypeBypassLocalSubnetsHint": "Access devices on directly connected local subnets without the VPN. When off, that traffic enters Xray routing, except for the networks listed below.",
+  "@prototypeBypassLocalSubnetsHint": {
+    "description": "Approved prototype copy: Access devices on directly connected local subnets without the VPN. When off, that traffic enters Xray routing, except for the networks listed below."
+  },
+  "appleExcludedNetworksHint": "These networks use the physical network instead of the VPN. DNS servers are unchanged.",
+  "@appleExcludedNetworksHint": {
+    "description": "Apple VPN excluded networks explanation."
+  },
+  "appleHideVpnIcon": "Hide VPN icon",
+  "@appleHideVpnIcon": {
+    "description": "iOS-only VPN status bar icon setting."
+  },
+  "appleHideVpnIconHint": "Hide the VPN icon in the status bar. May affect network switching; reconnect to apply.",
+  "@appleHideVpnIconHint": {
+    "description": "Warning and application timing for route-based VPN icon hiding."
+  },
+  "appleHideVpnIconInactive": "Unavailable while Capture all traffic is on. Your preference is kept.",
+  "@appleHideVpnIconInactive": {
+    "description": "VPN icon hiding is inactive with includeAllNetworks."
+  },
+  "appleExcludedNetworksInactive": "Excluded networks are not applied while Capture all traffic is on. Your saved list is kept.",
+  "@appleExcludedNetworksInactive": {
+    "description": "Apple VPN route exclusions are inactive with includeAllNetworks."
+  },
+  "appleExcludedNetworksInputHint": "One IPv4 or IPv6 network in CIDR notation per field. Use /32 or /128 for a single address. IPv6 exclusions apply only when IPv6 is enabled.",
+  "@appleExcludedNetworksInputHint": {
+    "description": "Apple VPN CIDR input format and IPv6 behavior."
+  },
+  "prototypeBypassNetworks": "Networks bypassing the VPN",
+  "@prototypeBypassNetworks": {
+    "description": "Approved prototype copy: Networks bypassing the VPN"
+  },
+  "prototypeBypassNetworksHint": "These networks always bypass the VPN, even when local subnet bypass is off.",
+  "@prototypeBypassNetworksHint": {
+    "description": "Approved prototype copy: These networks always bypass the VPN, even when local subnet bypass is off."
+  },
+  "prototypeBypassNetworkNumber": "Bypass network {number}",
+  "@prototypeBypassNetworkNumber": {
+    "description": "Approved prototype copy: Bypass network {number}",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeRemoveBypassNetworkNumber": "Remove bypass network {number}",
+  "@prototypeRemoveBypassNetworkNumber": {
+    "description": "Approved prototype copy: Remove bypass network {number}",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeNoBypassNetworks": "No bypass networks added.",
+  "@prototypeNoBypassNetworks": {
+    "description": "Approved prototype copy: No bypass networks added."
+  },
+  "prototypeAddNetwork": "Add network",
+  "@prototypeAddNetwork": {
+    "description": "Approved prototype copy: Add network"
+  },
+  "prototypeBypassNetworkInputHint": "One IPv4 or IPv6 CIDR per field, up to 64. Use /32 or /128 for one address. Duplicate entries, /0, and networks containing tunnel DNS are not supported.",
+  "@prototypeBypassNetworkInputHint": {
+    "description": "Approved prototype copy: One IPv4 or IPv6 CIDR per field, up to 64. Use /32 or /128 for one address. Duplicate entries, /0, and networks containing tunnel DNS are not supported."
+  },
+  "prototypeEnableIpv6ForBypass": "IPv6 is off. Enable it in VPN tunnel before adding IPv6 networks.",
+  "@prototypeEnableIpv6ForBypass": {
+    "description": "Approved prototype copy: IPv6 is off. Enable it in VPN tunnel before adding IPv6 networks."
+  },
+  "prototypeIpv6BypassConflict": "Enable IPv6 or remove IPv6 entries in Windows system VPN before saving.",
+  "@prototypeIpv6BypassConflict": {
+    "description": "Approved prototype copy: Enable IPv6 or remove IPv6 entries in Windows system VPN before saving."
+  },
+  "prototypeChooseInterfaceBeforeSaving": "Choose an Xray outbound interface before saving.",
+  "@prototypeChooseInterfaceBeforeSaving": {
+    "description": "Approved prototype copy: Choose an Xray outbound interface before saving."
+  },
+  "prototypeAppleSystemVpn": "Apple system VPN",
+  "@prototypeAppleSystemVpn": {
+    "description": "Approved prototype copy: Apple system VPN"
+  },
+  "prototypeCaptureAllTraffic": "Capture all traffic",
+  "@prototypeCaptureAllTraffic": {
+    "description": "Approved prototype copy: Capture all traffic"
+  },
+  "prototypeCaptureAllTrafficHint": "Routes all traffic through VPN. Incorrect settings may block network access.",
+  "@prototypeCaptureAllTrafficHint": {
+    "description": "Description and network connectivity warning below the Apple VPN Capture all traffic switch."
+  },
+  "prototypeAllowLocalNetwork": "Allow local network",
+  "@prototypeAllowLocalNetwork": {
+    "description": "Approved prototype copy: Allow local network"
+  },
+  "prototypeAllowLocalNetworkHint": "Allow access to devices and services on the local network.",
+  "@prototypeAllowLocalNetworkHint": {
+    "description": "Approved prototype copy: Allow access to devices and services on the local network."
+  },
+  "prototypeBypassCellularServices": "Bypass cellular services",
+  "@prototypeBypassCellularServices": {
+    "description": "Approved prototype copy: Bypass cellular services"
+  },
+  "prototypeBypassCellularServicesHint": "Access carrier-provided cellular services without the VPN.",
+  "@prototypeBypassCellularServicesHint": {
+    "description": "Approved prototype copy: Access carrier-provided cellular services without the VPN."
+  },
+  "prototypeBypassApplePush": "Bypass Apple Push Notification service",
+  "@prototypeBypassApplePush": {
+    "description": "Approved prototype copy: Bypass Apple Push Notification service"
+  },
+  "prototypeBypassApplePushHint": "Access Apple Push Notification service without the VPN.",
+  "@prototypeBypassApplePushHint": {
+    "description": "Approved prototype copy: Access Apple Push Notification service without the VPN."
+  },
+  "prototypeAllowDeviceCommunication": "Allow device communication",
+  "@prototypeAllowDeviceCommunication": {
+    "description": "Approved prototype copy: Allow device communication"
+  },
+  "prototypeAllowDeviceCommunicationHint": "Allow communication between this device and nearby devices.",
+  "@prototypeAllowDeviceCommunicationHint": {
+    "description": "Approved prototype copy: Allow communication between this device and nearby devices."
+  },
+  "prototypeUseDnsOverTls": "Use DNS over TLS",
+  "@prototypeUseDnsOverTls": {
+    "description": "Approved prototype copy: Use DNS over TLS"
+  },
+  "prototypeUseDnsOverTlsHint": "Use encrypted DNS for better privacy.",
+  "@prototypeUseDnsOverTlsHint": {
+    "description": "Approved prototype copy: Use encrypted DNS for better privacy."
+  },
+  "prototypeAutomaticConnectionDisconnection": "Automatic connection and disconnection",
+  "@prototypeAutomaticConnectionDisconnection": {
+    "description": "Approved prototype copy: Automatic connection and disconnection"
+  },
+  "prototypeAlwaysOn": "Always on",
+  "@prototypeAlwaysOn": {
+    "description": "Approved prototype copy: Always on"
+  },
+  "prototypeAlwaysOnHint": "Automatically connect the VPN when network activity occurs on any network.",
+  "@prototypeAlwaysOnHint": {
+    "description": "Approved prototype copy: Automatically connect the VPN when network activity occurs on any network."
+  },
+  "prototypeConnectOnDemand": "Connect on demand",
+  "@prototypeConnectOnDemand": {
+    "description": "Approved prototype copy: Connect on demand"
+  },
+  "prototypeConnectOnDemandHint": "Connect or disconnect the VPN automatically based on the current network.",
+  "@prototypeConnectOnDemandHint": {
+    "description": "Approved prototype copy: Connect or disconnect the VPN automatically based on the current network."
+  },
+  "prototypeConnectTo": "Connect to",
+  "@prototypeConnectTo": {
+    "description": "Approved prototype copy: Connect to"
+  },
+  "prototypeThenConnectVpn": "then automatically connect the VPN.",
+  "@prototypeThenConnectVpn": {
+    "description": "Approved prototype copy: then automatically connect the VPN."
+  },
+  "prototypeThenDisconnectVpn": "then disconnect the VPN.",
+  "@prototypeThenDisconnectVpn": {
+    "description": "Approved prototype copy: then disconnect the VPN."
+  },
+  "prototypeOtherWifiNetworks": "On other Wi-Fi networks",
+  "@prototypeOtherWifiNetworks": {
+    "description": "Approved prototype copy: On other Wi-Fi networks"
+  },
+  "prototypeKeepCurrentConnection": "Keep current connection",
+  "@prototypeKeepCurrentConnection": {
+    "description": "Approved prototype copy: Keep current connection"
+  },
+  "prototypeEditWifiRules": "Edit Wi-Fi rules",
+  "@prototypeEditWifiRules": {
+    "description": "Approved prototype copy: Edit Wi-Fi rules"
+  },
+  "prototypeWifiRules": "Wi-Fi rules",
+  "@prototypeWifiRules": {
+    "description": "Approved prototype copy: Wi-Fi rules"
+  },
+  "prototypeWifiConnectNetworks": "Wi-Fi networks that connect the VPN",
+  "@prototypeWifiConnectNetworks": {
+    "description": "Approved prototype copy: Wi-Fi networks that connect the VPN"
+  },
+  "prototypeWifiDisconnectNetworks": "Wi-Fi networks that disconnect the VPN",
+  "@prototypeWifiDisconnectNetworks": {
+    "description": "Approved prototype copy: Wi-Fi networks that disconnect the VPN"
+  },
+  "prototypeAddWifi": "Add Wi-Fi",
+  "@prototypeAddWifi": {
+    "description": "Approved prototype copy: Add Wi-Fi"
+  },
+  "prototypeWifiExactMatchNotice": "Wi-Fi names must match exactly and cannot appear in both groups.",
+  "@prototypeWifiExactMatchNotice": {
+    "description": "Approved prototype copy: Wi-Fi names must match exactly and cannot appear in both groups."
+  },
+  "prototypeRemoveWifi": "Remove Wi-Fi",
+  "@prototypeRemoveWifi": {
+    "description": "Approved prototype copy: Remove Wi-Fi"
+  },
+  "prototypeNoWifiRules": "No Wi-Fi rules added.",
+  "@prototypeNoWifiRules": {
+    "description": "Approved prototype copy: No Wi-Fi rules added."
+  },
+  "prototypeOtherNetworkRulesApply": "Cellular or Ethernet rules still apply when configured.",
+  "@prototypeOtherNetworkRulesApply": {
+    "description": "Approved prototype copy: Cellular or Ethernet rules still apply when configured."
+  },
+  "prototypeCellularNetwork": "Cellular network",
+  "@prototypeCellularNetwork": {
+    "description": "Approved prototype copy: Cellular network"
+  },
+  "prototypeEthernet": "Ethernet",
+  "@prototypeEthernet": {
+    "description": "Approved prototype copy: Ethernet"
+  },
+  "prototypeConnectAutomatically": "Connect automatically",
+  "@prototypeConnectAutomatically": {
+    "description": "Approved prototype copy: Connect automatically"
+  },
+  "prototypeDisconnectVpn": "Disconnect VPN",
+  "@prototypeDisconnectVpn": {
+    "description": "Approved prototype copy: Disconnect VPN"
+  },
+  "prototypeDeleteRawQuestion": "Delete this Raw JSON configuration?",
+  "@prototypeDeleteRawQuestion": {
+    "description": "Approved prototype copy: Delete this Raw JSON configuration?"
+  },
+  "prototypeActiveRawDeleteNotice": "Deleting the active configuration returns to your previous ordinary connection selection.",
+  "@prototypeActiveRawDeleteNotice": {
+    "description": "Approved prototype copy: Deleting the active configuration returns to your previous ordinary connection selection."
+  },
+  "prototypeRawDeleteNotice": "This configuration will be removed from this device.",
+  "@prototypeRawDeleteNotice": {
+    "description": "Approved prototype copy: This configuration will be removed from this device."
+  },
+  "prototypeDeleteAndReconnect": "Delete and reconnect",
+  "@prototypeDeleteAndReconnect": {
+    "description": "Approved prototype copy: Delete and reconnect"
+  },
+  "prototypeDeleteAndDisconnect": "Delete and disconnect",
+  "@prototypeDeleteAndDisconnect": {
+    "description": "Approved prototype copy: Delete and disconnect"
+  },
+  "prototypeRawDeleteDisconnectNotice": "No ordinary servers are configured. Deleting this active configuration disconnects the VPN.",
+  "@prototypeRawDeleteDisconnectNotice": {
+    "description": "Approved prototype copy: No ordinary servers are configured. Deleting this active configuration disconnects the VPN."
+  },
+  "prototypeTestServers": "Test servers",
+  "@prototypeTestServers": {
+    "description": "Approved prototype copy: Test servers"
+  },
+  "prototypeTestAgain": "Test again",
+  "@prototypeTestAgain": {
+    "description": "Approved prototype copy: Test again"
+  },
+  "prototypeRetestHint": "Refresh availability and latency without changing the connection",
+  "@prototypeRetestHint": {
+    "description": "Approved prototype copy: Refresh availability and latency without changing the connection"
+  },
+  "prototypeSaveAsLocalServer": "Save as a local server",
+  "@prototypeSaveAsLocalServer": {
+    "description": "Approved prototype copy: Save as a local server"
+  },
+  "prototypeLocalCopy": "Local copy",
+  "@prototypeLocalCopy": {
+    "description": "Approved prototype copy: Local copy"
+  },
+  "prototypeLocalCopySaved": "Saved as a local server. Subscription updates will not replace it.",
+  "@prototypeLocalCopySaved": {
+    "description": "Approved prototype copy: Saved as a local server. Subscription updates will not replace it."
+  },
+  "prototypeUpdatesAndSources": "Updates and sources",
+  "@prototypeUpdatesAndSources": {
+    "description": "Approved prototype copy: Updates and sources"
+  },
+  "prototypeManageSources": "Manage updates and sources",
+  "@prototypeManageSources": {
+    "description": "Approved prototype copy: Manage updates and sources"
+  },
+  "prototypeSourceUpdateHint": "Download and import usable nodes directly",
+  "@prototypeSourceUpdateHint": {
+    "description": "Approved prototype copy: Download and import usable nodes directly"
+  },
+  "prototypeNameRemoved": "{name} was removed",
+  "@prototypeNameRemoved": {
+    "description": "Approved prototype copy: {name} was removed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeDeletedServerSelectionNotice": "If this server is currently selected or used as the VPN final exit, OneXray will return to Automatic selection.",
+  "@prototypeDeletedServerSelectionNotice": {
+    "description": "Approved prototype copy: If this server is currently selected or used as the VPN final exit, OneXray will return to Automatic selection."
+  },
+  "prototypeDeletedRouteSmartNotice": "Smart Routing will be selected after this route is deleted.",
+  "@prototypeDeletedRouteSmartNotice": {
+    "description": "Approved prototype copy: Smart Routing will be selected after this route is deleted."
+  },
+  "prototypeSwitchAndReconnect": "Switch and reconnect",
+  "@prototypeSwitchAndReconnect": {
+    "description": "Approved prototype copy: Switch and reconnect"
+  },
+  "prototypeNewRule": "New rule",
+  "@prototypeNewRule": {
+    "description": "Approved prototype copy: New rule"
+  },
+  "prototypeChangeRulePosition": "Change position of {name}",
+  "@prototypeChangeRulePosition": {
+    "description": "Approved prototype copy: Change position of {name}",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "prototypeDeletingRouteReconnectNotice": "Deleting this route will briefly disconnect the VPN and reconnect using Smart Routing.",
+  "@prototypeDeletingRouteReconnectNotice": {
+    "description": "Approved prototype copy: Deleting this route will briefly disconnect the VPN and reconnect using Smart Routing."
+  },
+  "prototypeDeleteAndUseSmartRouting": "Delete and use Smart Routing",
+  "@prototypeDeleteAndUseSmartRouting": {
+    "description": "Approved prototype copy: Delete and use Smart Routing"
+  },
+  "prototypeRoutingFileUnavailable": "This routing data file is no longer available.",
+  "@prototypeRoutingFileUnavailable": {
+    "description": "Approved prototype copy: This routing data file is no longer available."
+  },
+  "prototypeAllGeodataUpdated": "All Geodata updated",
+  "@prototypeAllGeodataUpdated": {
+    "description": "Approved prototype copy: All Geodata updated"
+  },
+  "prototypeCopyFailed": "Could not copy. Select the text and copy it manually.",
+  "@prototypeCopyFailed": {
+    "description": "Approved prototype copy: Could not copy. Select the text and copy it manually."
+  },
+  "prototypeDirectDns": "Use local DNS for direct traffic",
+  "@prototypeDirectDns": {
+    "description": "Approved prototype copy: Use local DNS for direct traffic"
+  },
+  "prototypeDirectDnsHint": "Resolve direct sites locally while other requests continue through the VPN.",
+  "@prototypeDirectDnsHint": {
+    "description": "Approved prototype copy: Resolve direct sites locally while other requests continue through the VPN."
+  },
+  "prototypeRoutingPreview": "Routing result preview",
+  "@prototypeRoutingPreview": {
+    "description": "Approved prototype copy: Routing result preview"
+  },
+  "prototypeRoutingPreviewHint": "With the current settings, traffic is handled like this.",
+  "@prototypeRoutingPreviewHint": {
+    "description": "Approved prototype copy: With the current settings, traffic is handled like this."
+  },
+  "prototypeRuleOrderMaintained": "Rule order is maintained by OneXray",
+  "@prototypeRuleOrderMaintained": {
+    "description": "Approved prototype copy: Rule order is maintained by OneXray"
+  },
+  "prototypeCommonAdDomains": "Common ad domains",
+  "@prototypeCommonAdDomains": {
+    "description": "Approved prototype copy: Common ad domains"
+  },
+  "prototypeNone": "None",
+  "@prototypeNone": {
+    "description": "Approved prototype copy: None"
+  },
+  "prototypeIconBlue": "Blue",
+  "@prototypeIconBlue": {
+    "description": "Approved prototype copy: Blue"
+  },
+  "prototypeIconBlack": "Black",
+  "@prototypeIconBlack": {
+    "description": "Approved prototype copy: Black"
+  },
+  "prototypeIconGreen": "Green",
+  "@prototypeIconGreen": {
+    "description": "Approved prototype copy: Green"
+  },
+  "prototypeIconOrange": "Orange",
+  "@prototypeIconOrange": {
+    "description": "Approved prototype copy: Orange"
+  },
+  "prototypeIconPurple": "Purple",
+  "@prototypeIconPurple": {
+    "description": "Approved prototype copy: Purple"
+  },
+  "prototypeIconRed": "Red",
+  "@prototypeIconRed": {
+    "description": "Approved prototype copy: Red"
+  },
+  "prototypeHomeScreenPreview": "Home Screen preview",
+  "@prototypeHomeScreenPreview": {
+    "description": "Approved prototype copy: Home Screen preview"
+  },
+  "prototypeDockPreview": "Dock preview",
+  "@prototypeDockPreview": {
+    "description": "Approved prototype copy: Dock preview"
+  },
+  "prototypeClearAllDataQuestion": "Clear all app data?",
+  "@prototypeClearAllDataQuestion": {
+    "description": "Approved prototype copy: Clear all app data?"
+  },
+  "prototypeClearAllDataWarning": "This deletes all connection resources (servers and groups, subscriptions and Age keys, routing configurations, Raw JSON, and custom Geodata), local runtime records, and caches. It resets connection, startup, update, and backup settings, unlinks the backup location, and revokes API and Android automation access.\n\nThe theme, language, app icon, Dock visibility preference, privacy acceptance, first-run setup state, and system permissions are kept. External backup files will not be deleted.",
+  "@prototypeClearAllDataWarning": {
+    "description": "Full data cleanup confirmation: deleted resources and settings, revoked external access, preserved device preferences and permissions, and external backup files."
+  },
+  "prototypeConfirmClearData": "Confirm clear data",
+  "@prototypeConfirmClearData": {
+    "description": "Approved prototype copy: Confirm clear data"
+  },
+  "prototypeSystemApprovalRequired": "System approval required",
+  "@prototypeSystemApprovalRequired": {
+    "description": "Approved prototype copy: System approval required"
+  },
+  "prototypeOpenSystemSettings": "Open system settings",
+  "@prototypeOpenSystemSettings": {
+    "description": "Approved prototype copy: Open system settings"
+  },
+  "prototypeCancelRequest": "Cancel request",
+  "@prototypeCancelRequest": {
+    "description": "Approved prototype copy: Cancel request"
+  },
+  "prototypeWifiActionConflict": "Choose one action for each Wi-Fi name. The same name cannot appear in both groups.",
+  "@prototypeWifiActionConflict": {
+    "description": "Approved prototype copy: Choose one action for each Wi-Fi name. The same name cannot appear in both groups."
+  },
+  "prototypeTunAddress": "TUN address",
+  "@prototypeTunAddress": {
+    "description": "Approved prototype copy: TUN address"
+  },
+  "prototypeSettingsLocationNote": "Manage subscriptions in Servers. Data updates and Geodata are in Advanced → Xray.",
+  "@prototypeSettingsLocationNote": {
+    "description": "Locations of subscription management and data updates"
+  },
+  "@prototypeCloseDialog": {
+    "description": "Approved prototype copy: Close dialog"
+  },
+  "@prototypeChooseRawConfiguration": {
+    "description": "Approved prototype copy: Choose a Raw JSON configuration"
+  },
+  "@buttonRetry": {
+    "description": "Approved prototype copy: Retry"
+  },
+  "@menuPickImage": {
+    "description": "Approved prototype copy: Choose from photos"
+  },
+  "@buttonCancel": {
+    "description": "Approved prototype copy: Cancel"
+  },
+  "@sharePageCopyLink": {
+    "description": "Approved prototype copy: Copy share link"
+  },
+  "@sharePageShowQRCode": {
+    "description": "Approved prototype copy: Show QR code"
+  },
+  "@sharePageSaveQRCode": {
+    "description": "Approved prototype copy: Save QR image"
+  },
+  "@sharePageOneXrayLink": {
+    "description": "Approved prototype copy: OneXray link"
+  },
+  "@desktopSettingsPageSectionStartup": {
+    "description": "Approved prototype copy: Startup"
+  },
+  "@settingsPageLaunchAtLogin": {
+    "description": "Approved prototype copy: Launch at login"
+  },
+  "@settingsPageLaunchAtLoginDescription": {
+    "description": "Approved prototype copy: Start OneXray when you sign in"
+  },
+  "@settingsPageStartHidden": {
+    "description": "Approved prototype copy: Start hidden"
+  },
+  "@settingsPageStartHiddenDescription": {
+    "description": "Approved prototype copy: Open without showing the main window"
+  },
+  "@settingsPageLaunchAtLoginRequiresApproval": {
+    "description": "Approved prototype copy: System approval required"
+  },
+  "@desktopSettingsPageHideDockIcon": {
+    "description": "Approved prototype copy: Hide Dock icon"
+  },
+  "@appUpdateAvailable": {
+    "description": "Approved prototype copy: Update available"
+  },
+  "@appUpdateDialogTitle": {
+    "description": "Approved prototype copy: New version available"
+  },
+  "@appUpdateCurrentVersion": {
+    "description": "Approved prototype copy: Current version"
+  },
+  "@appUpdateLatestVersion": {
+    "description": "Approved prototype copy: Latest version"
+  },
+  "@appUpdateOpen": {
+    "description": "Approved prototype copy: Go to update"
+  },
+  "@appUpdateLater": {
+    "description": "Approved prototype copy: Later"
+  },
+  "@appUpdateSkipVersion": {
+    "description": "Approved prototype copy: Skip this version"
+  },
+  "@themePageSystem": {
+    "description": "Approved prototype copy: System"
+  },
+  "@themePageLight": {
+    "description": "Approved prototype copy: Light"
+  },
+  "@themePageDark": {
+    "description": "Approved prototype copy: Dark"
+  },
+  "@buttonOpenSettings": {
+    "description": "Approved prototype copy: Open system settings"
+  },
+  "prototypeEditServerHint": "Edit its Xray outbound JSON",
+  "@prototypeEditServerHint": {
+    "description": "Approved prototype copy: Edit its Xray outbound JSON"
+  },
+  "prototypeShareServerHint": "Share an importable server link",
+  "@prototypeShareServerHint": {
+    "description": "Approved prototype copy: Share an importable server link"
+  },
+  "prototypeUpdated": "Updated",
+  "@prototypeUpdated": {
+    "description": "Approved prototype copy: Updated"
+  },
+  "prototypeEditSubscriptionHint": "Change its name, HTTPS link, or Age keys",
+  "@prototypeEditSubscriptionHint": {
+    "description": "Approved prototype copy: Change its name, HTTPS link, or Age keys"
+  },
+  "prototypeShareSubscriptionHint": "Share its subscription link",
+  "@prototypeShareSubscriptionHint": {
+    "description": "Approved prototype copy: Share its subscription link"
+  },
+  "prototypeExampleService": "Example Service",
+  "@prototypeExampleService": {
+    "description": "Approved prototype copy: Example Service"
+  },
+  "prototypeLocalServer": "Local server",
+  "@prototypeLocalServer": {
+    "description": "Approved prototype copy: Local server"
+  },
+  "importPreviewPending": "Pending confirmation",
+  "@importPreviewPending": {
+    "description": "Heading for detected import items that have not been added; the user must confirm before they are saved."
+  },
+  "prototypeImportedLinks": "Imported links",
+  "@prototypeImportedLinks": {
+    "description": "Approved prototype copy: Imported links"
+  },
+  "prototypeItemCount": "{count} items",
+  "@prototypeItemCount": {
+    "description": "Approved prototype copy: {count} items",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeLinkFormat": "Link format",
+  "@prototypeLinkFormat": {
+    "description": "Approved prototype copy: Link format"
+  },
+  "prototypeOriginalLink": "Original link",
+  "@prototypeOriginalLink": {
+    "description": "Approved prototype copy: Original link"
+  },
+  "prototypeServerShareLink": "Server share link",
+  "@prototypeServerShareLink": {
+    "description": "Approved prototype copy: Server share link"
+  },
+  "prototypeCustomRouteCount": "{count} of 3 custom routes",
+  "@prototypeCustomRouteCount": {
+    "description": "Approved prototype copy: {count} of 3 custom routes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeAutomaticFollowsEachRule": "Automatic · follows each rule",
+  "@prototypeAutomaticFollowsEachRule": {
+    "description": "Approved prototype copy: Automatic · follows each rule"
+  },
+  "prototypeWebsiteSet": "Website set",
+  "@prototypeWebsiteSet": {
+    "description": "Approved prototype copy: Website set"
+  },
+  "prototypeIpSet": "IP set",
+  "@prototypeIpSet": {
+    "description": "Approved prototype copy: IP set"
+  },
+  "prototypeRulePosition": "Position {number}",
+  "@prototypeRulePosition": {
+    "description": "Approved prototype copy: Position {number}",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeEntryServer": "Entry server",
+  "@prototypeEntryServer": {
+    "description": "Approved prototype copy: Entry server"
+  },
+  "prototypeFinalExitSelectionNote": "The final exit determines the public location websites see and is excluded from automatic entry selection.",
+  "@prototypeFinalExitSelectionNote": {
+    "description": "Approved prototype copy: The final exit determines the public location websites see and is excluded from automatic entry selection."
+  },
+  "prototypeNoMatchingServers": "No servers match your search.",
+  "@prototypeNoMatchingServers": {
+    "description": "Approved prototype copy: No servers match your search."
+  },
+  "prototypeSearchServers": "Search servers",
+  "@prototypeSearchServers": {
+    "description": "Approved prototype copy: Search servers"
+  },
+  "prototypeLocalNetworkPrivateAddresses": "Local network and private addresses",
+  "@prototypeLocalNetworkPrivateAddresses": {
+    "description": "Approved prototype copy: Local network and private addresses"
+  },
+  "prototypeAppleServices": "Apple services",
+  "@prototypeAppleServices": {
+    "description": "Approved prototype copy: Apple services"
+  },
+  "prototypeSmartRuleSummary": "Current: {count} direct rules · 1 VPN default rule",
+  "@prototypeSmartRuleSummary": {
+    "description": "Approved prototype copy: Current: {count} direct rules · 1 VPN default rule",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prototypeOtherTraffic": "Other traffic",
+  "@prototypeOtherTraffic": {
+    "description": "Approved prototype copy: Other traffic"
+  },
+  "prototypeAction": "Action",
+  "@prototypeAction": {
+    "description": "Approved prototype copy: Action"
+  },
+  "countryRegionName": "{code, select, AD {Andorra} AE {United Arab Emirates} AF {Afghanistan} AG {Antigua & Barbuda} AI {Anguilla} AL {Albania} AM {Armenia} AO {Angola} AQ {Antarctica} AR {Argentina} AS {American Samoa} AT {Austria} AU {Australia} AW {Aruba} AX {Åland Islands} AZ {Azerbaijan} BA {Bosnia & Herzegovina} BB {Barbados} BD {Bangladesh} BE {Belgium} BF {Burkina Faso} BG {Bulgaria} BH {Bahrain} BI {Burundi} BJ {Benin} BL {St. Barthélemy} BM {Bermuda} BN {Brunei} BO {Bolivia} BQ {Caribbean Netherlands} BR {Brazil} BS {Bahamas} BT {Bhutan} BV {Bouvet Island} BW {Botswana} BY {Belarus} BZ {Belize} CA {Canada} CC {Cocos (Keeling) Islands} CD {Congo - Kinshasa} CF {Central African Republic} CG {Congo - Brazzaville} CH {Switzerland} CI {Côte d’Ivoire} CK {Cook Islands} CL {Chile} CM {Cameroon} CN {Mainland China} CO {Colombia} CR {Costa Rica} CU {Cuba} CV {Cape Verde} CW {Curaçao} CX {Christmas Island} CY {Cyprus} CZ {Czechia} DE {Germany} DJ {Djibouti} DK {Denmark} DM {Dominica} DO {Dominican Republic} DZ {Algeria} EC {Ecuador} EE {Estonia} EG {Egypt} EH {Western Sahara} ER {Eritrea} ES {Spain} ET {Ethiopia} FI {Finland} FJ {Fiji} FK {Falkland Islands} FM {Micronesia} FO {Faroe Islands} FR {France} GA {Gabon} GB {United Kingdom} GD {Grenada} GE {Georgia} GF {French Guiana} GG {Guernsey} GH {Ghana} GI {Gibraltar} GL {Greenland} GM {Gambia} GN {Guinea} GP {Guadeloupe} GQ {Equatorial Guinea} GR {Greece} GS {So. Georgia & So. Sandwich Isl.} GT {Guatemala} GU {Guam} GW {Guinea-Bissau} GY {Guyana} HK {Hong Kong} HM {Heard & McDonald Islands} HN {Honduras} HR {Croatia} HT {Haiti} HU {Hungary} ID {Indonesia} IE {Ireland} IL {Israel} IM {Isle of Man} IN {India} IO {Chagos Archipelago} IQ {Iraq} IR {Iran} IS {Iceland} IT {Italy} JE {Jersey} JM {Jamaica} JO {Jordan} JP {Japan} KE {Kenya} KG {Kyrgyzstan} KH {Cambodia} KI {Kiribati} KM {Comoros} KN {St. Kitts & Nevis} KP {North Korea} KR {South Korea} KW {Kuwait} KY {Cayman Islands} KZ {Kazakhstan} LA {Laos} LB {Lebanon} LC {St. Lucia} LI {Liechtenstein} LK {Sri Lanka} LR {Liberia} LS {Lesotho} LT {Lithuania} LU {Luxembourg} LV {Latvia} LY {Libya} MA {Morocco} MC {Monaco} MD {Moldova} ME {Montenegro} MF {St. Martin} MG {Madagascar} MH {Marshall Islands} MK {North Macedonia} ML {Mali} MM {Myanmar (Burma)} MN {Mongolia} MO {Macao} MP {Northern Mariana Islands} MQ {Martinique} MR {Mauritania} MS {Montserrat} MT {Malta} MU {Mauritius} MV {Maldives} MW {Malawi} MX {Mexico} MY {Malaysia} MZ {Mozambique} NA {Namibia} NC {New Caledonia} NE {Niger} NF {Norfolk Island} NG {Nigeria} NI {Nicaragua} NL {Netherlands} NO {Norway} NP {Nepal} NR {Nauru} NU {Niue} NZ {New Zealand} OM {Oman} PA {Panama} PE {Peru} PF {French Polynesia} PG {Papua New Guinea} PH {Philippines} PK {Pakistan} PL {Poland} PM {St. Pierre & Miquelon} PN {Pitcairn Islands} PR {Puerto Rico} PS {Palestinian Territories} PT {Portugal} PW {Palau} PY {Paraguay} QA {Qatar} RE {Réunion} RO {Romania} RS {Serbia} RU {Russia} RW {Rwanda} SA {Saudi Arabia} SB {Solomon Islands} SC {Seychelles} SD {Sudan} SE {Sweden} SG {Singapore} SH {St. Helena} SI {Slovenia} SJ {Svalbard & Jan Mayen} SK {Slovakia} SL {Sierra Leone} SM {San Marino} SN {Senegal} SO {Somalia} SR {Suriname} SS {South Sudan} ST {São Tomé & Príncipe} SV {El Salvador} SX {Sint Maarten} SY {Syria} SZ {Eswatini} TC {Turks & Caicos Islands} TD {Chad} TF {French Southern Territories} TG {Togo} TH {Thailand} TJ {Tajikistan} TK {Tokelau} TL {Timor-Leste} TM {Turkmenistan} TN {Tunisia} TO {Tonga} TR {Turkey} TT {Trinidad & Tobago} TV {Tuvalu} TW {Taiwan} TZ {Tanzania} UA {Ukraine} UG {Uganda} UM {U.S. Outlying Islands} US {United States} UY {Uruguay} UZ {Uzbekistan} VA {Vatican City} VC {St. Vincent & Grenadines} VE {Venezuela} VG {British Virgin Islands} VI {U.S. Virgin Islands} VN {Vietnam} VU {Vanuatu} WF {Wallis & Futuna} WS {Samoa} XK {Kosovo} YE {Yemen} YT {Mayotte} ZA {South Africa} ZM {Zambia} ZW {Zimbabwe} other {{code}}}",
+  "@countryRegionName": {
+    "description": "Localized country or region name for a code from assets/geodata/regions.json.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pingVpnAccuracyHint": "VPN may affect latency results. Disconnect before testing.",
+  "@pingVpnAccuracyHint": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "pingVpnActiveTitle": "VPN is on",
+  "@pingVpnActiveTitle": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "pingVpnChangingTitle": "VPN status is changing",
+  "@pingVpnChangingTitle": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "pingVpnPossiblyActiveTitle": "VPN may still be running",
+  "@pingVpnPossiblyActiveTitle": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "pingVpnWarning": "Test requests may pass through the current VPN connection, so latency results may be inaccurate. We recommend disconnecting the VPN before testing.",
+  "@pingVpnWarning": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "pingContinueTest": "Continue test",
+  "pingWarmTest": "Warm connection test",
+  "pingWarmDuration": "{latency} ms",
+  "@pingWarmDuration": {
+    "placeholders": {
+      "latency": { "type": "int" }
+    }
+  },
+  "pingWarmConnectionClosed": "Test connection could not be reused",
+  "@pingContinueTest": {"description": "Node latency test setting or VPN accuracy reminder."},
+  "providerConfigurationTitle": "Provider configuration",
+  "providerConfigurationsTitle": "Provider configurations",
+  "chooseProviderConfiguration": "Choose configuration",
+  "providerRoutingNotice": "Uses provider routing. App routing resumes when you switch back to managed nodes.",
+  "providerConfigurationCount": "{count, plural, =1 {1 configuration} other {{count} configurations}}",
+  "@providerConfigurationCount": {"placeholders": {"count": {"type": "int"}}},
+  "providerChooseConfigurationHint": "Select a configuration from this subscription to connect.",
+  "providerViewConfiguration": "View JSON",
+  "providerCopyAsRaw": "Copy to personal Raw",
+  "providerCopyAsRawHint": "The copy can be edited, counts toward the 3 Raw limit, and is independent of subscription updates.",
+  "providerRawCopySaved": "Personal Raw copy saved",
+  "subscriptionPanelTitle": "Subscription panel",
+  "subscriptionPanelGeneric": "Generic",
+  "subscriptionModeTitle": "Configuration mode",
+  "subscriptionModeAutomatic": "By subscription format",
+  "subscriptionModeAppManaged": "App-managed nodes",
+  "subscriptionModeProviderManaged": "Provider configuration",
+  "subscriptionModeDescription": "App-managed nodes use your local routing preferences. Provider mode runs a complete configuration. Switching mode uses local cache and does not download or reconnect.",
+  "subscriptionModeNeedsRefresh": "This mode has no cached configurations; refresh the subscription.",
+  "subscriptionModeNeedsReselection": "Your selected configuration is incompatible with this mode; choose another configuration before connecting.",
+  "subscriptionModeNoCacheTitle": "No cached configurations for this mode",
+  "subscriptionUserAgentTitle": "User-Agent (optional)",
+  "subscriptionUserAgentHint": "Uses a compatible UA by default; enter a custom value if needed.",
+  "subscriptionUserAgentInvalid": "Use a single line of ASCII text for User-Agent.",
+  "subscriptionRemnawaveFormatTitle": "Remnawave did not return JSON",
+  "subscriptionConvertToOrdinaryMessage": "Switch “{name}” to a regular subscription managed by OneXray?",
+  "subscriptionConvertToOrdinary": "Convert to regular subscription",
+  "@subscriptionConvertToOrdinaryMessage": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "manualGroupUngrouped": "Ungrouped",
+  "manualGroupCount": "{count} manual groups",
+  "@manualGroupCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "manualGroupsTitle": "Manual groups",
+  "manualGroupNew": "New group",
+  "manualGroupRename": "Rename group",
+  "manualGroupName": "Group name",
+  "manualGroupMove": "Move to group",
+  "manualGroupDissolve": "Dissolve group",
+  "manualGroupDelete": "Delete group and servers",
+  "manualGroupDissolveWarning": "Move {count} servers to Ungrouped and remove this group?",
+  "manualGroupDeleteWarning": "Delete this group and its {count} servers?",
+  "manualGroupEmpty": "Add a server or move one into this group.",
+  "@manualGroupDissolveWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@manualGroupDeleteWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "manualGroupOrder": "Arrange groups",
+  "manualServerOrder": "Arrange servers",
+  "manualOrderDrag": "Drag to reorder",
+  "manualOrderMoveUp": "Move up",
+  "manualOrderMoveDown": "Move down",
+  "manualOrderChanged": "The list changed. Reload it before arranging again.",
+  "manualOrderReload": "Reload order",
+  "manualOrderClearSearch": "Clear search to arrange.",
+  "manualOrderDisplayHint": "Saved positions are shown with Default sorting. Sorting by name or latency is unchanged.",
+  "subscriptionAdvancedConfigured": "Configured: {options}",
+  "@subscriptionAdvancedConfigured": {
+    "placeholders": {"options": {"type": "String"}}
+  },
+  "jsonEditorDiscardTitle": "Discard unsaved changes?",
+  "jsonEditorDiscardMessage": "Your JSON changes have not been saved.",
+  "jsonEditorKeepEditing": "Keep editing",
+  "jsonEditorDiscardChanges": "Discard changes",
+  "tunnelDnsIpv4Invalid": "Enter a valid IPv4 address.",
+  "tunnelDnsIpv6Invalid": "Enter a valid IPv6 address.",
+  "tunnelDnsServerNameRequired": "Enter the DNS over TLS server name.",
+  "navigationRouting": "Routing",
+  "serverNodesTab": "Nodes",
+  "serverCompleteConfigurationsTab": "Configurations",
+  "serverNoCompleteConfigurations": "No configurations yet",
+  "completeConfigurationDefinition": "Runs the entire Xray JSON configuration without applying routing preferences for ordinary nodes.\n\nIncludes personal Raw JSON and provider configurations delivered by subscriptions. Personal Raw JSON is editable. Provider configurations are read-only and update with the subscription; copy one to personal Raw JSON to edit it.",
+  "serverAllSources": "All sources",
+  "connectionPlan": "Connection plan",
+  "serverSelectionAutomaticScope": "Automatic scope",
+  "serverSelectionFixedNode": "Fixed node",
+  "connectionCandidates": "{count} candidates",
+  "@connectionCandidates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionRequiredEntries": "{count} entry nodes required",
+  "@connectionRequiredEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionRememberedPlanUnavailable": "The previous plan is unavailable. Select a scope or node.",
+  "clearConnectionResources": "Clear connection resources",
+  "clearConnectionResourcesWarning": "Remove servers, subscriptions, routing configurations and saved connection choices. App preferences, permissions and the backup location are kept.",
+  "routingStoredPreferenceNotice": "Complete configurations use their own routing. This selection applies when you return to ordinary servers.",
+  "connectionRestoreOrdinary": "Use previous ordinary plan",
+  "connectionPreparing": "Preparing connection",
+  "xrayDiagnostics": "Diagnostics",
+  "xrayRefreshStatus": "Refresh status",
+  "xrayNoConnectionError": "There is no current connection error.",
+  "xrayNoRuntimeConfiguration": "No runtime configuration yet. Connect to view the actual startup configuration.",
+  "clearAllAppData": "Clear all app data",
+  "logsUnavailableSystemExtension": "Logs are unavailable in the System Extension edition.",
+  "connectionScopeFallback": "“{origin}” has no readable candidates. Selected “{target}” from all servers. Future connections use Automatic selection.",
+  "@connectionScopeFallback": {
+    "placeholders": {
+      "origin": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNoMatchingResources": "No matching resources",
+  "connectionRuntimeTitle": "Active connection",
+  "serverLatencyFailed": "Test failed",
+  "completeConfigurationRoutingTitle": "Configuration routing",
+  "completeConfigurationRoutingNotice": "Uses routing and DNS from the complete configuration. App routing preferences are kept.",
+  "xrayLogPreferences": "Recording preferences",
+  "xrayLogFiles": "Log files",
+  "xrayChecksAndDiagnostics": "Checks and diagnostics",
+  "xrayConnectionResources": "Connection and resources",
+  "xraySharingInterfaces": "Sharing and interfaces",
+  "xrayCurrentConnection": "Current connection",
+  "xrayNotRunning": "Not running",
+  "xrayLogsEnabled": "Recording enabled",
+  "xrayLogsDisabled": "Recording disabled",
+  "pageXrayConfigurationDescription": "Manage configuration used by the core and connections.",
+  "xrayLatencyTitle": "Latency probing",
+  "xrayAutomaticSubscriptionUpdates": "Automatically update subscriptions",
+  "xraySubscriptionUpdateInterval": "Subscription update interval",
+  "xrayAutomaticGeodataUpdates": "Automatically update routing data",
+  "xrayGeodataUpdateInterval": "Routing data update interval",
+  "serverDialingParametersTitle": "Address resolution and connection",
+  "routingAdvancedCreateTitle": "New advanced template",
+  "routingAdvancedEditTitle": "Edit advanced template",
+  "routingAdvancedCardTitle": "Advanced JSON template",
+  "configurationNameLabel": "Name",
+  "routingNormalCreateTitle": "New standard route",
+  "routingNormalEditTitle": "Edit standard route",
+  "routingNormalDescription": "Match rules in order; unmatched traffic uses VPN.",
+  "routingOrderedRulesTitle": "Ordered rules",
+  "routingEmptyRulesHint": "No rules yet. You can configure DNS and proxy connections before saving.",
+  "routingEntryCountLabel": "Entry node count",
+  "routingSelectionModeLabel": "Selection method",
+  "configurationTransferTitle": "Import, export, and share",
+  "configurationNameHint": "1–32 characters",
+  "serverImportPageDescription": "Choose how to add subscriptions, nodes, or configurations.",
+  "serverImportMethods": "Import method",
+  "manualGroupsDescription": "Manage groups and ordering for local nodes.",
+  "serverResourceInformation": "Resource information",
+  "serverProtocol": "Protocol",
+  "serverConfigurationJson": "Configuration JSON",
+  "geodataAddDescription": "Add an HTTPS source for GeoIP or GeoSite rules.",
+  "geodataCategoriesAndReferences": "Categories and references",
+  "xrayRecordDnsHint": "Logs may include the domains you visit.",
+  "importPreviewIncomplete": "Import incomplete",
+  "importPreviewResultSummary": "Imported: {completed}. Failed: {failed}.",
+  "@importPreviewResultSummary": {"placeholders": {"completed": {"type": "int"}, "failed": {"type": "int"}}},
+  "connectionStartupProbeFailed": "Node check didn't succeed. VPN remains connected.",
+  "@connectionStartupProbeFailed": {"description": "Non-blocking notice when a one-time node check after connecting fails; VPN remains connected."}
+}

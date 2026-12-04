@@ -1,0 +1,21 @@
+default_platform(:android)
+
+platform :android do
+  lane :deploy do
+    upload_to_play_store(
+        aab: "../build/app/outputs/bundle/release/app-release.aab",
+        release_status: "draft",
+        track: "internal",
+        skip_upload_metadata: true,
+        skip_upload_images: true,
+        skip_upload_screenshots: true,
+        skip_upload_changelogs: true,
+        rescue_changes_not_sent_for_review: false,
+        timeout: 1200,
+    )
+    download_universal_apk_from_google_play(
+        version_code: Integer(ENV.fetch('ONEXRAY_BUILD_NUMBER')),
+        destination: "../../output/OneXray-android-universal.apk",
+    )
+  end
+end
