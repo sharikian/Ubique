@@ -12,13 +12,23 @@ from npvt_envelope import MAX_ENVELOPE_BYTES, MalformedEnvelope, UnsupportedVers
 from xray_profile import ProfileError, prepare_xray_config
 
 
+def compatible_engine():
+    name = "xray.exe" if sys.platform == "win32" else "xray"
+    if getattr(sys, "frozen", False):
+        candidate = Path(sys._MEIPASS) / "compat" / name
+    else:
+        target = "windows-compat" if sys.platform == "win32" else "linux-compat"
+        candidate = Path(__file__).resolve().parents[1] / "vendor" / "engines" / target / name
+    return str(candidate) if candidate.is_file() else default_engine()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("inspect", "check", "connect"))
     parser.add_argument("file", type=Path)
     parser.add_argument("--apk", default="vendor/Npv.apk", help="local Android APK (source mode)")
     parser.add_argument("--profile", type=int, help="1-based profile index")
-    parser.add_argument("--xray", default=default_engine())
+    parser.add_argument("--xray", default=compatible_engine(), help="override the bundled Xray engine")
     parser.add_argument("--port", type=int, default=10808)
     parser.add_argument("--probe", type=probe_url)
     parser.add_argument("--once", action="store_true")

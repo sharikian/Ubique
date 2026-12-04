@@ -158,6 +158,10 @@ def stop(process):
 
 def connect(engine, curl, config, port, url, once):
     with socket.socket() as reservation:
+        # Permit a recently closed local connection in TIME_WAIT, while a
+        # live listener on this port still prevents the bind on Linux.
+        if sys.platform.startswith("linux"):
+            reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             reservation.bind(("127.0.0.1", port))
         except OSError:
