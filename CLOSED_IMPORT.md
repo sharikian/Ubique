@@ -9,11 +9,20 @@ the executables. They do not contain samples.
 npv-closed-import inspect profile.npvt
 npv-closed-import check profile.npvt --profile 1
 npv-closed-import connect profile.npvt --profile 1 --probe https://example.com/ --once
+npv-closed-import export profile.npvt --profile 1 --output config.json
+npv-closed-import copy profile.npvt --profile 1
 ```
+
+`export` writes the validated Xray JSON to stdout, or creates a new file with
+`--output`; it never overwrites an existing file. `copy` writes the same JSON
+to the system clipboard (Wayland/X11 clipboard utility on Linux, native
+clipboard on Windows). These outputs contain profile credentials: protect any
+file or clipboard content and avoid terminal or shell logging. File creation
+uses mode 0600 on POSIX; Windows access follows the destination directory ACL.
 
 The connection uses a loopback SOCKS proxy and `curl` for the HTTP probe.
 It does not configure a system VPN. The importer keeps decoded configurations
-in memory and does not print them. It does not enforce legacy password, device,
+in memory except when `export` or `copy` is requested. It does not enforce legacy password, device,
 expiration, or mobile-network restrictions; it reports when they are present.
 NPVS5 is not implemented. Some profiles require an Xray version supporting
 their original TLS settings; the importer warns when certificate verification
