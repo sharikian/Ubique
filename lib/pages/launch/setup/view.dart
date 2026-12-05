@@ -13,6 +13,7 @@ import 'package:onexray/pages/theme/layout.dart';
 import 'package:onexray/service/launch/setup.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// The production presentation, without creating services or changing setup
 /// preferences. It is also the isolated entry point for visual verification.
@@ -61,10 +62,6 @@ class SetupView extends StatelessWidget {
           top: false,
           bottom: false,
           child: SetupBody(
-            header: SetupProgress(
-              current: welcome ? 0 : 1,
-              labels: [l.prototypeWelcomePrivacy, l.prototypeSettings],
-            ),
             bottom: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -93,6 +90,18 @@ class SetupView extends StatelessWidget {
                 SetupIntro(
                   icon: LucideIcons.shieldCheck,
                   title: l.prototypeWelcomeSubtitle,
+                ),
+                const SizedBox(height: 24),
+                Text(l.setupLicenseAcceptance),
+                TextButton.icon(
+                  onPressed: () => launchUrl(
+                    Uri.parse(
+                      'https://github.com/YuanDevTeam/OneXray/blob/main/LICENSE',
+                    ),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  icon: const Icon(LucideIcons.fileText),
+                  label: Text(l.setupLicenseSource),
                 ),
                 const SizedBox(height: 24),
                 Card(

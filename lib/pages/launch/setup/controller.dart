@@ -182,8 +182,7 @@ class SetupController extends PageCubit<SetupPageState> {
 
   Future<void> acceptPrivacy() => _perform(() async {
     await service.acceptPrivacy();
-    emit(state.copyWith(step: SetupStep.configuration, clearAction: true));
-    await _load();
+    emit(state.copyWith(step: SetupStep.complete, clearAction: true));
   });
 
   Future<void> chooseInterface(BuildContext context) => _perform(() async {

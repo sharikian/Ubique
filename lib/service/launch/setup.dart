@@ -58,11 +58,16 @@ class SetupService {
 
   Future<SetupStep> currentStep() async {
     if (!await _preferences.readPrivacyAccepted()) return SetupStep.welcome;
-    if (!await _preferences.readFirstRun()) return SetupStep.complete;
-    return SetupStep.configuration;
+    // Older installs may have accepted privacy but not completed the removed
+    // configuration step. Avoid sending them back to setup on every launch.
+    if (await _preferences.readFirstRun()) {
+      await _preferences.saveFirstRun(false);
+    }
+    return SetupStep.complete;
   }
 
   Future<void> acceptPrivacy() async {
+    await _preferences.saveFirstRun(false);
     await _preferences.savePrivacyAccepted(true);
   }
 
