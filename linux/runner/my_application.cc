@@ -64,9 +64,11 @@ static gboolean my_application_local_command_line(GApplication* application,
   // filesystem path. Normalize NPVT paths before local or remote dispatch.
   for (gchar** argument = *arguments + 1; *argument != nullptr; ++argument) {
     g_autofree gchar* scheme = g_uri_parse_scheme(*argument);
-    const size_t length = strlen(*argument);
-    if (scheme != nullptr || length < 5 ||
-        g_ascii_strcasecmp(*argument + length - 5, ".npvt") != 0) {
+    g_autofree gchar* lower = g_ascii_strdown(*argument, -1);
+    if (scheme != nullptr ||
+        !(g_str_has_suffix(lower, ".npv") ||
+          g_str_has_suffix(lower, ".npvt") ||
+          g_str_has_suffix(lower, ".npvs"))) {
       continue;
     }
     g_autofree gchar* path = g_canonicalize_filename(*argument, nullptr);
