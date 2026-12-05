@@ -71,7 +71,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang libclang-dev cmake ninja-build
 
-          sdkmanager "platforms;android-37" "ndk;$NDK_VERSION"
+          sdkmanager --channel=3 "platforms;android-37.0" "ndk;$NDK_VERSION"
+
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+          fi
 
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
