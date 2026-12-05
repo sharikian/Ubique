@@ -39,7 +39,7 @@ android {
         if (!splitPerAbi) {
             ndk {
                 abiFilters.clear()
-                abiFilters += listOf("arm64-v8a", "x86_64")
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
         }
     }
@@ -50,7 +50,7 @@ android {
                 reset()
                 isEnable = true
                 isUniversalApk = false
-                include("arm64-v8a", "x86_64")
+                include("arm64-v8a", "armeabi-v7a")
             }
         }
     }

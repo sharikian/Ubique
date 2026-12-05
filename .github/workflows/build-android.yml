@@ -93,6 +93,19 @@ jobs:
           builder.before_build()
           PY
 
+      - name: Verify libXray ABI
+        run: |
+          unzip -Z1 android/app/libs/libXray.aar > /tmp/xray-contents.txt
+          cat /tmp/xray-contents.txt
+
+          for ABI in arm64-v8a armeabi-v7a; do
+            if ! grep -q "^jni/$ABI/.*[.]so$" /tmp/xray-contents.txt; then
+              echo "::error::libXray is missing $ABI"
+              exit 1
+            fi
+            echo "OK: libXray supports $ABI"
+          done
+
       - name: Generate native bindings
         run: |
           dart run tool/generate_pigeon.dart
