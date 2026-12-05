@@ -1,4 +1,4 @@
-display_name: OneXray
+display_name: Ubique
 package_name: onexray
 maintainer:
   name: Yuan Dev LLC
@@ -11,10 +11,13 @@ installed_size: 130000
 dependencies:
   - procps
   - libcap2-bin
+  - shared-mime-info
   - libayatana-appindicator3-1
 essential: false
 icon: assets/logo.png
 postinstall_scripts:
+  - install -Dm644 /opt/OneXray/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
+  - update-mime-database /usr/share/mime
   - setcap cap_net_admin,cap_net_raw+eip /opt/OneXray/OneXrayCore
 keywords:
   - OneXray
@@ -27,4 +30,7 @@ categories:
 startup_notify: true
 startup_wm_class: OneXray
 supported_mime_type:
+  - application/x-npvt
   - x-scheme-handler/onexray
+postuninstall_scripts:
+  - 'if [ "$1" = remove ] || [ "$1" = purge ]; then rm -f /usr/share/mime/packages/ubique-npvt.xml; update-mime-database /usr/share/mime; fi'

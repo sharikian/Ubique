@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
+import 'package:onexray/core/tools/npvt.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:image/image.dart' as img;
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -12,9 +13,10 @@ import 'package:onexray/service/shared/apple_widget/service.dart';
 import 'package:zxing2/qrcode.dart';
 
 final class IncomingAppLink {
-  IncomingAppLink._(this.uri);
+  IncomingAppLink._(this.uri, {this.npvt});
 
   final Uri uri;
+  final File? npvt;
 }
 
 final class ShareService {
@@ -58,16 +60,27 @@ final class ShareService {
     if (_appLinkSubscription != null) {
       return;
     }
-    _appLinkSubscription = (_appLinks ?? AppLinks().uriLinkStream).listen(
-      (uri) {
-        if ((_receiveWidgetUri ?? AppleWidgetService().receiveOpenUri)(uri)) {
+    final incoming =
+        _appLinks?.map((uri) => uri.toString()) ?? AppLinks().stringLinkStream;
+    _appLinkSubscription = incoming.listen(
+      (value) {
+        // Keep the raw argument so # and % in bare filenames remain intact.
+        final npvt = NpvtDecoder.fileFromOpenArgument(value);
+        final uri = npvt?.uri ?? Uri.tryParse(value);
+        if (uri == null ||
+            !uri.hasScheme ||
+            (npvt == null && uri.scheme == 'file')) {
+          return;
+        }
+        if (npvt == null &&
+            (_receiveWidgetUri ?? AppleWidgetService().receiveOpenUri)(uri)) {
           return;
         }
         if (_activeAppLink?.uri == uri ||
             _pendingAppLinks.any((event) => event.uri == uri)) {
           return;
         }
-        _pendingAppLinks.add(IncomingAppLink._(uri));
+        _pendingAppLinks.add(IncomingAppLink._(uri, npvt: npvt));
         _changes?.add(null);
       },
       onError: (Object error, StackTrace stackTrace) {

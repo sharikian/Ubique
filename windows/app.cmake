@@ -14,6 +14,7 @@ install(FILES
 
 install(PROGRAMS
         "${APP_DIR}/OneXrayCore.exe"
+        "${APP_DIR}/npv-closed-import.exe"
         "${APP_DIR}/vole-windows-vpn-host.exe"
         "${APP_DIR}/vole-windows-session-host.exe"
         DESTINATION "${CMAKE_INSTALL_PREFIX}"

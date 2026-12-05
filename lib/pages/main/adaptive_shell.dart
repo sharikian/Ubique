@@ -89,7 +89,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
     try {
       await context.pushScoped(
         AppPageDestination.serversImport,
-        extra: event.uri.toString(),
+        extra: event.npvt ?? event.uri.toString(),
       );
     } catch (_) {
       ygLogger('open incoming share failed');
@@ -477,7 +477,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'OneXray',
+                                'Ubique',
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,

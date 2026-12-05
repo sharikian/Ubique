@@ -101,7 +101,7 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
                     backgroundColor: palette.header,
                     brightness: theme.brightness,
                     title: Text(
-                      'OneXray',
+                      'Ubique',
                       style: AppTypography.supporting.copyWith(
                         color: palette.foreground,
                       ),

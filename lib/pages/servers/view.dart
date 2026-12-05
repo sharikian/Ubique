@@ -7,6 +7,7 @@ import 'package:onexray/service/shared/failure.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/servers/controller.dart';
+import 'package:onexray/pages/servers/insecure_chip.dart';
 import 'package:onexray/pages/servers/menus.dart';
 import 'package:onexray/pages/servers/sort.dart';
 import 'package:onexray/pages/theme/color.dart';
@@ -985,6 +986,10 @@ class ServerNodeRow extends StatelessWidget {
                                     : p.foreground,
                               ),
                             ),
+                            if (hasInsecureTls(row.data)) ...[
+                              const SizedBox(height: 4),
+                              const InsecureTlsChip(),
+                            ],
                             const SizedBox(height: 4),
                             Text(
                               [

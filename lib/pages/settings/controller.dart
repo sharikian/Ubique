@@ -1,6 +1,5 @@
 import 'package:onexray/service/shared/failure.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:in_app_review/in_app_review.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/core/tools/platform.dart';
@@ -10,7 +9,6 @@ import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/pages/settings/app_icon/controller.dart';
 import 'package:onexray/pages/shared/widgets/settings_page.dart';
-import 'package:onexray/service/settings/app_update/service.dart';
 import 'package:onexray/service/settings/data_cleanup.dart';
 import 'package:onexray/service/settings/traffic_widget.dart';
 import 'package:onexray/service/launch/app_startup.dart';
@@ -74,16 +72,7 @@ class SettingsPageState {
   );
 }
 
-enum SettingsLink {
-  documentation,
-  releaseNotes,
-  review,
-  community,
-  feedback,
-  source,
-  credits,
-  privacy,
-}
+enum SettingsLink { source, credits }
 
 class SettingsController extends PageCubit<SettingsPageState> {
   SettingsController() : super(const SettingsPageState()) {
@@ -171,49 +160,6 @@ class SettingsController extends PageCubit<SettingsPageState> {
     }
   }
 
-  Future<void> checkUpdate(BuildContext context) async {
-    if (state.checkingUpdate) return;
-    emit(state.copyWith(checkingUpdate: true));
-    try {
-      final result = await AppUpdateService().checkForUpdate();
-      if (!context.mounted) return;
-      switch (result.status) {
-        case AppUpdateCheckStatus.available:
-          final update = result.updateInfo!;
-          AppEventBus.instance.updateAppUpdateInfo(update);
-          await context.pushAppUpdateDialog(update);
-        case AppUpdateCheckStatus.upToDate:
-          AppEventBus.instance.updateAppUpdateInfo(null);
-          ContextAlert.showToast(
-            context,
-            AppLocalizations.of(context)!.appUpdateAlreadyLatest,
-          );
-        case AppUpdateCheckStatus.failed:
-          ContextAlert.showToast(
-            context,
-            appFailureMessage(
-              AppLocalizations.of(context)!,
-              result.error,
-              operation: AppLocalizations.of(context)!.appUpdateCheckFailed,
-            ),
-          );
-      }
-    } catch (error) {
-      if (context.mounted) {
-        ContextAlert.showToast(
-          context,
-          appFailureMessage(
-            AppLocalizations.of(context)!,
-            error,
-            operation: AppLocalizations.of(context)!.appUpdateCheckFailed,
-          ),
-        );
-      }
-    } finally {
-      emit(state.copyWith(checkingUpdate: false));
-    }
-  }
-
   Future<void> clearData(
     BuildContext context, {
     bool resourcesOnly = false,
@@ -275,31 +221,10 @@ class SettingsController extends PageCubit<SettingsPageState> {
   Future<void> openLink(BuildContext context, SettingsLink link) async {
     emit(state.copyWith(clearFailure: true));
     final uri = switch (link) {
-      SettingsLink.documentation => DocURLHelper.docUri(),
-      SettingsLink.releaseNotes => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray/releases',
-      ),
-      SettingsLink.review => null,
-      SettingsLink.community => Uri.parse('https://t.me/YuanDevTeam'),
-      SettingsLink.feedback => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray/issues/new',
-      ),
-      SettingsLink.source => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray',
-      ),
+      SettingsLink.source => Uri.parse('https://github.com/sharikian'),
       SettingsLink.credits => DocURLHelper.creditsUri(),
-      SettingsLink.privacy => DocURLHelper.privacyUri(),
     };
     try {
-      if (uri == null) {
-        final review = InAppReview.instance;
-        if (await review.isAvailable()) {
-          await review.requestReview();
-        } else if (context.mounted) {
-          _showUnavailable(context);
-        }
-        return;
-      }
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (context.mounted) {
           _showUnavailable(context, 'No application could open this link.');

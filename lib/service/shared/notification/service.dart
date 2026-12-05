@@ -26,7 +26,7 @@ final class NotificationService {
     );
     final WindowsInitializationSettings initializationSettingsWindows =
         WindowsInitializationSettings(
-          appName: 'OneXray',
+          appName: 'Ubique',
           appUserModelId: 'net.yuandev.onexray',
           // Search online for GUID generators to make your own
           guid: '835d7bbd-85bb-4c73-97f8-ce0740f151a7',
@@ -80,11 +80,11 @@ final class NotificationService {
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
           'net.yuandev.onexray',
-          'OneXray',
-          channelDescription: 'OneXray',
+          'Ubique',
+          channelDescription: 'Ubique',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          ticker: 'OneXray',
+          ticker: 'Ubique',
         ),
       );
       await _localNotification.show(

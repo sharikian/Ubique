@@ -1,7 +1,7 @@
 app_id: 835d7bbd-85bb-4c73-97f8-ce0740f151a7
 publisher_name: YuanDevLLC
 publisher_url: https://onexray.com
-display_name: OneXray
+display_name: Ubique
 executable_name: OneXray.exe
 script_template: inno_setup.iss
 create_desktop_icon: true

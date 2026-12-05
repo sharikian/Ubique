@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/core/tools/platform.dart';
@@ -374,7 +376,10 @@ final _pageRoutes = <_PageRoute>[
   ),
   _route(
     AppPageDestination.serversImport,
-    (_, state) => ServersImportPage(initialText: state.extra as String?),
+    (_, state) => ServersImportPage(
+      initialText: state.extra is String ? state.extra as String : null,
+      initialNpvt: state.extra is File ? state.extra as File : null,
+    ),
   ),
   _route(
     AppPageDestination.serverGroup,

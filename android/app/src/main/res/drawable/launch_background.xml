@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/one_xray_blue" />
+    <item android:drawable="@color/ubique_splash_background" />
     <item
         android:drawable="@drawable/ic_splash_icon"
         android:gravity="center" />

@@ -15,6 +15,31 @@ from npvt_envelope import MAX_ENVELOPE_BYTES, MalformedEnvelope, UnsupportedVers
 from xray_profile import ProfileError, prepare_xray_config
 
 
+def one_xray_preview(entries, lock):
+    restricted = check_lock(lock)
+    insecure_tls = False
+    outbounds = []
+    for index, entry in enumerate(entries, 1):
+        try:
+            restricted = check_lock(entry.get("lockConfig", {})) or restricted
+            config = prepare_xray_config(profile_to_xray(entry), 10808, allow_insecure_tls=True)
+        except (ImportErrorSafe, ProfileError):
+            continue
+        outbound = json.loads(config)["outbounds"][0]
+        insecure_tls = insecure_tls or (
+            outbound.get("streamSettings", {}).get("tlsSettings", {}).get("allowInsecure") is True
+        )
+        outbound["tag"] = f"NPVT {index}"
+        outbounds.append(outbound)
+    return {
+        "version": 1,
+        "profile_count": len(entries),
+        "restrictions_ignored": restricted,
+        "legacy_tls": insecure_tls,
+        "outbounds": outbounds,
+    }
+
+
 def compatible_engine():
     name = "xray.exe" if sys.platform == "win32" else "xray"
     if getattr(sys, "frozen", False):
@@ -107,8 +132,8 @@ def write_config(path, config):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "check", "connect", "export", "copy"))
-    parser.add_argument("file", type=Path)
+    parser.add_argument("action", choices=("inspect", "check", "connect", "export", "copy", "onexray-preview"))
+    parser.add_argument("file", nargs="?", type=Path)
     parser.add_argument("--apk", default="vendor/Npv.apk", help="local Android APK (source mode)")
     parser.add_argument("--profile", type=int, help="1-based profile index")
     parser.add_argument("--xray", default=compatible_engine(), help="override the bundled Xray engine")
@@ -121,14 +146,28 @@ def main(argv=None):
         parser.error("connect requires --probe")
     if args.output is not None and args.action != "export":
         parser.error("--output requires export")
+    preview = args.action == "onexray-preview"
+    if preview and args.file is not None:
+        parser.error("onexray-preview reads its input from stdin")
+    if not preview and args.file is None:
+        parser.error("file is required")
     try:
-        with args.file.open("rb") as source:
-            data = source.read(MAX_ENVELOPE_BYTES + 1)
+        if preview:
+            data = sys.stdin.buffer.read(MAX_ENVELOPE_BYTES + 1)
+        else:
+            with args.file.open("rb") as source:
+                data = source.read(MAX_ENVELOPE_BYTES + 1)
         if len(data) > MAX_ENVELOPE_BYTES:
             raise MalformedEnvelope("input too large")
         if data.startswith(b"NPVS"):
             raise CommandError("npvs_decoder_unavailable")
         entries, lock = open_npvt(data, args.apk)
+        if preview:
+            response = json.dumps(one_xray_preview(entries, lock), separators=(",", ":")).encode("ascii")
+            if len(response) > MAX_ENVELOPE_BYTES:
+                raise CommandError("preview_too_large")
+            sys.stdout.buffer.write(response)
+            return 0
         restricted = check_lock(lock)
         if args.action == "inspect":
             for entry in entries:

@@ -42,6 +42,11 @@ Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: "U
 Root: HKCU; Subkey: "Software\Classes\onexray\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
 Root: HKCU; Subkey: "Software\Classes\onexray\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
 
+Root: HKCU; Subkey: "Software\Classes\.npvt"; ValueType: string; ValueName: ""; ValueData: "Ubique.Npvt"
+Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt"; ValueType: string; ValueName: ""; ValueData: "Ubique configuration"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
+Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
+
 [Run]
 Filename: "{app}\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: nowait postinstall skipifsilent
 
@@ -76,6 +81,10 @@ begin
   if StartupShortcutTargetsCurrentInstall(ShortcutPath, ExpectedTarget) and
      not DeleteFile(ShortcutPath) then
     Log('Unable to remove the OneXray startup shortcut.');
+  { Leave associations changed by another application intact. }
+  if RegQueryStringValue(HKCU, 'Software\Classes\.npvt', '', CurrentCommand) and
+     (CompareText(CurrentCommand, 'Ubique.Npvt') = 0) then
+    RegDeleteValue(HKCU, 'Software\Classes\.npvt', '');
   { Never remove another installation's protocol registration. }
   if RegQueryStringValue(HKCU, 'Software\Classes\onexray\shell\open\command',
       '', CurrentCommand) and

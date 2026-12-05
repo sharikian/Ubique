@@ -48,7 +48,7 @@ def _nonempty(fields, key):
     return value
 
 
-def _stream(fields):
+def _stream(fields, *, allow_insecure_tls=False):
     network = _nonempty(fields, "network")
     security = fields.get("security") or "none"
     header_type = fields.get("headerType") or "none"
@@ -86,7 +86,7 @@ def _stream(fields):
     if security == "tls":
         if public_key or short_id:
             raise ProfileError("Unexpected REALITY settings on TLS profile")
-        stream["tlsSettings"] = {"allowInsecure": False}
+        stream["tlsSettings"] = {"allowInsecure": allow_insecure_tls}
         if sni:
             stream["tlsSettings"]["serverName"] = sni
         if fingerprint:
@@ -106,7 +106,7 @@ def _stream(fields):
     return stream
 
 
-def translate_open_profile(entry: dict) -> bytes:
+def translate_open_profile(entry: dict, *, allow_insecure_tls=False) -> bytes:
     """Return one Xray outbound document. Errors omit source values."""
     if not isinstance(entry, dict) or set(entry) != {"address", "name", "v2rayProfile"}:
         raise ProfileError("Unsupported open profile entry")
@@ -130,9 +130,9 @@ def translate_open_profile(entry: dict) -> bytes:
     if profile.get("persistJson"):
         raise ProfileError("Saved JSON requires a separate importer")
     # Android gives tlsAllowInsecure precedence over the legacy insecure flag.
-    # The current desktop Xray rejects insecure TLS, so fail explicitly.
     insecure = profile.get("tlsAllowInsecure", profile.get("insecure", False))
-    if insecure and _text(profile.get("security", "")) != "reality":
+    security = _text(profile.get("security", ""))
+    if insecure and security != "reality" and not (allow_insecure_tls and security == "tls"):
         raise ProfileError("Insecure TLS is not supported")
 
     ignored = {"addedTime", "configType", "insecure", "persistJson", "remarks", "tlsAllowInsecure"}
@@ -144,7 +144,7 @@ def translate_open_profile(entry: dict) -> bytes:
     port = int(port_string)
     password = _nonempty(fields, "password")
     method = _nonempty(fields, "method")
-    stream = _stream(fields)
+    stream = _stream(fields, allow_insecure_tls=insecure)
     if protocol == "shadowsocks":
         if fields.get("flow"):
             raise ProfileError("Unexpected VLESS flow on Shadowsocks profile")

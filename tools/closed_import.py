@@ -73,7 +73,9 @@ def profile_to_xray(entry):
     fields = {k: value for k, value in v.items() if k in _FIELD_NAMES}
     if v.get("configType") == 3 and not fields.get("network"):
         fields["network"] = "tcp"
-    return translate_open_profile({"name": "", "address": "", "v2rayProfile": fields})
+    return translate_open_profile(
+        {"name": "", "address": "", "v2rayProfile": fields}, allow_insecure_tls=True
+    )
 
 
 def _vmess_profile(v):

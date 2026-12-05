@@ -7,11 +7,9 @@ import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/core/proxy/host.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/launch/app_startup.dart';
-import 'package:onexray/service/settings/app_update/service.dart';
 import 'package:onexray/service/advanced/xray/data_update/scheduler.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/connect/platform_requirements.dart';
-import 'package:onexray/service/shared/event_bus/service.dart';
 import 'package:onexray/service/advanced/xray/geodata/service.dart';
 import 'package:onexray/service/advanced/local_api/service.dart';
 import 'package:onexray/service/launch/storage_preparation.dart';
@@ -100,25 +98,6 @@ abstract final class ServiceManager {
     _initialized = true;
     await _runInit('LocalApiService', LocalApiService.instance.start);
     PingService().startAutomatic();
-    unawaited(_checkUpdate());
-  }
-
-  static Future<void> _checkUpdate() async {
-    try {
-      final service = AppUpdateService();
-      if (!await service.shouldRunAutomaticCheck()) return;
-      await service.recordAutomaticCheck();
-      final result = await service.checkForUpdate();
-      if (result.status == AppUpdateCheckStatus.upToDate) {
-        AppEventBus.instance.updateAppUpdateInfo(null);
-      } else if (result.updateInfo case final update?) {
-        AppEventBus.instance.updateAppUpdateInfo(
-          await service.shouldShowAutomaticReminder(update) ? update : null,
-        );
-      }
-    } catch (_) {
-      /* Update checks never block connection readiness. */
-    }
   }
 
   static Future<void> _runInit(

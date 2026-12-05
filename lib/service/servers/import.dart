@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/network/client.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
+import 'package:onexray/core/tools/npvt.dart';
 import 'package:onexray/service/shared/db/config_writer.dart';
 import 'package:onexray/service/connect/raw/editor.dart';
 import 'package:onexray/service/advanced/xray/geodata/service.dart';
@@ -59,6 +60,7 @@ class ServerImportPreview {
   final List<OneXrayGeoDataLink> geoData;
   final List<ConfigurationContent> customRoutes;
   final List<GeoDataInput> assets;
+  final ({int skipped, bool restrictionsIgnored, bool legacyTls})? npvt;
   final GeoDataImport? _dependencies;
   ServerImportPreview(
     Iterable<CoreConfigCompanion> rows, {
@@ -66,6 +68,7 @@ class ServerImportPreview {
     Iterable<OneXrayGeoDataLink> geoData = const [],
     Iterable<ConfigurationContent> customRoutes = const [],
     this._dependencies,
+    this.npvt,
     Iterable<GeoDataInput> assets = const [],
   }) : rows = List.unmodifiable(rows),
        raw = List.unmodifiable(raw),
@@ -138,6 +141,7 @@ class ServerImportService {
   final ConfigurationTransferService _transfer;
   final Future<List<CoreConfigCompanion>> Function(String) _parse;
   final Future<String> Function(String) _validate;
+  final Future<NpvtPreview> Function(File) _previewNpvt;
   final Future<ConfigWriteResult> Function(List<CoreConfigCompanion>) _write;
   final void Function(List<int>) _schedule;
   final Future<SubscriptionInsertResult> Function(OneXraySubscriptionLink)?
@@ -150,6 +154,7 @@ class ServerImportService {
     ConfigurationTransferService? transfer,
     Future<List<CoreConfigCompanion>> Function(String)? parse,
     Future<String> Function(String)? validate,
+    Future<NpvtPreview> Function(File)? previewNpvt,
     Future<ConfigWriteResult> Function(List<CoreConfigCompanion>)? write,
     void Function(List<int>)? schedule,
     this._subscribe,
@@ -159,6 +164,7 @@ class ServerImportService {
        _transfer = transfer ?? ConfigurationTransferService(),
        _parse = parse ?? XrayShareReader().parseShareText,
        _validate = validate ?? AppHostApi().testXray,
+       _previewNpvt = previewNpvt ?? NpvtDecoder.preview,
        _write =
            write ??
            ((rows) => ConfigWriter.writeRowsInTransaction(
@@ -313,6 +319,30 @@ class ServerImportService {
   Future<ServerImportPreview> previewDetected(
     ServerImportDetection detection,
   ) => _preview(detection);
+
+  Future<ServerImportPreview> previewNpvt(File file) async {
+    final decoded = await _previewNpvt(file);
+    final rows = <CoreConfigCompanion>[];
+    for (final outbound in decoded.outbounds) {
+      // Validate independently so an unsupported transport does not discard
+      // the other profiles. Native error strings may contain profile values.
+      final String error;
+      try {
+        error = await _validate(XrayValidation.nodes([outbound]));
+      } catch (_) {
+        throw const FormatException('Could not validate NPVT profiles');
+      }
+      if (error.isEmpty) rows.add(outboundCompanion(outbound));
+    }
+    return ServerImportPreview(
+      rows,
+      npvt: (
+        skipped: decoded.profileCount - rows.length,
+        restrictionsIgnored: decoded.restrictionsIgnored,
+        legacyTls: decoded.legacyTls,
+      ),
+    );
+  }
 
   Future<ServerImportPreview> _preview(
     ServerImportDetection detection, {
@@ -612,12 +642,18 @@ class ServerImportService {
         caseSensitive: false,
       ).hasMatch(name);
 
-  static Future<String?> pickTextFile({bool jsonOnly = false}) async {
+  static Future<({String? text, File? npvt})?> pickImportFile() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: jsonOnly
-          ? ['json', 'txt']
-          : ['json', 'txt', 'png', 'jpg', 'jpeg', 'webp'],
+      allowedExtensions: [
+        'json',
+        'txt',
+        'png',
+        'jpg',
+        'jpeg',
+        'webp',
+        if (NpvtDecoder.supported) 'npvt',
+      ],
     );
     if (file == null) {
       return null;
@@ -626,6 +662,10 @@ class ServerImportService {
       throw const FormatException('Cannot read selected file');
     }
     final input = File(file.path!);
+    final extension = p.extension(file.name).toLowerCase();
+    if (NpvtDecoder.supported && extension == '.npvt') {
+      return (text: null, npvt: input);
+    }
     if (await input.length() > 16 * 1024 * 1024) {
       throw const FormatException('Invalid import size');
     }
@@ -640,9 +680,9 @@ class ServerImportService {
         throw const FormatException('No QR code recognized');
       }
       _checkSize(text);
-      return text;
+      return (text: text, npvt: null);
     }
-    return input.readAsString();
+    return (text: await input.readAsString(), npvt: null);
   }
 
   static Future<String?> pickQrImage() async {

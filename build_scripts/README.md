@@ -5,8 +5,14 @@ Debug and [Validation](../docs/validation.md) for device/channel acceptance.
 
 ## Prepare the workspace
 
-Keep `OneXray/` and `libXray/` as sibling checkouts.
-Xray-core remains supplied by libXray's Go module.
+Keep `OneXray/` and `libXray/` as sibling checkouts. The build downloads
+libXray's pinned Xray-core module, applies the
+[legacy TLS patch](patches/xray-core-legacy-tls.patch) to a temporary sibling
+`Xray-core/`, and builds libXray in its `local` mode. Keep that sibling path
+available for the build. The patch restores the profile's explicit
+`allowInsecure` option, which disables standard TLS certificate verification.
+Profiles that omit it retain standard verification. Builds fail if the pinned
+Xray-core version changes until the patch is reviewed against the new source.
 
 Install Python 3.12+, `uv`, Flutter/Dart, Go and LLVM/libclang on `PATH`.
 Platform tools and CI versions are defined in the [Build workflow](../.github/workflows/build.yml):
@@ -106,6 +112,18 @@ uv run --project build_scripts python build_scripts/main.py OneXray <system>
 
 PowerShell uses `$env:BUILD_NUMBER = "1"`; the build command is otherwise the same.
 `--help` lists targets and options.
+
+To prepare just the patched native library and core on Linux, run this from
+the App root:
+
+```shell
+PYTHONPATH=build_scripts python -m app.xray_core ../libXray linux
+```
+
+For an offline native build, use `GOPROXY=off GOSUMDB=off`, a locally
+installed matching Go toolchain, and a populated Go module cache. Place
+existing `geoip.dat` and `geosite.dat` in the libXray checkout's `dat/`
+directory before running the build.
 
 | `system` | Result / external action |
 | --- | --- |

@@ -2,7 +2,7 @@ import os
 import platform
 import re
 import shutil
-import sys
+from pathlib import Path
 
 from app.command_line import (
     check_and_create_dir,
@@ -11,6 +11,7 @@ from app.command_line import (
     run_command,
 )
 from app.config import PROJECT_CONFIG
+from app.xray_core import build_patched_libxray
 
 # Rewrite only the top-level version, preserving comments and line endings.
 _PUBSPEC_VERSION = re.compile(
@@ -61,14 +62,34 @@ class Builder:
     def before_build(self):
         check_and_create_dir(self.output_dir)
         self.build_core()
+        self.install_npvt_helper()
+
+    def install_npvt_helper(self):
+        if self.system not in ("linux", "windows"):
+            return
+        if platform.machine().lower() not in ("x86_64", "amd64") or (
+            self.system == "windows"
+            and os.environ.get("ONEXRAY_WINDOWS_ARCH", "x64").lower() != "x64"
+        ):
+            raise RuntimeError("The NPVT companion is available only for x86_64")
+        name = "npv-closed-import.exe" if self.system == "windows" else "npv-closed-import"
+        target = "windows-x64" if self.system == "windows" else "linux-x64"
+        helper = os.path.join(self.root_dir, "dist", target, name)
+        if not os.path.isfile(helper):
+            raise FileNotFoundError(
+                f"NPVT companion missing: {helper}; build it with tools/build_closed.py"
+            )
+        destination = os.path.join(self.project_dir, "app")
+        check_and_create_dir(destination)
+        shutil.copy2(helper, os.path.join(destination, name))
 
     def build_core(self):
         lib_dir = os.path.join(self.workspace_dir, self.project_config["core.dir"])
         cmd_system = "apple" if self.system in ("macos", "ios") else self.system
-        cmd = [sys.executable, "build/main.py", cmd_system]
+        platform_args = [cmd_system]
         if cmd_system == "apple":
-            cmd.append("go")
-        run_command(cmd, cwd=lib_dir)
+            platform_args.append("go")
+        build_patched_libxray(Path(lib_dir), platform_args)
 
         lib_dst_path = os.path.join(
             self.project_dir, self.project_config[f"core.lib.dst.dir.{self.system}"]

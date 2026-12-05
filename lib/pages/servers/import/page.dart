@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/errors/json_diagnostic.dart';
@@ -7,6 +8,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/connect/dialogs.dart';
 import 'package:onexray/pages/servers/import/controller.dart';
+import 'package:onexray/pages/servers/insecure_chip.dart';
 import 'package:onexray/pages/servers/subscription/form_view.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/pages/shared/widgets/setting_row.dart';
@@ -27,8 +29,14 @@ export 'package:onexray/service/servers/import.dart' show ServerImportResult;
 
 class ServersImportPage extends StatefulWidget {
   final String? initialText;
+  final File? initialNpvt;
   final ServerImportController? controller;
-  const ServersImportPage({super.key, this.initialText, this.controller});
+  const ServersImportPage({
+    super.key,
+    this.initialText,
+    this.initialNpvt,
+    this.controller,
+  });
 
   @override
   State<ServersImportPage> createState() => _ServersImportPageState();
@@ -41,9 +49,13 @@ class _ServersImportPageState extends State<ServersImportPage> {
   void initState() {
     super.initState();
     final input = widget.initialText;
-    if (input != null) {
+    final npvt = widget.initialNpvt;
+    if (input != null || npvt != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (!mounted) return;
+        if (npvt != null) {
+          controller.open(context, ServerImportAction.file, initialNpvt: npvt);
+        } else if (input != null) {
           controller.openText(context, input);
         }
       });
@@ -458,6 +470,14 @@ class ServerImportPreviewPage extends StatelessWidget {
             ? AppSpacing.mobilePage
             : AppSpacing.page;
         final incomplete = committed != null && committed.writeFailureCount > 0;
+        final npvt = preview.npvt;
+        final npvtWarnings = npvt == null
+            ? const <String>[]
+            : [
+                if (npvt.skipped > 0) l10n.npvtImportSkipped(npvt.skipped),
+                if (npvt.restrictionsIgnored) l10n.npvtImportRestrictions,
+                if (npvt.legacyTls) l10n.npvtImportLegacyTls,
+              ];
         final completedCount = committed == null
             ? 0
             : committed.count +
@@ -552,6 +572,16 @@ class ServerImportPreviewPage extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (npvtWarnings.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                    child: Text(
+                      npvtWarnings.join('\n'),
+                      style: AppTypography.importHint.copyWith(
+                        color: palette.mutedForeground,
+                      ),
+                    ),
+                  ),
                 if (preview.hasItems)
                   Padding(
                     padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
@@ -561,6 +591,9 @@ class ServerImportPreviewPage extends StatelessWidget {
                           _PreviewItem(
                             icon: LucideIcons.server,
                             name: row.name.value,
+                            insecure:
+                                row.data.present &&
+                                hasInsecureTls(row.data.value),
                             description: committed != null
                                 ? null
                                 : l10n.prototypeLocalServer,
@@ -691,12 +724,14 @@ class _PreviewItem extends StatelessWidget {
     required this.name,
     required this.description,
     this.failed = false,
+    this.insecure = false,
   });
 
   final String name;
   final IconData icon;
   final String? description;
   final bool failed;
+  final bool insecure;
 
   @override
   Widget build(BuildContext context) {
@@ -711,7 +746,18 @@ class _PreviewItem extends StatelessWidget {
         spacing: 12,
         children: [
           Icon(icon, size: 20, color: palette.mutedForeground),
-          Expanded(child: Text(name, style: AppTypography.serverMenuTitle)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: AppTypography.serverMenuTitle),
+                if (insecure) ...[
+                  const SizedBox(height: 4),
+                  const InsecureTlsChip(),
+                ],
+              ],
+            ),
+          ),
           if (description != null)
             Expanded(
               child: Text(

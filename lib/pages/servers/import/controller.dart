@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/errors/json_diagnostic.dart';
@@ -467,7 +468,11 @@ class ServerImportController extends PageCubit<ServerImportPageState> {
     }
   }
 
-  Future<void> open(BuildContext context, ServerImportAction action) async {
+  Future<void> open(
+    BuildContext context,
+    ServerImportAction action, {
+    File? initialNpvt,
+  }) async {
     if (state.busy || state.activeAction != null) return;
     _closingFlow = false;
     emit(
@@ -482,17 +487,30 @@ class ServerImportController extends PageCubit<ServerImportPageState> {
     } else if (action == ServerImportAction.file ||
         action == ServerImportAction.scan) {
       String? input;
+      File? npvt = initialNpvt;
       emit(state.copyWith(busy: true, openingAction: action));
       try {
         try {
-          input = action == ServerImportAction.file
-              ? await ServerImportService.pickTextFile()
-              : await _scan(context);
+          if (action == ServerImportAction.scan) {
+            input = await _scan(context);
+          } else if (npvt == null) {
+            final file = await ServerImportService.pickImportFile();
+            input = file?.text;
+            npvt = file?.npvt;
+          }
         } finally {
           emit(state.copyWith(busy: false, openingAction: null));
         }
-        if (input != null && isPageActive && context.mounted && !_closingFlow) {
-          result = await _importText(context, input);
+        if (isPageActive && context.mounted && !_closingFlow) {
+          final selected = npvt;
+          if (selected != null) {
+            result = await _preview(
+              context,
+              () => service.previewNpvt(selected),
+            );
+          } else if (input != null) {
+            result = await _importText(context, input);
+          }
         }
       } catch (error) {
         if (context.mounted) {
@@ -867,13 +885,14 @@ class ServerImportController extends PageCubit<ServerImportPageState> {
         await preview.dispose();
         return null;
       }
-      if (!preview.hasItems) {
+      if (!preview.hasItems && preview.npvt == null) {
         final error = AppLocalizations.of(context)!.prototypeNoSupportedLinks;
         await preview.dispose();
         emit(state.copyWith(error: error));
         return null;
       }
-      if (preview.rawCount == 0 &&
+      if (preview.npvt == null &&
+          preview.rawCount == 0 &&
           preview.customRoutes.isEmpty &&
           preview.geoData.isEmpty) {
         try {

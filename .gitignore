@@ -101,8 +101,10 @@ macos_se/fastlane/AuthKey.p8
 
 # Local analysis, test workspaces, and generated artifacts
 /vendor/
-/OneXray/
 /dist/
 /tests/
 /test/
 /build_scripts/tests/
+/android/app/src/test
+/test
+/build_scripts/tests

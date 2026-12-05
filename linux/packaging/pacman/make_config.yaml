@@ -1,4 +1,4 @@
-display_name: OneXray
+display_name: Ubique
 package_name: onexray
 maintainer:
   name: Yuan Dev LLC
@@ -12,12 +12,17 @@ dependencies:
   - libstdc++
   - libcap
   - procps-ng
+  - shared-mime-info
 icon: assets/logo.png
 # Fastforge's native pacman maker installs the bundle in /opt/OneXray and
 # generates separate .INSTALL functions for first installation and upgrades.
 postinstall_scripts:
+  - install -Dm644 /opt/OneXray/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
+  - update-mime-database /usr/share/mime
   - setcap cap_net_admin,cap_net_raw+eip /opt/OneXray/OneXrayCore
 postupgrade_scripts:
+  - install -Dm644 /opt/OneXray/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
+  - update-mime-database /usr/share/mime
   - setcap cap_net_admin,cap_net_raw+eip /opt/OneXray/OneXrayCore
 keywords:
   - OneXray
@@ -29,4 +34,7 @@ categories:
   - Network
 startup_notify: true
 supported_mime_type:
+  - application/x-npvt
   - x-scheme-handler/onexray
+postuninstall_scripts:
+  - 'rm -f /usr/share/mime/packages/ubique-npvt.xml; update-mime-database /usr/share/mime'
