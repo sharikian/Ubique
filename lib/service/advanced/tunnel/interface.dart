@@ -60,7 +60,13 @@ Future<String?> _currentInternetInterface() async {
           (await File('/proc/net/route').readAsLines())
               .skip(1)
               .map((line) => line.trim().split(RegExp(r'\s+')))
-              .where((parts) => parts.length > 7 && parts[1] == '00000000')
+              .where(
+                (parts) =>
+                    parts.length > 7 &&
+                    parts[1] == '00000000' &&
+                    parts[7] == '00000000' &&
+                    ((int.tryParse(parts[3], radix: 16) ?? 0) & 1) != 0,
+              )
               .toList()
             ..sort(
               (a, b) =>
@@ -78,7 +84,7 @@ Future<String?> _currentInternetInterface() async {
       return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
     }
   } on Exception {
-    // This is only a reference hint and never selects an interface.
+    // An unavailable route leaves the choice unresolved.
   }
   return null;
 }

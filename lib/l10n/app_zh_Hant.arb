@@ -1,4 +1,6 @@
 {
+  "setupLicenseSource": "GPL-3.0 授權條款和原始碼",
+  "setupLicenseAcceptance": "繼續即表示您接受 GPL-3.0 授權條款。",
   "insecureTlsChip": "不安全",
   "desktopSystemProxyInactive": "Ubique 未管理系統代理",
   "desktopAllViaProxy": "所有代理流量",

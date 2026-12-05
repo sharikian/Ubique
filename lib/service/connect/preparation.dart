@@ -214,7 +214,7 @@ class ConnectionPreparation {
     }
     final proxyMode = policy.usesProxy(platform);
     final requirements = ConnectionPlatformRequirements(platform: platform);
-    await requirements.ensureOutboundInterface(
+    final outboundInterface = await requirements.resolveOutboundInterface(
       policy.xrayOutboundInterfaceName,
       proxyMode: proxyMode,
     );
@@ -325,9 +325,15 @@ class ConnectionPreparation {
         (settings.trafficMode != TrafficMode.custom ||
             custom is RoutingProfileState) &&
         await _supportsApnsProxyPreset();
-    final effectivePolicy = apnsProxyPresetApplied
+    var effectivePolicy = apnsProxyPresetApplied
         ? policy.withApnsProxyPresetApplied()
         : policy;
+    if (!proxyMode && outboundInterface.isNotEmpty) {
+      effectivePolicy = PlatformPolicy.fromJson({
+        ...effectivePolicy.toJson(),
+        'xrayOutboundInterfaceName': outboundInterface,
+      });
+    }
     final tun = effectivePolicy.toTun(platform);
     entries = [for (final entry in entries) serverDrafts[entry.id] ?? entry];
     onResolved?.call({
@@ -433,7 +439,7 @@ class ConnectionPreparation {
         dialing: effectivePolicy.dialing,
         tunDnsIpv4Address: runtimeDns.ipv4Address,
         tunDnsIpv6Address: runtimeDns.ipv6Address,
-        interfaceName: proxyMode ? '' : policy.xrayOutboundInterfaceName,
+        interfaceName: proxyMode ? '' : outboundInterface,
         logEnabled: policy.logEnabled,
         logLevel: policy.logLevel,
         dnsLog: policy.recordDns,

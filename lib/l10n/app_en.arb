@@ -1,4 +1,6 @@
 {
+  "setupLicenseSource": "GPL-3.0 license and source code",
+  "setupLicenseAcceptance": "By continuing, you accept the GPL-3.0 license.",
   "insecureTlsChip": "Insecure",
   "desktopSystemProxyInactive": "System proxy not managed by Ubique",
   "desktopAllViaProxy": "All proxy traffic",

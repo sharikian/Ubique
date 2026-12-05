@@ -1,4 +1,6 @@
 {
+  "setupLicenseSource": "مجوز GPL-3.0 و کد منبع",
+  "setupLicenseAcceptance": "با ادامه، مجوز GPL-3.0 را می‌پذیرید.",
   "insecureTlsChip": "ناامن",
   "desktopSystemProxyInactive": "پروکسی سیستم توسط Ubique مدیریت نمی‌شود",
   "desktopAllViaProxy": "همهٔ ترافیک پروکسی",
