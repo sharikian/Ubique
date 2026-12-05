@@ -1,0 +1,145 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/pages/servers/controller.dart';
+import 'package:onexray/pages/theme/color.dart';
+import 'package:onexray/pages/theme/font.dart';
+import 'package:onexray/pages/shared/widgets/adaptive_dialog.dart';
+
+Future<ServerAction?> showServerActionsMenu(
+  BuildContext context, {
+  required String name,
+  required String source,
+  bool provider = false,
+  bool canMove = false,
+}) => showAppDialog<ServerAction>(
+  context,
+  (_) => ServerActionsMenu(
+    name: name,
+    source: source,
+    provider: provider,
+    canMove: canMove,
+  ),
+);
+
+/// Selects an action only; the caller keeps the controller's existing workflow.
+class ServerActionsMenu extends StatelessWidget {
+  const ServerActionsMenu({
+    super.key,
+    required this.name,
+    required this.source,
+    this.provider = false,
+    this.canMove = false,
+  });
+
+  final String name;
+  final String source;
+  final bool provider;
+  final bool canMove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AppDialog(
+      title: name,
+      subtitle: source,
+      body: Column(
+        children: [
+          _menuRow(
+            context,
+            ServerAction.edit,
+            provider ? LucideIcons.fileJson : LucideIcons.pencil,
+            provider ? l.providerViewConfiguration : l.prototypeEditServer,
+          ),
+          if (!provider)
+            _menuRow(
+              context,
+              ServerAction.test,
+              LucideIcons.refreshCw,
+              l.prototypeTestAgain,
+            ),
+          _menuRow(
+            context,
+            ServerAction.copy,
+            LucideIcons.copy,
+            provider ? l.providerCopyAsRaw : l.prototypeSaveAsLocalServer,
+          ),
+          if (canMove)
+            _menuRow(
+              context,
+              ServerAction.move,
+              LucideIcons.folderInput,
+              l.manualGroupMove,
+            ),
+          _menuRow(
+            context,
+            ServerAction.share,
+            LucideIcons.share2,
+            provider ? l.prototypeShare : l.prototypeShareServer,
+          ),
+          _menuRow(
+            context,
+            ServerAction.delete,
+            LucideIcons.trash2,
+            l.prototypeDelete,
+            destructive: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _menuRow<T>(
+  BuildContext context,
+  T action,
+  IconData icon,
+  String title, {
+  bool destructive = false,
+}) {
+  final palette = ColorManager.palette(context);
+  final textColor = destructive ? palette.destructive : palette.foreground;
+  return Semantics(
+    button: true,
+    child: InkWell(
+      onTap: () => Navigator.of(context).pop(action),
+      hoverColor: palette.surfaceHover,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        decoration: BoxDecoration(
+          border: destructive
+              ? null
+              : Border(bottom: BorderSide(color: palette.border)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: destructive ? palette.destructive : palette.primary,
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.serverMenuTitle.copyWith(
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 13),
+            Icon(LucideIcons.arrowRightDir, size: 18, color: textColor),
+          ],
+        ),
+      ),
+    ),
+  );
+}

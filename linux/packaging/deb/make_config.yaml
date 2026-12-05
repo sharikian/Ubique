@@ -1,0 +1,35 @@
+display_name: Ubique
+package_name: ubique
+maintainer:
+  name: Sharik
+priority: optional
+section: net
+# Fallback for direct Fastforge use. The App build script replaces this with
+# the release bundle's actual size before creating the DEB.
+installed_size: 130000
+dependencies:
+  - procps
+  - libcap2-bin
+  - shared-mime-info
+  - libayatana-appindicator3-1
+essential: false
+icon: assets/logo.png
+postinstall_scripts:
+  - install -Dm644 /opt/Ubique/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
+  - update-mime-database /usr/share/mime
+  - setcap cap_net_admin,cap_net_raw+eip /opt/Ubique/OneXrayCore
+keywords:
+  - Ubique
+  - Xray
+  - VPN
+  - Proxy
+generic_name: VPN and Proxy Client
+categories:
+  - Network
+startup_notify: true
+startup_wm_class: net.yuandev.onexray
+supported_mime_type:
+  - application/x-npvt
+  - x-scheme-handler/onexray
+postuninstall_scripts:
+  - 'if [ "$1" = remove ] || [ "$1" = purge ]; then rm -f /usr/share/mime/packages/ubique-npvt.xml; update-mime-database /usr/share/mime; fi'

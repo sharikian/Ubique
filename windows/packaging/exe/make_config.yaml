@@ -1,0 +1,14 @@
+app_id: 907b1834-0032-444e-8e0e-5bd0aec81822
+publisher_name: Sharik
+publisher_url: https://github.com/sharikian
+display_name: Ubique
+executable_name: Ubique.exe
+script_template: inno_setup.iss
+create_desktop_icon: true
+setup_icon_file: windows\runner\resources\app_icon.ico
+install_dir_name: '{autopf}\Ubique'
+privileges_required: lowest
+architectures_allowed: x64os
+architectures_install_in_64bit_mode: x64os
+locales:
+  - en

@@ -1,0 +1,27 @@
+<resources>
+    <string name="notification_vpn_stop_failed">无法停止 VPN</string>
+    <string name="automation_data_busy">正在清理或恢复 App 数据，请完成后重试。</string>
+    <string name="automation_configuration_required">请先打开 Ubique 并连接一次，生成完整配置。%1$s</string>
+    <string name="automation_vpn_permission">请打开 Ubique 授予 VPN 权限。</string>
+    <string name="automation_lan_permission">请打开 Ubique 授予局域网权限。</string>
+    <string name="notification_vpn_start_failed">连接失败</string>
+    <string name="traffic_download">下载</string>
+    <string name="traffic_upload">上传</string>
+    <string name="traffic_session_value">本次 %1$s</string>
+    <string name="traffic_session_placeholder">本次 —</string>
+    <string name="traffic_start_vpn">启动 VPN</string>
+    <string name="traffic_stop_vpn">关闭 VPN</string>
+    <string name="traffic_widget_disconnected">未连接</string>
+    <string name="traffic_widget_name">Ubique 流量</string>
+    <string name="traffic_widget_description">VPN 状态、本次连接的网速和流量</string>
+    <string name="traffic_this_connection">本次连接</string>
+    <string name="quick_settings_tile_label">Ubique</string>
+    <string name="quick_settings_tile_status_connected">已连接</string>
+    <string name="quick_settings_tile_status_connecting">连接中</string>
+    <string name="quick_settings_tile_status_disconnected">已断开</string>
+    <string name="quick_settings_tile_status_disconnecting">断开中</string>
+    <string name="quick_settings_tile_status_open_app">打开应用</string>
+    <string name="notification_vpn_connected">VPN 已连接</string>
+    <string name="notification_action_open">打开</string>
+    <string name="notification_action_disconnect">断开</string>
+</resources>
