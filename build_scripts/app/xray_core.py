@@ -69,7 +69,7 @@ def build_patched_libxray(lib_dir: Path, platform_args: list[str]):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
         run_command(
-            ["git", "apply", "--no-index", str(PATCH)],
+            ["git", "-c", "core.autocrlf=false", "apply", "--no-index", str(PATCH)],
             cwd=str(core_dir),
             env={"GIT_CEILING_DIRECTORIES": str(core_dir.parent)},
         )

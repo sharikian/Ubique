@@ -1,1 +1,1 @@
-build_scripts/patches/*.patch -whitespace
+build_scripts/patches/*.patch text eol=lf -whitespace
