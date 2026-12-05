@@ -122,6 +122,40 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           EOF
 
+      - name: Configure Maven mirror
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/mirror.gradle" <<EOF
+          def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def redirectCentral = { repos ->
+              repos.withType(MavenArtifactRepository).configureEach { repo ->
+                  if (repo.name == "MavenRepo") {
+                      repo.url = mirror
+                  }
+              }
+          }
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = mirror }
+                  gradlePluginPortal()
+              }
+              settings.buildscript.repositories {
+                  maven { url = mirror }
+              }
+              redirectCentral(settings.pluginManagement.repositories)
+          }
+          gradle.settingsEvaluated { settings ->
+              redirectCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  maven { url = mirror }
+              }
+              redirectCentral(project.repositories)
+              redirectCentral(project.buildscript.repositories)
+          }
+          EOF
+
       - name: Build ARM universal APK
         run: |
           flutter build apk \
