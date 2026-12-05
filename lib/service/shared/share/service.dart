@@ -37,7 +37,7 @@ final class ShareService {
   final Stream<Uri>? _appLinks;
   final bool Function(Uri)? _receiveWidgetUri;
   final Queue<IncomingAppLink> _pendingAppLinks = Queue<IncomingAppLink>();
-  StreamSubscription<Uri>? _appLinkSubscription;
+  StreamSubscription<String>? _appLinkSubscription;
   StreamController<void>? _changes;
   IncomingAppLink? _activeAppLink;
 

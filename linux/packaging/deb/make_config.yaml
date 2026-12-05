@@ -1,8 +1,7 @@
 display_name: Ubique
-package_name: onexray
+package_name: ubique
 maintainer:
-  name: Yuan Dev LLC
-  email: yuan@yuandev.net
+  name: Sharik
 priority: optional
 section: net
 # Fallback for direct Fastforge use. The App build script replaces this with
@@ -16,11 +15,11 @@ dependencies:
 essential: false
 icon: assets/logo.png
 postinstall_scripts:
-  - install -Dm644 /opt/OneXray/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
+  - install -Dm644 /opt/Ubique/npvt.xml /usr/share/mime/packages/ubique-npvt.xml
   - update-mime-database /usr/share/mime
-  - setcap cap_net_admin,cap_net_raw+eip /opt/OneXray/OneXrayCore
+  - setcap cap_net_admin,cap_net_raw+eip /opt/Ubique/OneXrayCore
 keywords:
-  - OneXray
+  - Ubique
   - Xray
   - VPN
   - Proxy
@@ -28,7 +27,7 @@ generic_name: VPN and Proxy Client
 categories:
   - Network
 startup_notify: true
-startup_wm_class: OneXray
+startup_wm_class: net.yuandev.onexray
 supported_mime_type:
   - application/x-npvt
   - x-scheme-handler/onexray

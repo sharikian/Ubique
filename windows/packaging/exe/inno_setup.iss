@@ -5,8 +5,8 @@ AppName={{DISPLAY_NAME}}
 AppVersion={{APP_VERSION}}
 AppPublisher={{PUBLISHER_NAME}}
 AppPublisherURL={{PUBLISHER_URL}}
-AppSupportURL=https://github.com/YuanDevTeam/OneXray/issues
-AppUpdatesURL=https://onexray.com
+AppSupportURL=https://github.com/sharikian
+AppUpdatesURL=https://github.com/sharikian
 DefaultDirName={{INSTALL_DIR_NAME}}
 DisableProgramGroupPage=yes
 OutputDir=.
@@ -37,7 +37,7 @@ Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; 
 Name: "{autodesktop}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: ""; ValueData: "URL:OneXray Protocol"
+Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: ""; ValueData: "URL:Ubique Protocol"
 Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\onexray\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
 Root: HKCU; Subkey: "Software\Classes\onexray\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
@@ -66,7 +66,7 @@ begin
     TargetPath := Shortcut.TargetPath;
     Result := (TargetPath <> '') and PathSame(TargetPath, ExpectedTarget);
   except
-    Log('Unable to inspect the OneXray startup shortcut.');
+    Log('Unable to inspect the Ubique startup shortcut.');
   end;
 end;
 
@@ -80,7 +80,7 @@ begin
   ShortcutPath := ExpandConstant('{userstartup}\{{DISPLAY_NAME}}.lnk');
   if StartupShortcutTargetsCurrentInstall(ShortcutPath, ExpectedTarget) and
      not DeleteFile(ShortcutPath) then
-    Log('Unable to remove the OneXray startup shortcut.');
+    Log('Unable to remove the Ubique startup shortcut.');
   { Leave associations changed by another application intact. }
   if RegQueryStringValue(HKCU, 'Software\Classes\.npvt', '', CurrentCommand) and
      (CompareText(CurrentCommand, 'Ubique.Npvt') = 0) then

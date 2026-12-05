@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <cstring>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -59,6 +60,22 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
+  // app_links handles URI schemes, while desktop file managers may pass a
+  // filesystem path. Normalize NPVT paths before local or remote dispatch.
+  for (gchar** argument = *arguments + 1; *argument != nullptr; ++argument) {
+    g_autofree gchar* scheme = g_uri_parse_scheme(*argument);
+    const size_t length = strlen(*argument);
+    if (scheme != nullptr || length < 5 ||
+        g_ascii_strcasecmp(*argument + length - 5, ".npvt") != 0) {
+      continue;
+    }
+    g_autofree gchar* path = g_canonicalize_filename(*argument, nullptr);
+    gchar* uri = g_filename_to_uri(path, nullptr, nullptr);
+    if (uri != nullptr) {
+      g_free(*argument);
+      *argument = uri;
+    }
+  }
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 

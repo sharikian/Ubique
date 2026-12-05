@@ -21,3 +21,16 @@ Exports are explicit; files do not overwrite existing paths. Clipboard backend a
 
 # Durable Lessons
 The plaintext output contains credentials and must be treated as confidential.
+
+
+Ubique integration: the root contains the Flutter app and NPVT importer.
+Flutter dependencies were resolved through Myket with the original lockfile
+restored unchanged. The pinned Go dependency was downloaded through Liara.
+The patched exact-version native Linux core validated four NPVT profiles and
+all four sent HTTPS requests through their own tunnels. Local self-signed TLS
+tests confirmed that only an explicit insecure flag disables verification.
+Flutter analysis passed; 18 import tests and 38 build-script tests passed (one
+skipped). A Linux bundle was built using system SQLite and opened a window in
+an isolated Xvfb check. The packaged GUI import and tray behavior still need
+full interactive verification. A final Windows GUI build remains outstanding.
+Samples and credentials remain outside Git.

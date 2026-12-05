@@ -642,6 +642,24 @@ class ServerImportService {
         caseSensitive: false,
       ).hasMatch(name);
 
+  static Future<String?> pickTextFile({bool jsonOnly = false}) async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: jsonOnly ? ['json'] : ['json', 'txt'],
+    );
+    if (file == null) return null;
+    if (file.path == null) {
+      throw const FormatException('Cannot read selected file');
+    }
+    final input = File(file.path!);
+    if (await input.length() > 16 * 1024 * 1024) {
+      throw const FormatException('Invalid import size');
+    }
+    final text = await input.readAsString();
+    _checkSize(text);
+    return text;
+  }
+
   static Future<({String? text, File? npvt})?> pickImportFile() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
