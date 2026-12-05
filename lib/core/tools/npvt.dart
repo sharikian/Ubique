@@ -11,8 +11,18 @@ typedef NpvtPreview = ({
   bool legacyTls,
 });
 
+class NpvsUnsupportedException extends FormatException {
+  const NpvsUnsupportedException()
+    : super('NPVS files are not supported by this importer yet');
+}
+
 /// Local transport for the packaged decoder. Its stdout contains credentials.
 abstract final class NpvtDecoder {
+  static bool isNpvFile(String name) => const {
+    '.npv',
+    '.npvt',
+    '.npvs',
+  }.contains(p.extension(name).toLowerCase());
   static const _maxBytes = 16 * 1024 * 1024;
   static const _deadline = Duration(seconds: 45);
 
@@ -42,9 +52,7 @@ abstract final class NpvtDecoder {
     final absolute = Platform.isWindows
         ? RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path)
         : p.isAbsolute(path);
-    if (!absolute ||
-        path.contains('\x00') ||
-        p.extension(path).toLowerCase() != '.npvt') {
+    if (!absolute || path.contains('\x00') || !isNpvFile(path)) {
       return null;
     }
     return File(path);
@@ -88,6 +96,13 @@ abstract final class NpvtDecoder {
         child.exitCode,
       ], eagerError: true).timeout(_deadline);
       if (results[3] != 0) {
+        if (input.length >= 4 &&
+            input[0] == 0x4e &&
+            input[1] == 0x50 &&
+            input[2] == 0x56 &&
+            input[3] == 0x53) {
+          throw const NpvsUnsupportedException();
+        }
         throw const FormatException(
           'The selected NPVT file could not be decoded',
         );
@@ -110,6 +125,8 @@ abstract final class NpvtDecoder {
           legacyTls: legacyTls,
         );
       }
+    } on NpvsUnsupportedException {
+      rethrow;
     } on Exception {
       // Process and JSON exceptions may contain a private path or decoded data.
       process?.kill();
