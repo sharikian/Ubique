@@ -1,0 +1,165 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: Ubique
+
+    env:
+      BUILD_NUMBER: 1
+      NDK_VERSION: 30.0.16248370
+
+    steps:
+      - name: Checkout Ubique
+        uses: actions/checkout@v4
+        with:
+          path: Ubique
+
+      - name: Checkout libXray
+        uses: actions/checkout@v4
+        with:
+          repository: XTLS/libXray
+          ref: main
+          path: libXray
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: gradle
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: libXray/go.mod
+          cache: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev cmake ninja-build
+
+          sdkmanager "platforms;android-37" "ndk;$NDK_VERSION"
+
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+          uv sync --project build_scripts
+          flutter pub get
+
+      - name: Prepare native libXray
+        run: |
+          PYTHONPATH=build_scripts uv run --project build_scripts python - <<'PY'
+          from app.builder import Builder
+
+          builder = Builder("OneXray", "android", "build_scripts")
+          builder.before_build()
+          PY
+
+      - name: Generate native bindings
+        run: |
+          dart run tool/generate_pigeon.dart
+          dart run tool/ffigen.dart
+
+      - name: Configure Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+
+          umask 077
+          mkdir -p android/keystore
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/keystore/upload.jks
+
+          cat > android/keystore/keystore.properties <<EOF
+          storeFile=$PWD/android/keystore/upload.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          EOF
+
+      - name: Build ARM universal APK
+        run: |
+          flutter build apk \
+            --release \
+            --target-platform android-arm64,android-arm
+
+      - name: Verify APK
+        run: |
+          mkdir -p artifacts
+
+          APK=artifacts/ubique-android-arm-universal.apk
+
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
+
+          unzip -Z1 "$APK" > /tmp/apk-contents.txt
+
+          grep -q '^lib/arm64-v8a/libapp.so$' /tmp/apk-contents.txt
+          grep -q '^lib/armeabi-v7a/libapp.so$' /tmp/apk-contents.txt
+
+          if grep -Eq '^lib/(x86|x86_64)/' /tmp/apk-contents.txt; then
+            echo "Unexpected x86 ABI"
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/signature.txt
+
+          if grep -qi 'CN=Android Debug' /tmp/signature.txt; then
+            echo "Unexpected debug signature"
+            exit 1
+          fi
+
+          ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubique-android-arm-universal
+          path: Ubique/artifacts/ubique-android-arm-universal.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Clean signing files
+        if: always()
+        run: |
+          rm -f android/keystore/upload.jks
+          rm -f android/keystore/keystore.properties
