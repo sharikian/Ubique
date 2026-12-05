@@ -156,6 +156,11 @@ jobs:
           }
           EOF
 
+      - name: Inspect Android ABI settings
+        run: |
+          grep -nE 'abiFilters|arm64-v8a|armeabi-v7a|x86_64|split-per-abi' android/app/build.gradle.kts || true
+          find android -type f -name '*.so' -print
+
       - name: Build ARM universal APK
         run: |
           flutter build apk \
@@ -164,33 +169,56 @@ jobs:
 
       - name: Verify APK
         run: |
-          mkdir -p artifacts
-
           APK=artifacts/ubique-android-arm-universal.apk
-
+          mkdir -p artifacts
           cp build/app/outputs/flutter-apk/app-release.apk "$APK"
-
-          unzip -Z1 "$APK" > /tmp/apk-contents.txt
-
-          grep -q '^lib/arm64-v8a/libapp.so$' /tmp/apk-contents.txt
-          grep -q '^lib/armeabi-v7a/libapp.so$' /tmp/apk-contents.txt
-
-          if grep -Eq '^lib/(x86|x86_64)/' /tmp/apk-contents.txt; then
-            echo "Unexpected x86 ABI"
-            exit 1
-          fi
-
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          test -n "$APKSIGNER"
-
-          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/signature.txt
-
-          if grep -qi 'CN=Android Debug' /tmp/signature.txt; then
-            echo "Unexpected debug signature"
-            exit 1
-          fi
-
           ls -lh "$APK"
+          sha256sum "$APK"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-contents.txt"
+          echo "Native libraries in APK:"
+          grep '^lib/' "$RUNNER_TEMP/apk-contents.txt" || true
+          failed=0
+          for abi in arm64-v8a armeabi-v7a; do
+            for lib in libapp.so libflutter.so; do
+              if grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-contents.txt"; then
+                echo "OK: $abi/$lib"
+              else
+                echo "::error::Missing $abi/$lib"
+                failed=1
+              fi
+            done
+          done
+          if grep -Eq '^lib/(x86|x86_64)/' "$RUNNER_TEMP/apk-contents.txt"; then
+            echo "::error::Unexpected x86 ABI in APK"
+            failed=1
+          fi
+          echo "Checking APK signature..."
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found"
+            failed=1
+          elif ! "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee "$RUNNER_TEMP/apk-signature.txt"; then
+            echo "::error::APK signature verification failed"
+            failed=1
+          elif grep -qi 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"; then
+            echo "::error::Unexpected debug signature"
+            failed=1
+          else
+            echo "OK: APK signature verified"
+          fi
+          exit "$failed"
+      - name: Upload diagnostic APK on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubique-android-diagnostic-UNVERIFIED
+          path: |
+            Ubique/build/app/outputs/flutter-apk/app-release.apk
+            ${{ runner.temp }}/apk-contents.txt
+            ${{ runner.temp }}/apk-signature.txt
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
