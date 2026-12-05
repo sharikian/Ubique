@@ -670,7 +670,7 @@ class ServerImportService {
         'jpg',
         'jpeg',
         'webp',
-        if (NpvtDecoder.supported) 'npvt',
+        if (NpvtDecoder.supported) ...['npv', 'npvt', 'npvs'],
       ],
     );
     if (file == null) {
@@ -680,8 +680,7 @@ class ServerImportService {
       throw const FormatException('Cannot read selected file');
     }
     final input = File(file.path!);
-    final extension = p.extension(file.name).toLowerCase();
-    if (NpvtDecoder.supported && extension == '.npvt') {
+    if (NpvtDecoder.supported && NpvtDecoder.isNpvFile(file.name)) {
       return (text: null, npvt: input);
     }
     if (await input.length() > 16 * 1024 * 1024) {
@@ -700,7 +699,13 @@ class ServerImportService {
       _checkSize(text);
       return (text: text, npvt: null);
     }
-    return (text: await input.readAsString(), npvt: null);
+    try {
+      return (text: utf8.decode(await input.readAsBytes()), npvt: null);
+    } on FormatException {
+      throw const FormatException('The selected file is not valid UTF-8 text');
+    } on FileSystemException {
+      throw const FormatException('Cannot read selected file');
+    }
   }
 
   static Future<String?> pickQrImage() async {
