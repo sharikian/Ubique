@@ -118,11 +118,6 @@ class PolicyEditorService {
               .toList();
     }
     final policy = PlatformPolicy.fromJson(value);
-    if (!policy.usesProxy(platform) &&
-        requiresInterface &&
-        policy.xrayOutboundInterfaceName.trim().isEmpty) {
-      throw const FormatException('Network interface is required');
-    }
     if (policy.usesProxy(platform)) {
       // Tunnel-only drafts stay stored without becoming proxy requirements.
     } else if (supportsWindowsSystemVpn) {

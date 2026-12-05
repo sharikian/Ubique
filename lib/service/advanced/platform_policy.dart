@@ -319,8 +319,8 @@ final class PlatformPolicy {
 }
 
 const _defaults = <String, dynamic>{
-  'captureMode': 'tun',
-  'autoSetSystemProxy': false,
+  'captureMode': 'proxy',
+  'autoSetSystemProxy': true,
   'proxyPort': 10808,
   'ipv6Enabled': true,
   'dialing': {'domainStrategy': 'system', 'happyEyeballs': false},

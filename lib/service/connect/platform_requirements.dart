@@ -40,6 +40,32 @@ final class ConnectionPlatformRequirements {
     for (final value in await queryXrayOutboundInterfaceList()) value.name,
   };
 
+  Future<String> resolveOutboundInterface(
+    String name, {
+    bool proxyMode = false,
+  }) async {
+    if (proxyMode ||
+        (platform != ConnectionPlatform.windows &&
+            platform != ConnectionPlatform.linux)) {
+      return name;
+    }
+    if (name.trim().isNotEmpty) {
+      await ensureOutboundInterface(name);
+      return name;
+    }
+    final options = await queryXrayOutboundInterfaces();
+    final candidates = options
+        .where((option) => option.currentInternet)
+        .toList();
+    if (candidates.length != 1) {
+      throw const ConnectionPlatformRequirementException(
+        ConnectionPlatformRequirementFailure.outboundInterfaceRequired,
+      );
+    }
+    await ensureOutboundInterface(candidates.single.name);
+    return candidates.single.name;
+  }
+
   Future<void> ensureOutboundInterface(
     String name, {
     bool proxyMode = false,
