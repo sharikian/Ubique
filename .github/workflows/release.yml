@@ -74,9 +74,9 @@ jobs:
       - name: Restore NPVT companion
         if: matrix.platform != 'macos'
         env:
-          GH_TOKEN: ${{ secrets.NPVT_INPUT_TOKEN }}
-          INPUT_REPO: ${{ vars.NPVT_INPUT_REPO }}
-          INPUT_TAG: ${{ vars.NPVT_INPUT_TAG }}
+          GH_TOKEN: ${{ github.token }}
+          INPUT_REPO: ${{ github.repository }}
+          INPUT_TAG: build-inputs-v1
           PLATFORM: ${{ matrix.platform }}
         run: |
           if [ "$PLATFORM" = windows ]; then
@@ -87,7 +87,7 @@ jobs:
           dir="dist/$PLATFORM-x64"
           mkdir -p "$dir"
           if [ ! -s "$dir/$name" ]; then
-            : "${GH_TOKEN:?Set NPVT_INPUT_TOKEN (read-only access to private input repository)}"
+            : "${GH_TOKEN:?Missing GitHub token}"
             : "${INPUT_REPO:?Set NPVT_INPUT_REPO}"
             : "${INPUT_TAG:?Set NPVT_INPUT_TAG}"
             gh release download "$INPUT_TAG" -R "$INPUT_REPO" -p "$name" -D "$dir"
