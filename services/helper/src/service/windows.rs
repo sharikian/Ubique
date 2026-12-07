@@ -157,7 +157,7 @@ fn install_service(owner_pid: u32) -> Result<()> {
     let executable_path = std::env::current_exe().context("resolve helper executable path")?;
     let service_info = ServiceInfo {
         name: OsString::from(SERVICE_NAME),
-        display_name: OsString::from(SERVICE_NAME),
+        display_name: OsString::from("Ubique Helper Service"),
         service_type: SERVICE_TYPE,
         start_type: ServiceStartType::AutoStart,
         error_control: ServiceErrorControl::Normal,
