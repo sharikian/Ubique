@@ -55,9 +55,6 @@ jobs:
           - platform: macos
             runner: macos-15-intel
             arch: amd64
-          - platform: macos
-            runner: macos-15
-            arch: arm64
     defaults:
       run:
         shell: bash
@@ -198,86 +195,32 @@ jobs:
             test -f build/windows/x64/runner/Release/flutter_windows.dll
             test -f build/windows/x64/runner/Release/FlClashCore.exe
           fi
-      - name: Build macOS slice
+      - name: Package macOS Intel DMG
         if: matrix.platform == 'macos'
-        env:
-          FLUTTER_MACOS_ARM64_ONLY: ${{ matrix.arch == 'arm64' }}
         run: |
           plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
           flutter build macos --release --no-pub --dart-define-from-file=control-client.json
           app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$app"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "macos-${{ matrix.arch }}.zip"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo -verify_arch x86_64 "$app/Contents/MacOS/$executable"
+          mkdir -p dmg artifacts
+          ditto "$app" "dmg/$(basename "$app")"
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Ubique -srcfolder dmg -format UDZO artifacts/ubique-macos-x86_64.dmg
+          hdiutil verify artifacts/ubique-macos-x86_64.dmg
       - uses: actions/upload-artifact@v4
-        if: matrix.platform != 'macos'
         with:
           name: ${{ matrix.platform }}
           path: artifacts/*
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'macos'
-        with:
-          name: macos-${{ matrix.arch }}
-          path: macos-${{ matrix.arch }}.zip
           if-no-files-found: error
       - name: Remove signing files
         if: always() && matrix.platform == 'android'
         run: rm -f android/app/keystore.jks
 
-  macos-universal:
-    needs: build
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: macos-*
-          path: slices
-          merge-multiple: true
-      - name: Merge and verify universal app
-        shell: bash
-        run: |
-          mkdir -p arm intel artifacts
-          ditto -x -k slices/macos-arm64.zip arm
-          ditto -x -k slices/macos-amd64.zip intel
-          app=$(find arm -maxdepth 1 -name '*.app' -type d -print -quit)
-          other=$(find intel -maxdepth 1 -name '*.app' -type d -print -quit)
-          test -n "$app" && test -n "$other"
-          extract_slice() {
-            local source="$1" arch="$2" output="$3"
-            if [ "$(lipo -archs "$source")" = "$arch" ]; then
-              cp "$source" "$output"
-            else
-              lipo "$source" -thin "$arch" -output "$output"
-            fi
-          }
-          while IFS= read -r -d '' binary; do
-            if file -b "$binary" | grep -q 'Mach-O'; then
-              relative=${binary#"$app"/}
-              test -f "$other/$relative" || { echo "Missing Intel slice: $relative"; exit 1; }
-              extract_slice "$binary" arm64 "$RUNNER_TEMP/arm-slice"
-              extract_slice "$other/$relative" x86_64 "$RUNNER_TEMP/intel-slice"
-              lipo -create "$RUNNER_TEMP/arm-slice" "$RUNNER_TEMP/intel-slice" -output "$binary.merged"
-              chmod "$(stat -f '%Lp' "$binary")" "$binary.merged"
-              mv "$binary.merged" "$binary"
-              lipo "$binary" -verify_arch arm64 x86_64
-            fi
-          done < <(find "$app/Contents" -type f -print0)
-          codesign --force --deep --preserve-metadata=entitlements --sign - "$app"
-          codesign --verify --deep --strict "$app"
-          mkdir dmg
-          ditto "$app" "dmg/$(basename "$app")"
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname Ubique -srcfolder dmg -format UDZO artifacts/ubique-macos-universal-unsigned.dmg
-          hdiutil verify artifacts/ubique-macos-universal-unsigned.dmg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-universal
-          path: artifacts/*.dmg
-          if-no-files-found: error
-
   publish:
     if: inputs.publish_release
-    needs: [build, macos-universal]
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -293,7 +236,10 @@ jobs:
           TAG: ${{ inputs.tag }}
           SHA: ${{ github.sha }}
         run: |
-          files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-universal-unsigned.dmg)
+          files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-x86_64.dmg)
           for f in "${files[@]}"; do test -s "$f"; done
           test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
-          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes --prerelease --notes 'macOS DMG is ad-hoc signed and is not notarized.'
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes --prerelease --notes 'The macOS DMG targets Intel x86_64 only. It is ad-hoc signed and is not notarized.'
+          expected=$(printf '%s\n' "${files[@]##*/}" | sort | paste -sd' ' -)
+          actual=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          test "$actual" = "$expected"
