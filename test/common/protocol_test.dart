@@ -8,12 +8,13 @@ void main() {
       schemes: protocolSchemes,
       executable: '/home/me/Apps/FlClash.AppImage',
       applicationsDir: '/home/me/.local/share/applications',
+      dataDir: '/home/me/.local/share',
     );
 
     test('writes a hidden desktop entry claiming every scheme', () {
       expect(
         plan.desktopPath,
-        '/home/me/.local/share/applications/flclash-url-handler.desktop',
+        '/home/me/.local/share/applications/ubique-file-handler.desktop',
       );
       expect(
         plan.desktopEntry,
@@ -23,14 +24,15 @@ void main() {
         'NoDisplay=true\n'
         'Exec="/home/me/Apps/FlClash.AppImage" %u\n'
         'MimeType=x-scheme-handler/clash;x-scheme-handler/clashmeta;'
-        'x-scheme-handler/flclash;\n',
+        'x-scheme-handler/flclash;application/vnd.ubique.npvt;'
+        'application/vnd.ubique.npvs;\n',
       );
     });
 
     test('makes the entry the default handler for every scheme', () {
       expect(plan.xdgMimeArguments, [
         'default',
-        'flclash-url-handler.desktop',
+        'ubique-file-handler.desktop',
         'x-scheme-handler/clash',
         'x-scheme-handler/clashmeta',
         'x-scheme-handler/flclash',
@@ -42,6 +44,7 @@ void main() {
         schemes: ['flclash'],
         executable: r'/opt/my "apps"/$HOME/100%/Fl`Clash\bin',
         applicationsDir: '/tmp',
+        dataDir: '/tmp',
       );
 
       expect(plan.exec, r'"/opt/my \"apps\"/\$HOME/100%%/Fl\`Clash\\bin" %u');

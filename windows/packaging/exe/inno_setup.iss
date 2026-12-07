@@ -18,6 +18,14 @@ PrivilegesRequired=admin
 ArchitecturesAllowed={{ARCH}}
 ArchitecturesInstallIn64BitMode={{ARCH}}
 
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.npvt\OpenWithProgids"; ValueType: string; ValueName: "Ubique.NPVT"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\Ubique.NPVT"; ValueType: string; ValueData: "Ubique NPVT profile"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Ubique.NPVT\shell\open\command"; ValueType: string; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.npvs\OpenWithProgids"; ValueType: string; ValueName: "Ubique.NPVS"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\Ubique.NPVS"; ValueType: string; ValueData: "Ubique NPVS profile"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Ubique.NPVS\shell\open\command"; ValueType: string; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
+
 [Code]
 const
   SYNCHRONIZE = $00100000;

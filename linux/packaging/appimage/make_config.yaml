@@ -6,6 +6,8 @@ supported_mime_type:
   - x-scheme-handler/clash
   - x-scheme-handler/clashmeta
   - x-scheme-handler/flclash
+  - application/vnd.ubique.npvt
+  - application/vnd.ubique.npvs
 
 keywords:
   - Ubique

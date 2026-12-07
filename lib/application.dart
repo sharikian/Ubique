@@ -12,6 +12,7 @@ import 'package:ubique/plugins/app.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
 import 'package:ubique/ui/ui.dart';
+import 'package:ubique/views/profiles/import_file.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
@@ -109,6 +110,39 @@ class ApplicationState extends ConsumerState<Application> {
       unawaited(
         ref.read(profilesActionProvider.notifier).addProfileFromLink(url),
       );
+    }, fileCallBack: (path) async {
+      unawaited(window?.show());
+      final file = File(path);
+      try {
+        if (await file.length() > 64 * 1024 * 1024) {
+          throw const FileSystemException('File is too large');
+        }
+        final bytes = await file.readAsBytes();
+        final currentContext = globalState.navigatorKey.currentContext;
+        if (currentContext == null || !mounted) return;
+        await importProfileFileBytes(
+          currentContext,
+          ref,
+          fileName: path.split(Platform.pathSeparator).last,
+          bytes: bytes,
+        );
+      } on Exception {
+        final currentContext = globalState.navigatorKey.currentContext;
+        if (currentContext != null && mounted) {
+          await dialogs.showMessage(
+            context: currentContext,
+            message: TextSpan(
+              text: currentAppLocalizations.importConfigInvalid,
+            ),
+          );
+        }
+      } finally {
+        if (system.isAndroid &&
+            file.parent.path.endsWith('/imports') &&
+            file.uri.pathSegments.last.startsWith('ubique-import-')) {
+          await file.safeDelete();
+        }
+      }
     });
   }
 
