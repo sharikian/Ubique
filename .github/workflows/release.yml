@@ -203,7 +203,7 @@ jobs:
           app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$app"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-          lipo -verify_arch x86_64 "$app/Contents/MacOS/$executable"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch x86_64
           mkdir -p dmg artifacts
           ditto "$app" "dmg/$(basename "$app")"
           ln -s /Applications dmg/Applications
