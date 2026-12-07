@@ -360,7 +360,9 @@ class _AboutHero extends StatelessWidget {
                   style: AppTextStyle.caption1
                       .of(context)
                       .copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.88,
+                        ),
                         decoration: TextDecoration.underline,
                       ),
                 ),
