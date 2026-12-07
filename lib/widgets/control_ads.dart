@@ -317,8 +317,11 @@ class ControlBanner extends StatelessWidget {
       listenable: control,
       builder: (context, _) {
         final manifest = control.manifest;
-        if (controlAds.options(manifest, placement).isEmpty)
+        if (manifest == null) return const SizedBox.shrink();
+        final providers = controlAds.options(manifest, placement);
+        if (providers.isEmpty) {
           return const SizedBox.shrink();
+        }
         return LayoutBuilder(
           builder: (_, constraints) {
             if (constraints.maxWidth < placement.width)
@@ -330,6 +333,7 @@ class ControlBanner extends StatelessWidget {
               )),
               manifest: manifest,
               placement: placement,
+              providers: providers,
             );
           },
         );
@@ -343,17 +347,19 @@ class _BannerSlot extends StatefulWidget {
     super.key,
     required this.manifest,
     required this.placement,
+    required this.providers,
   });
 
   final ControlManifest manifest;
   final AdPlacement placement;
+  final List<AdProvider> providers;
 
   @override
   State<_BannerSlot> createState() => _BannerSlotState();
 }
 
 class _BannerSlotState extends State<_BannerSlot> {
-  late final _providers = controlAds.options(widget.manifest, widget.placement);
+  List<AdProvider> get _providers => widget.providers;
   var _index = 0;
   bool _allowed = false;
   bool _visible = false;
