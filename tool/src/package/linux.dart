@@ -389,7 +389,7 @@ TargetPlan planAppImage(PackageContext context) {
       normalizePermissions(appDir),
       Task('write the desktop entry, AppRun and icons into $appDir', () async {
         File(
-          p.join(appDir, '$binary.desktop'),
+          p.join(appDir, '${context.linuxApplicationId}.desktop'),
         ).writeAsStringSync(appImageDesktopEntry(context, config));
         File(
           p.join(appDir, 'AppRun'),
