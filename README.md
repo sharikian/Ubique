@@ -3,8 +3,8 @@
 ![Ubique dashboard preview on desktop and mobile](assets/readme/hero.png)
 
 Ubique is an open-source VPN and proxy client for Android, Windows, Linux, and
-macOS. It uses Mihomo for connections and keeps the FlClash interface for
-managing profiles, subscriptions, rules, and traffic.
+macOS. It uses Mihomo for connections and provides a dashboard for managing
+profiles, subscriptions, routing rules, and traffic.
 
 [Releases](https://github.com/sharikian/Ubique/releases) ·
 [Issues](https://github.com/sharikian/Ubique/issues)
@@ -29,8 +29,8 @@ and is not notarized. See each release for available downloads.
 
 To work on the source, initialize the pinned submodules with
 `git submodule update --init --recursive`. The workflow pins Flutter, Go, and
-Android NDK versions. The existing FlClash build hook produces the native
-Mihomo integrations for each platform.
+Android NDK versions. The build hook produces the native Mihomo integration
+for each platform.
 
 ## License
 
