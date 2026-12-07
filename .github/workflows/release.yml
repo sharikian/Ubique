@@ -240,3 +240,6 @@ jobs:
           for f in "${files[@]}"; do test -s "$f"; done
           test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
           gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes --prerelease --notes 'The macOS DMG targets Intel x86_64 only. It is ad-hoc signed and is not notarized.'
+          expected=$(printf '%s\n' "${files[@]##*/}" | sort | paste -sd' ' -)
+          actual=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          test "$actual" = "$expected"
