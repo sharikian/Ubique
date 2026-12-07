@@ -1,10 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/manager/app_manager.dart';
 import 'package:ubique/models/common.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/widgets/widgets.dart';
+import 'package:ubique/widgets/control_ads.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,6 +71,23 @@ class _HomeShell extends ConsumerWidget {
     final state = ref.watch(navigationStateProvider);
     final isMobile = state.viewMode == ViewMode.mobile;
     final navigationItems = state.navigationItems;
+    ref.listen(runTimeProvider.select((value) => value != null), (
+      previous,
+      running,
+    ) {
+      if (previous == false && running) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && ref.read(runTimeProvider) != null) {
+            unawaited(
+              controlAds.connected(
+                context,
+                () => context.mounted && ref.read(runTimeProvider) != null,
+              ),
+            );
+          }
+        });
+      }
+    });
     final floating = ref.watch(
       appSettingProvider.select((state) => state.floatingNavigationBar),
     );
@@ -95,18 +117,28 @@ class _HomeShell extends ConsumerWidget {
                     visible: isMobile && floating,
                     child: BarItemPresence.held(
                       child: _NavigationPadding(
-                        child: NavigationDock(
-                          destinations: [
-                            for (final item in navigationItems)
-                              NavigationDockDestination(
-                                glyph: item.glyph,
-                                label: item.label.label,
-                              ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isMobile && floating && Platform.isAndroid)
+                              const ControlBanner(AdPlacement.androidBanner),
+                            NavigationDock(
+                              destinations: [
+                                for (final item in navigationItems)
+                                  NavigationDockDestination(
+                                    glyph: item.glyph,
+                                    label: item.label.label,
+                                  ),
+                              ],
+                              selectedIndex: state.currentIndex,
+                              onSelected: (index) {
+                                _handleToPage(
+                                  navigationItems[index].label,
+                                  ref,
+                                );
+                              },
+                            ),
                           ],
-                          selectedIndex: state.currentIndex,
-                          onSelected: (index) {
-                            _handleToPage(navigationItems[index].label, ref);
-                          },
                         ),
                       ),
                     ),
@@ -115,6 +147,8 @@ class _HomeShell extends ConsumerWidget {
               ],
             ),
           ),
+          if ((!isMobile || !floating) && Platform.isAndroid)
+            const ControlBanner(AdPlacement.androidBanner),
           AnimatedVisibility.bottomNavigation(
             visible: isMobile && !floating,
             child: _NavigationPadding(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
@@ -53,6 +54,143 @@ class AboutView extends ConsumerWidget {
       trailing: const GlyphIcon(AppGlyphs.openExternal),
       onTap: () {
         dialogs.openUrl(url);
+      },
+    );
+  }
+
+  String _text(BuildContext context, String en, String fa) =>
+      Localizations.localeOf(context).languageCode == 'fa' ? fa : en;
+
+  Future<void> _sendFeedback(BuildContext context) async {
+    final text = await dialogs.showCommonDialog<String>(
+      child: InputDialog(
+        title: _text(context, 'Feedback', 'بازخورد'),
+        value: '',
+        hintText: _text(
+          context,
+          'Describe the issue without links or private information.',
+          'مشکل را بدون لینک یا اطلاعات خصوصی توضیح دهید.',
+        ),
+        maxLength: 500,
+      ),
+    );
+    if (text == null || text.trim().length < 3 || !context.mounted) return;
+    if (await control.feedback(text)) {
+      if (!context.mounted) return;
+      dialogs.showBanner(
+        _text(context, 'Feedback sent.', 'بازخورد ارسال شد.'),
+        level: BannerLevel.success,
+      );
+    } else {
+      if (!context.mounted) return;
+      dialogs.showBanner(
+        _text(context, 'Could not send feedback.', 'ارسال بازخورد انجام نشد.'),
+      );
+    }
+  }
+
+  Widget _controlSettings(BuildContext context, WidgetRef ref) {
+    return ListenableBuilder(
+      listenable: control,
+      builder: (context, _) {
+        final manifest = control.manifest;
+        if (manifest == null) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (manifest.maintenance.isNotEmpty ||
+                (manifest.flags['announcements'] != false &&
+                    manifest.notices.any(
+                      (notice) => notice.expires.isAfter(DateTime.now()),
+                    )))
+              generateSection(
+                title: _text(context, 'Announcements', 'اطلاعیه‌ها'),
+                items: [
+                  if (manifest.maintenance.isNotEmpty)
+                    ListItem(
+                      title: Text(_text(context, 'Maintenance', 'نگهداری')),
+                      subtitle: Text(manifest.maintenance),
+                    ),
+                  for (final notice in manifest.notices)
+                    if (manifest.flags['announcements'] != false &&
+                        notice.expires.isAfter(DateTime.now()))
+                      ListItem(
+                        title: Text(notice.title),
+                        subtitle: Text(notice.message),
+                      ),
+                ],
+              ),
+            if (manifest.recommended.isNotEmpty || manifest.minimum.isNotEmpty)
+              generateSection(
+                title: _text(
+                  context,
+                  'Supported versions',
+                  'نسخه‌های پشتیبانی‌شده',
+                ),
+                items: [
+                  ListItem(
+                    title: Text(
+                      _text(context, 'Check for updates', 'بررسی به‌روزرسانی'),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (manifest.recommended.isNotEmpty)
+                          '${_text(context, 'Recommended', 'پیشنهادی')} ${manifest.recommended}',
+                        if (manifest.minimum.isNotEmpty)
+                          '${_text(context, 'Minimum', 'حداقل')} ${manifest.minimum}',
+                      ].join(' · '),
+                    ),
+                    onTap: () => unawaited(_checkUpdate(context, ref)),
+                  ),
+                ],
+              ),
+            generateSection(
+              title: _text(
+                context,
+                'Privacy & support',
+                'حریم خصوصی و پشتیبانی',
+              ),
+              items: [
+                ListItem(
+                  title: Text(
+                    _text(
+                      context,
+                      'Share anonymous diagnostics',
+                      'ارسال آمار ناشناس',
+                    ),
+                  ),
+                  subtitle: Text(
+                    _text(
+                      context,
+                      'Send sampled usage, ad events and sanitized crash reports.',
+                      'آمار نمونه‌گیری‌شده، رویداد تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
+                    ),
+                  ),
+                  trailing: Switch(
+                    value: control.consent,
+                    onChanged: (value) => unawaited(control.setConsent(value)),
+                  ),
+                ),
+                if (manifest.feedback)
+                  ListItem(
+                    title: Text(
+                      _text(context, 'Send feedback', 'ارسال بازخورد'),
+                    ),
+                    onTap: () => unawaited(_sendFeedback(context)),
+                  ),
+                for (final entry in manifest.support.entries)
+                  if (entry.value.toString() !=
+                      'https://github.com/sharikian/Ubique')
+                    _buildLinkItem(
+                      glyph: AppGlyphs.link,
+                      title: entry.key,
+                      url: entry.value.toString(),
+                      label: entry.value.host,
+                    ),
+              ],
+            ),
+          ],
+        );
       },
     );
   }
@@ -127,6 +265,7 @@ class AboutView extends ConsumerWidget {
               ),
             ],
           ),
+          _controlSettings(context, ref),
           generateSection(
             title: appLocalizations.otherContributors,
             items: [
@@ -212,15 +351,18 @@ class _AboutHero extends StatelessWidget {
           Semantics(
             link: true,
             child: GestureDetector(
-              onTap: () => dialogs.openUrl('https://github.com/concord-net/FlClash'),
+              onTap: () =>
+                  dialogs.openUrl('https://github.com/concord-net/FlClash'),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(
                   'Based on FlClash',
-                  style: AppTextStyle.caption1.of(context).copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    decoration: TextDecoration.underline,
-                  ),
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        decoration: TextDecoration.underline,
+                      ),
                 ),
               ),
             ),

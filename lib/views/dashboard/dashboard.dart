@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
+import 'package:ubique/widgets/control_ads.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/ui/icons/icons.dart';
@@ -94,29 +96,36 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             )
           : null,
       // The providers learn a resize a frame late, too late for the cards.
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final room = constraints.biggest / scale;
-          final layout = DashboardDensity.of(room);
-          return DashboardDensityScope(
-            density: layout,
-            scale: scale,
-            child: layout.isDesktop
-                ? _DesktopDashboard(
-                    platform: platform,
-                    columns: dashboardColumnsOf(room.width),
-                    gap: gap,
-                  )
-                : _MobileDashboard(
-                    controller: _controller,
-                    platform: platform,
-                    gap: gap,
-                    editing: editing,
-                    cardKeyOf: _cardKeyOf,
-                    onDone: () => _setEditing(false),
-                  ),
-          );
-        },
+      body: Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final room = constraints.biggest / scale;
+                final layout = DashboardDensity.of(room);
+                return DashboardDensityScope(
+                  density: layout,
+                  scale: scale,
+                  child: layout.isDesktop
+                      ? _DesktopDashboard(
+                          platform: platform,
+                          columns: dashboardColumnsOf(room.width),
+                          gap: gap,
+                        )
+                      : _MobileDashboard(
+                          controller: _controller,
+                          platform: platform,
+                          gap: gap,
+                          editing: editing,
+                          cardKeyOf: _cardKeyOf,
+                          onDone: () => _setEditing(false),
+                        ),
+                );
+              },
+            ),
+          ),
+          if (!editing) const ControlBanner(AdPlacement.desktopDashboard),
+        ],
       ),
     );
   }

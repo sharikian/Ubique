@@ -8,6 +8,7 @@ import javax.inject.Inject
 
 plugins {
     id("com.android.library")
+    id("com.android.built-in-kotlin")
 }
 
 android {

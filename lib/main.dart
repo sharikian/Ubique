@@ -12,8 +12,10 @@ import 'application.dart';
 import 'bootstrap.dart';
 import 'common/app_data.dart';
 import 'common/common.dart';
+import 'common/control_plane.dart';
 import 'common/preferences_store.dart';
 import 'common/window.dart';
+import 'state.dart';
 
 void main() {
   runZonedGuarded(
@@ -25,6 +27,7 @@ void main() {
         );
       }
       FlutterError.onError = (details) {
+        control.crash(details.exception, details.stack);
         Future.microtask(() {
           commonPrint.log(
             'exception: ${details.exception} stack: ${details.stack}',
@@ -39,6 +42,7 @@ void main() {
         await FlClashHttpOverrides.trustCoreRoots();
         HttpOverrides.global = FlClashHttpOverrides(container);
         request.attach(container.read);
+        unawaited(control.start(globalState.packageInfo.version));
         runApp(
           UncontrolledProviderScope(
             container: container,
