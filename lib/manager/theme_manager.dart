@@ -19,14 +19,20 @@ ThemeData watchAppTheme(WidgetRef ref, Brightness brightness) {
   final fontFamily = ref.watch(
     themeSettingProvider.select((state) => state.fontFamily),
   );
+  final resolvedLocale = resolveAppLocale(locale);
+  final effectiveFontFamily =
+      fontFamily ??
+      (resolvedLocale?.languageCode == 'fa'
+          ? FontFamily.vazirmatnSoft.value
+          : null);
   final colorScheme = ref.watch(genColorSchemeProvider(brightness));
   final locales = [
-    ?getLocaleForString(locale),
+    ?resolvedLocale,
     ...WidgetsBinding.instance.platformDispatcher.locales,
   ];
   final inputs = (
     platform: defaultTargetPlatform,
-    fontFamily: fontFamily,
+    fontFamily: effectiveFontFamily,
     colorScheme: colorScheme,
     locales: locales.join(','),
   );
@@ -38,11 +44,11 @@ ThemeData watchAppTheme(WidgetRef ref, Brightness brightness) {
   }
   final theme = ThemeData(
     colorScheme: colorScheme,
-    fontFamily: fontFamily,
+    fontFamily: effectiveFontFamily,
     fontFamilyFallback: appFontFamilyFallback(
       platform: defaultTargetPlatform,
       locales: locales,
-      fontFamily: fontFamily,
+      fontFamily: effectiveFontFamily,
     ),
     elevatedColorScheme: brightness == Brightness.dark
         ? colorScheme.elevated

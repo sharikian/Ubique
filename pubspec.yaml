@@ -96,6 +96,16 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono-Regular.ttf
+    - family: VazirmatnSoft
+      fonts:
+        - asset: assets/fonts/VazirmatnSoft/VazirmatnSoft-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/VazirmatnSoft/VazirmatnSoft-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/VazirmatnSoft/VazirmatnSoft-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/VazirmatnSoft/VazirmatnSoft-Bold.ttf
+          weight: 700
     - family: Twemoji
       fonts:
         - asset: assets/fonts/Twemoji.Mozilla.ttf

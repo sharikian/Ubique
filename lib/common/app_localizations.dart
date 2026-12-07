@@ -196,3 +196,15 @@ Locale? getLocaleForString(String? localString) {
   }
   return null;
 }
+
+Locale? resolveAppLocale(
+  String? localString, {
+  Duration? systemTimeZoneOffset,
+}) {
+  final configuredLocale = getLocaleForString(localString);
+  if (configuredLocale != null) {
+    return configuredLocale;
+  }
+  final offset = systemTimeZoneOffset ?? DateTime.now().timeZoneOffset;
+  return offset == const Duration(minutes: 210) ? const Locale('fa') : null;
+}

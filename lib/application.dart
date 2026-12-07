@@ -194,6 +194,8 @@ class ApplicationState extends ConsumerState<Application> {
           localizationsDelegates: const [
             appLocalizationsDelegate,
             AppUiLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
           ],
           builder: (context, child) {
@@ -205,7 +207,7 @@ class ApplicationState extends ConsumerState<Application> {
             );
           },
           title: appDisplayName,
-          locale: getLocaleForString(locale),
+          locale: resolveAppLocale(locale),
           supportedLocales: AppLocalizations.supportedLocales,
           themeMode: themeProps.themeMode,
           theme: watchAppTheme(ref, Brightness.light),
