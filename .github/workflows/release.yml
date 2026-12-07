@@ -115,9 +115,16 @@ jobs:
           fi
       - name: Resolve dependencies
         run: flutter pub get
-        env:
-          PUB_HOSTED_URL: ${{ matrix.platform == 'android' && 'https://pub.myket.ir' || '' }}
-          FLUTTER_STORAGE_BASE_URL: ${{ matrix.platform == 'android' && 'https://pub.myket.ir' || '' }}
+      - name: Fetch Android Flutter engine artifacts
+        if: matrix.platform == 'android'
+        run: flutter precache --android
+      - name: Prepare official Gradle distribution
+        if: matrix.platform == 'android'
+        working-directory: android
+        run: |
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          sed -i 's|maven\.myket\.ir/gradle/distributions/|services.gradle.org/distributions/|' "$wrapper"
+          grep -q '^distributionUrl=.*services\.gradle\.org/distributions/' "$wrapper"
       - name: Build Android APK
         if: matrix.platform == 'android'
         env:
@@ -125,11 +132,9 @@ jobs:
           UBQ_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           UBQ_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           UBQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          PUB_HOSTED_URL: https://pub.myket.ir
-          FLUTTER_STORAGE_BASE_URL: https://pub.myket.ir
         run: |
           : "${UBQ_ANDROID_STORE_PASSWORD:?}" "${UBQ_ANDROID_KEY_PASSWORD:?}" "${UBQ_ANDROID_KEY_ALIAS:?}"
-          flutter build apk --release --no-pub --target-platform android-arm,android-arm64
+          flutter build apk --verbose --release --no-pub --target-platform android-arm,android-arm64
           mkdir -p artifacts
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/ubique-android-arm-universal.apk
           unzip -Z1 artifacts/ubique-android-arm-universal.apk > "$RUNNER_TEMP/apk-files"

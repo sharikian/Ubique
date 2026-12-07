@@ -1,6 +1,8 @@
 allprojects {
     repositories {
-        maven { url = uri("https://maven.myket.ir/") }
+        if (System.getenv("GITHUB_ACTIONS") != "true") {
+            maven { url = uri("https://maven.myket.ir/") }
+        }
         google()
         mavenCentral()
     }
