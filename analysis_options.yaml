@@ -1,16 +1,20 @@
-include: package:flutter_lints/flutter.yaml
-
-linter:
-  rules:
-    - always_use_package_imports
+include: lint_options.yaml
 
 analyzer:
   exclude:
     - build/**
-    - lib/core/ffi/generated_bindings.dart
+    - core/**
+    - services/**
+    - dist/**
+    - concord/**
+    - lib/l10n/**
+    - lib/**/generated/**
+    - plugins/**
     - android/**
     - ios/**
     - web/**
     - windows/**
     - macos/**
     - linux/**
+  errors:
+    invalid_annotation_target: ignore

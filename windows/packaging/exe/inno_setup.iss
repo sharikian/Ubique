@@ -1,93 +1,190 @@
-; Fastforge renders this template; EXE and ZIP share one Flutter build.
 [Setup]
 AppId={{APP_ID}}
-AppName={{DISPLAY_NAME}}
 AppVersion={{APP_VERSION}}
+AppName={{DISPLAY_NAME}}
 AppPublisher={{PUBLISHER_NAME}}
 AppPublisherURL={{PUBLISHER_URL}}
-AppSupportURL=https://github.com/sharikian
-AppUpdatesURL=https://github.com/sharikian
+AppSupportURL={{PUBLISHER_URL}}
+AppUpdatesURL={{PUBLISHER_URL}}
 DefaultDirName={{INSTALL_DIR_NAME}}
 DisableProgramGroupPage=yes
 OutputDir=.
 OutputBaseFilename={{OUTPUT_BASE_FILENAME}}
-Compression=lzma2
+Compression=lzma
 SolidCompression=yes
 SetupIconFile={{SETUP_ICON_FILE}}
-UninstallDisplayIcon={app}\{{EXECUTABLE_NAME}}
 WizardStyle=modern
-PrivilegesRequired={{PRIVILEGES_REQUIRED}}
-ArchitecturesAllowed={{ARCHITECTURES_ALLOWED}}
-ArchitecturesInstallIn64BitMode={{ARCHITECTURES_INSTALL_IN_64BIT_MODE}}
-MinVersion=10.0.19042
-CloseApplications=yes
-RestartApplications=no
-
-[Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: {% if CREATE_DESKTOP_ICON != true %}unchecked{% else %}checkedonce{% endif %}
-
-[Files]
-Source: "{{SOURCE_DIR}}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
-[Icons]
-Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; WorkingDir: "{app}"
-Name: "{autodesktop}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; WorkingDir: "{app}"; Tasks: desktopicon
-
-[Registry]
-Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: ""; ValueData: "URL:Ubique Protocol"
-Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\onexray\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
-Root: HKCU; Subkey: "Software\Classes\onexray\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
-
-Root: HKCU; Subkey: "Software\Classes\.npvt"; ValueType: string; ValueName: ""; ValueData: "Ubique.Npvt"
-Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt"; ValueType: string; ValueName: ""; ValueData: "Ubique configuration"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
-Root: HKCU; Subkey: "Software\Classes\Ubique.Npvt\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
-
-[Run]
-Filename: "{app}\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: nowait postinstall skipifsilent
+PrivilegesRequired=admin
+ArchitecturesAllowed={{ARCH}}
+ArchitecturesInstallIn64BitMode={{ARCH}}
 
 [Code]
-function StartupShortcutTargetsCurrentInstall(const ShortcutPath,
-  ExpectedTarget: String): Boolean;
-var
-  Shell, Shortcut: Variant;
-  TargetPath: String;
+const
+  SYNCHRONIZE = $00100000;
+
+function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// The app passes /updatefrom=<pid> (windowsUpdateArguments in lib/common)
+// and exits on its own, stopping the Core and clearing the system proxy.
+function UpdatingAppPid: Integer;
 begin
-  Result := False;
-  if not FileExists(ShortcutPath) then
+  Result := StrToIntDef(ExpandConstant('{param:updatefrom|0}'), 0);
+end;
+
+function IsAppUpdate: Boolean;
+begin
+  Result := UpdatingAppPid > 0;
+end;
+
+procedure WaitForUpdatingApp;
+var
+  Handle: THandle;
+begin
+  if not IsAppUpdate then
     Exit;
-  try
-    Shell := CreateOleObject('WScript.Shell');
-    Shortcut := Shell.CreateShortcut(ShortcutPath);
-    TargetPath := Shortcut.TargetPath;
-    Result := (TargetPath <> '') and PathSame(TargetPath, ExpectedTarget);
-  except
-    Log('Unable to inspect the Ubique startup shortcut.');
+  Handle := OpenProcess(SYNCHRONIZE, False, UpdatingAppPid);
+  if Handle <> 0 then
+  begin
+    WaitForSingleObject(Handle, 15000);
+    CloseHandle(Handle);
   end;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+// FlClash and FlClash rs ship processes of the same names, so a name alone
+// would also end the other installation's.
+procedure KillProcesses;
 var
-  ExpectedTarget, ShortcutPath, CurrentCommand: String;
+  AppDir: String;
+  ResultCode: Integer;
 begin
-  if CurUninstallStep <> usUninstall then
-    Exit;
-  ExpectedTarget := ExpandConstant('{app}\{{EXECUTABLE_NAME}}');
-  ShortcutPath := ExpandConstant('{userstartup}\{{DISPLAY_NAME}}.lnk');
-  if StartupShortcutTargetsCurrentInstall(ShortcutPath, ExpectedTarget) and
-     not DeleteFile(ShortcutPath) then
-    Log('Unable to remove the Ubique startup shortcut.');
-  { Leave associations changed by another application intact. }
-  if RegQueryStringValue(HKCU, 'Software\Classes\.npvt', '', CurrentCommand) and
-     (CompareText(CurrentCommand, 'Ubique.Npvt') = 0) then
-    RegDeleteValue(HKCU, 'Software\Classes\.npvt', '');
-  { Never remove another installation's protocol registration. }
-  if RegQueryStringValue(HKCU, 'Software\Classes\onexray\shell\open\command',
-      '', CurrentCommand) and
-     (CompareText(CurrentCommand, '"' + ExpectedTarget + '" "%1"') = 0) then
-    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\onexray');
+  AppDir := AddBackslash(ExpandConstant('{app}'));
+  StringChangeEx(AppDir, '''', '''''', True);
+  Exec('powershell.exe',
+    '-NoProfile -NonInteractive -Command "Get-Process -Name Ubique,FlClashCore,FlClashHelperService -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + ''', [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
+
+procedure UnregisterHelperService;
+var
+  HelperPath: String;
+  ResultCode: Integer;
+begin
+  HelperPath := ExpandConstant('{app}\\FlClashHelperService.exe');
+  if FileExists(HelperPath) then
+  begin
+    Exec(HelperPath, 'uninstall', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
+procedure ClearStaleProxy;
+var
+  AppPath: String;
+  ResultCode: Integer;
+begin
+  AppPath := ExpandConstant('{app}\\{{EXECUTABLE_NAME}}');
+  if FileExists(AppPath) then
+  begin
+    Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
+function PointsIntoApp(Value: String): Boolean;
+begin
+  Result := Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Value)) > 0;
+end;
+
+// The value name is appName, which DISPLAY_NAME follows, and the schemes are
+// protocolSchemes, both in lib/common.
+procedure RemoveUserRegistrations;
+var
+  Schemes: TArrayOfString;
+  Value: String;
+  i: Integer;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}', Value) and PointsIntoApp(Value) then
+  begin
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{{DISPLAY_NAME}}');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{{DISPLAY_NAME}}');
+  end;
+
+  Schemes := ['clash', 'clashmeta', 'flclash'];
+  for i := 0 to GetArrayLength(Schemes)-1 do
+  begin
+    if RegQueryStringValue(HKCU, 'Software\Classes\' + Schemes[i] + '\shell\open\command', '', Value) and PointsIntoApp(Value) then
+    begin
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\' + Schemes[i]);
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  WaitForUpdatingApp;
+  UnregisterHelperService;
+  KillProcesses;
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    ClearStaleProxy;
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  UnregisterHelperService;
+  KillProcesses;
+  ClearStaleProxy;
+  Result := True;
+end;
+
+// path_provider names these folders after CompanyName and ProductName in
+// windows/runner/Runner.rc.
+procedure RemoveUserData;
+begin
+  DelTree(ExpandConstant('{userappdata}\com.follow\clash'), True, True, True);
+  DelTree(ExpandConstant('{localappdata}\com.follow\clash'), True, True, True);
+  RemoveDir(ExpandConstant('{userappdata}\com.follow'));
+  RemoveDir(ExpandConstant('{localappdata}\com.follow'));
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemoveUserRegistrations;
+    if not UninstallSilent and (MsgBox(CustomMessage('RemoveUserData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
+    begin
+      RemoveUserData;
+    end;
+  end;
+end;
+
+[Languages]
+Name: "chineseSimplified"; MessagesFile: "{{CHINESE_SIMPLIFIED_MESSAGES}}"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+english.RemoveUserData=Also delete your profiles and settings?
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+[Files]
+Source: "{{SOURCE_DIR}}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; NOTE: Don't use "Flags: ignoreversion" on any shared system files
+
+[Icons]
+Name: "{autoprograms}\\{{DISPLAY_NAME}}"; Filename: "{app}\\{{EXECUTABLE_NAME}}"
+Name: "{autodesktop}\\{{DISPLAY_NAME}}"; Filename: "{app}\\{{EXECUTABLE_NAME}}"; Tasks: desktopicon
+[Run]
+Filename: "{app}\\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: runascurrentuser nowait postinstall skipifsilent
+Filename: "{app}\\{{EXECUTABLE_NAME}}"; Flags: runascurrentuser nowait; Check: IsAppUpdate

@@ -1,7 +1,6 @@
-output-dir: lib/l10n/localizations
-# Approved Persian text contains intentional Unicode direction isolates. Preserve
-# the source text; only the generated translation literals need this exemption.
-# Flutter 3.50 gen-l10n still emits deprecated SDK design delegates. The App uses
-# AppLocalePolicy's standalone delegates; limit this exemption to generated code.
-header: '// ignore_for_file: text_direction_code_point_in_literal, deprecated_member_use'
-untranslated-messages-file: desiredFileName.txt
+arb-dir: arb
+template-arb-file: intl_en.arb
+output-dir: lib/l10n
+output-class: AppLocalizations
+output-localization-file: l10n.dart
+nullable-getter: false
