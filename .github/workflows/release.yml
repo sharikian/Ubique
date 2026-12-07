@@ -80,6 +80,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         if: matrix.platform == 'android'
+        with:
+          cache-read-only: false
       - uses: nttld/setup-ndk@v1
         if: matrix.platform == 'android'
         id: ndk
@@ -134,7 +136,19 @@ jobs:
           UBQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           : "${UBQ_ANDROID_STORE_PASSWORD:?}" "${UBQ_ANDROID_KEY_PASSWORD:?}" "${UBQ_ANDROID_KEY_ALIAS:?}"
-          flutter build apk --verbose --release --no-pub --target-platform android-arm,android-arm64
+          build_log="$RUNNER_TEMP/android-build.log"
+          retry_delay=60
+          for attempt in 1 2 3 4; do
+            if flutter build apk --verbose --release --no-pub --target-platform android-arm,android-arm64 2>&1 | tee "$build_log"; then
+              break
+            fi
+            if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
+              exit 1
+            fi
+            echo "Maven or Gradle returned HTTP 429. Retrying in ${retry_delay}s."
+            sleep "$retry_delay"
+            retry_delay=$((retry_delay * 2))
+          done
           mkdir -p artifacts
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/ubique-android-arm-universal.apk
           unzip -Z1 artifacts/ubique-android-arm-universal.apk > "$RUNNER_TEMP/apk-files"
