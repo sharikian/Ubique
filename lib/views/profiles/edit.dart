@@ -574,7 +574,7 @@ class _ProfileFileItem extends StatelessWidget {
       valueListenable: fileInfoNotifier,
       builder: (context, fileInfo, _) {
         return FadeThroughBox(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: fileInfo == null
               ? Container()
               : ContextMenuRegion(

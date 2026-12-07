@@ -118,7 +118,7 @@ class FormRow extends StatelessWidget {
                       color: context.colorScheme.onSurface.opacity60,
                     ),
                     child: Container(
-                      alignment: Alignment.centerRight,
+                      alignment: AlignmentDirectional.centerEnd,
                       height: globalState.measure.listRowHeight(),
                       child: DefaultTextStyle.merge(
                         maxLines: 1,

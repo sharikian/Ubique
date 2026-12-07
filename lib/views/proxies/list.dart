@@ -685,7 +685,7 @@ class _GroupIcon extends ConsumerWidget {
       ProxiesIconStyle.filled => LayoutBuilder(
         builder: (_, constraints) {
           return Container(
-            margin: const EdgeInsets.only(right: 12),
+            margin: const EdgeInsetsDirectional.only(end: 12),
             child: AspectRatio(
               aspectRatio: 1,
               child: Container(
@@ -716,7 +716,7 @@ class _GroupIcon extends ConsumerWidget {
         },
       ),
       ProxiesIconStyle.plain => Container(
-        margin: const EdgeInsets.only(left: 2, right: 10),
+        margin: const EdgeInsetsDirectional.only(start: 2, end: 10),
         child: LayoutBuilder(
           builder: (_, constraints) {
             return IconTheme.merge(

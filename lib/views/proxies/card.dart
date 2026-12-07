@@ -135,7 +135,9 @@ class ProxyCard extends ConsumerWidget {
     final delayText = _DelayText(
       proxy: proxy,
       testUrl: testUrl,
-      alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
+      alignment: isLoose
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
     );
     final proxyNameText = _buildProxyNameText(context);
     final typeStyle = AppTextStyle.footnote

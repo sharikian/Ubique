@@ -319,7 +319,7 @@ class _ExternalProviderItem extends StatelessWidget {
       trailing: AnimatedSwitcher(
         duration: context.motionDuration(commonDuration),
         layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           children: [...previous, ?current],
         ),
         child: isUpdating

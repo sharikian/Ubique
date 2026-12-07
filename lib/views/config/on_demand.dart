@@ -259,7 +259,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     return _buildPrerequisiteItem(
       title: appLocalizations.ignoreBatteryOptimization,
       action: Stack(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         children: [
           Visibility(
             visible: !isLoading,
