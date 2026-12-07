@@ -22,28 +22,49 @@ class DisclaimerView extends StatelessWidget {
 
   static const _maxContentWidth = 720.0;
 
-  List<({String title, String content})> _terms(AppLocalizations l) => [
-    (
-      title: l.disclaimerSoftwareTitle,
-      content:
-          '${l.disclaimerSoftwareContent}\n\n${l.disclaimerNoServiceStatement}',
-    ),
-    (title: l.disclaimerUsageTitle, content: l.disclaimerUsageContent),
-    (
-      title: l.disclaimerResponsibilityTitle,
-      content: l.disclaimerResponsibilityContent,
-    ),
-    (
-      title: l.disclaimerThirdPartyTitle,
-      content: l.disclaimerThirdPartyContent,
-    ),
-    (title: l.disclaimerWarrantyTitle, content: l.disclaimerWarrantyContent),
-    (title: l.disclaimerLiabilityTitle, content: l.disclaimerLiabilityContent),
-    (title: l.disclaimerPrivacyTitle, content: l.disclaimerPrivacyContent),
-    (title: l.disclaimerLicenseTitle, content: l.disclaimerLicenseContent),
-    (title: l.disclaimerChangesTitle, content: l.disclaimerChangesContent),
-    (title: l.disclaimerAcceptTitle, content: l.disclaimerAcceptContent),
-  ];
+  _DisclaimerCopy _copy() {
+    final isIranTimeZone =
+        DateTime.now().timeZoneOffset == const Duration(minutes: 210);
+    if (isIranTimeZone) {
+      return _persianDisclaimer;
+    }
+    final l = lookupAppLocalizations(const Locale('en'));
+    return _DisclaimerCopy(
+      title: l.disclaimer,
+      description: l.disclaimerDesc,
+      agree: l.agree,
+      exit: l.exit,
+      terms: [
+        (
+          title: l.disclaimerSoftwareTitle,
+          content:
+              '${l.disclaimerSoftwareContent}\n\n${l.disclaimerNoServiceStatement}',
+        ),
+        (title: l.disclaimerUsageTitle, content: l.disclaimerUsageContent),
+        (
+          title: l.disclaimerResponsibilityTitle,
+          content: l.disclaimerResponsibilityContent,
+        ),
+        (
+          title: l.disclaimerThirdPartyTitle,
+          content: l.disclaimerThirdPartyContent,
+        ),
+        (
+          title: l.disclaimerAdvertisingTitle,
+          content: l.disclaimerAdvertisingContent,
+        ),
+        (title: l.disclaimerWarrantyTitle, content: l.disclaimerWarrantyContent),
+        (
+          title: l.disclaimerLiabilityTitle,
+          content: l.disclaimerLiabilityContent,
+        ),
+        (title: l.disclaimerPrivacyTitle, content: l.disclaimerPrivacyContent),
+        (title: l.disclaimerLicenseTitle, content: l.disclaimerLicenseContent),
+        (title: l.disclaimerChangesTitle, content: l.disclaimerChangesContent),
+        (title: l.disclaimerAcceptTitle, content: l.disclaimerAcceptContent),
+      ],
+    );
+  }
 
   static const _mobileGutter = 16.0;
   static const _desktopGutter = 24.0;
@@ -71,8 +92,8 @@ class DisclaimerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final terms = _buildTerms(appLocalizations);
+    final copy = _copy();
+    final terms = _buildTerms(copy);
     final body = _buildBody(
       padding: const EdgeInsets.symmetric(horizontal: _mobileGutter).copyWith(
         top: context.contentTopPadding,
@@ -82,17 +103,19 @@ class DisclaimerView extends StatelessWidget {
       children: terms,
     );
     if (!requireConsent) {
-      return Scaffold(title: appLocalizations.disclaimer, body: body);
+      return Scaffold(title: copy.title, body: body);
     }
     return Consumer(
       builder: (context, ref, _) {
         if (ref.watch(isMobileViewProvider)) {
           return Scaffold(
-            title: appLocalizations.disclaimer,
+            title: copy.title,
             body: _ConsentLayout(
               maxWidth: _maxContentWidth,
               gutter: _mobileGutter,
               compact: true,
+              agreeLabel: copy.agree,
+              exitLabel: copy.exit,
               child: body,
             ),
           );
@@ -115,13 +138,15 @@ class DisclaimerView extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 20),
                     child: Text(
-                      appLocalizations.disclaimer,
+                      copy.title,
                       style: AppTextStyle.title2.of(context, emphasized: true),
                     ),
                   ),
                   ...terms,
                 ],
               ),
+              agreeLabel: copy.agree,
+              exitLabel: copy.exit,
             ),
           ),
         );
@@ -129,10 +154,10 @@ class DisclaimerView extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildTerms(AppLocalizations appLocalizations) {
+  List<Widget> _buildTerms(_DisclaimerCopy copy) {
     return [
-      _DisclaimerIntro(text: appLocalizations.disclaimerDesc),
-      for (final (index, term) in _terms(appLocalizations).indexed)
+      _DisclaimerIntro(text: copy.description),
+      for (final (index, term) in copy.terms.indexed)
         _DisclaimerTerm(
           index: index + 1,
           title: term.title,
@@ -259,12 +284,16 @@ class _ConsentLayout extends StatelessWidget {
   final double maxWidth;
   final double gutter;
   final bool compact;
+  final String agreeLabel;
+  final String exitLabel;
   final Widget child;
 
   const _ConsentLayout({
     required this.maxWidth,
     required this.gutter,
     required this.compact,
+    required this.agreeLabel,
+    required this.exitLabel,
     required this.child,
   });
 
@@ -273,7 +302,13 @@ class _ConsentLayout extends StatelessWidget {
     return Column(
       children: [
         Expanded(child: child),
-        _ConsentBar(maxWidth: maxWidth, gutter: gutter, compact: compact),
+        _ConsentBar(
+          maxWidth: maxWidth,
+          gutter: gutter,
+          compact: compact,
+          agreeLabel: agreeLabel,
+          exitLabel: exitLabel,
+        ),
       ],
     );
   }
@@ -283,11 +318,15 @@ class _ConsentBar extends StatelessWidget {
   final double maxWidth;
   final double gutter;
   final bool compact;
+  final String agreeLabel;
+  final String exitLabel;
 
   const _ConsentBar({
     required this.maxWidth,
     required this.gutter,
     required this.compact,
+    required this.agreeLabel,
+    required this.exitLabel,
   });
 
   Widget _buildExitButton(BuildContext context) {
@@ -296,27 +335,16 @@ class _ConsentBar extends StatelessWidget {
         onPressed: () {
           Navigator.of(context).pop(false);
         },
-        child: Text(context.appLocalizations.exit),
+        child: Text(exitLabel),
       ),
     );
-  }
-
-  Future<void> _handleAgree(BuildContext context) async {
-    final restated = await dialogs.showCommonDialog<bool>(
-      context: context,
-      dismissible: false,
-      child: const _RestateDialog(),
-    );
-    if (restated == true && context.mounted) {
-      Navigator.of(context).pop(true);
-    }
   }
 
   Widget _buildAgreeButton(BuildContext context) {
     return ElasticButton(
       child: FilledButton(
-        onPressed: () => _handleAgree(context),
-        child: Text(context.appLocalizations.agree),
+        onPressed: () => Navigator.of(context).pop(true),
+        child: Text(agreeLabel),
       ),
     );
   }
@@ -366,152 +394,121 @@ class _ConsentBar extends StatelessWidget {
   }
 }
 
-enum _Restatement {
-  partial,
-  diverged,
-  complete;
+class _DisclaimerCopy {
+  final String title;
+  final String description;
+  final String agree;
+  final String exit;
+  final List<({String title, String content})> terms;
 
-  static _Restatement of(TextEditingValue value, String statement) {
-    if (value.text.trim() == statement) {
-      return complete;
-    }
-    // Pinyin or kana still being composed is not part of the restatement yet.
-    final composing = value.composing;
-    final committed = value.isComposingRangeValid
-        ? composing.textBefore(value.text) + composing.textAfter(value.text)
-        : value.text;
-    return statement.startsWith(committed.trimLeft()) ? partial : diverged;
-  }
+  const _DisclaimerCopy({
+    required this.title,
+    required this.description,
+    required this.agree,
+    required this.exit,
+    required this.terms,
+  });
 }
 
-class _RestateDialog extends StatefulWidget {
-  const _RestateDialog();
-
-  @override
-  State<_RestateDialog> createState() => _RestateDialogState();
-}
-
-class _RestateDialogState extends State<_RestateDialog> {
-  final _controller = TextEditingController();
-  bool _acknowledged = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildStatement(String statement) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
-        shape: AppShape.lg,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: SelectableText(
-          statement,
-          style: AppTextStyle.subheadline.of(context).copyWith(height: 1.6),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDialog({
-    required String title,
-    required String tip,
-    required String statement,
-    required bool canConfirm,
-    required Widget confirmation,
-  }) {
-    final appLocalizations = context.appLocalizations;
-    return AlertDialog(
-      title: title,
-      actions: [
-        TextButton(
-          onPressed: () {
-            Navigator.of(context).pop(false);
-          },
-          child: Text(appLocalizations.cancel),
-        ),
-        TextButton(
-          onPressed: canConfirm
-              ? () {
-                  Navigator.of(context).pop(true);
-                }
-              : null,
-          child: Text(appLocalizations.confirm),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            tip,
-            style: AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          _buildStatement(statement),
-          const SizedBox(height: 16),
-          confirmation,
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final statement = appLocalizations.disclaimerNoServiceStatement;
-    // Typing the statement out takes hundreds of presses on a remote.
-    if (RemoteFocusAdapter.isEnabledOf(context)) {
-      return _buildDialog(
-        title: appLocalizations.disclaimerAcknowledgeTitle,
-        tip: appLocalizations.disclaimerAcknowledgeTip,
-        statement: statement,
-        canConfirm: _acknowledged,
-        confirmation: generateGroup([
-          ListItem.checkbox(
-            title: Text(appLocalizations.disclaimerAcknowledgeLabel),
-            value: _acknowledged,
-            onChanged: (value) {
-              setState(() => _acknowledged = value ?? false);
-            },
-          ),
-        ]),
-      );
-    }
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: _controller,
-      builder: (context, value, _) {
-        final restatement = _Restatement.of(value, statement);
-        return _buildDialog(
-          title: appLocalizations.disclaimerRestateTitle,
-          tip: appLocalizations.disclaimerRestateTip,
-          statement: statement,
-          canConfirm: restatement == _Restatement.complete,
-          confirmation: FilledInputTheme(
-            borderRadius: AppRadius.lg,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            child: TextField(
-              controller: _controller,
-              minLines: 3,
-              maxLines: null,
-              decoration: InputDecoration(
-                hintText: appLocalizations.disclaimerRestateHint,
-                errorText: restatement == _Restatement.diverged
-                    ? appLocalizations.disclaimerRestateMismatch
-                    : null,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
+const _persianDisclaimer = _DisclaimerCopy(
+  title: 'بیانیه مسئولیت',
+  description:
+      'پیش از استفاده از Ubique («نرم‌افزار»)، این بیانیه را با دقت بخوانید. '
+      'با زدن «می‌پذیرم» تأیید می‌کنید که آن را خوانده‌اید و درک کرده‌اید. '
+      'برای ادامه ندادن، «خروج» را بزنید.',
+  agree: 'می‌پذیرم',
+  exit: 'خروج',
+  terms: [
+    (
+      title: 'ماهیت نرم‌افزار',
+      content:
+          'این نرم‌افزار یک کارخواه متن‌باز پروکسی شبکه است که بر هسته '
+          'Clash.Meta (mihomo) ساخته شده و ابزارهای محلی مانند مدیریت '
+          'پیکربندی، مسیریابی مبتنی بر قانون و انتقال ترافیک را فراهم می‌کند.\n\n'
+          'خود نرم‌افزار هیچ سرور پروکسی، گره، اشتراک یا سرویس دسترسی به شبکه '
+          'ارائه نمی‌کند و با هیچ ارائه‌دهنده چنین خدماتی رابطه شراکت، '
+          'نمایندگی یا تضمین ندارد.',
+    ),
+    (
+      title: 'نحوه استفاده',
+      content:
+          'هرگونه فعالیت تجاری با این نرم‌افزار، از جمله توزیع پولی، فروش '
+          'بسته‌ای یا استفاده در قالب سرویس تجاری، ارتباطی با توسعه‌دهندگان '
+          'ندارد و مورد تأیید، پشتیبانی یا تضمین آنان نیست. مسئولیت رعایت '
+          'قوانین محل زندگی و پیامدهای استفاده غیرقانونی بر عهده شماست.',
+    ),
+    (
+      title: 'مسئولیت شما',
+      content:
+          'مسئولیت اطمینان از قانونی بودن استفاده از نرم‌افزار در محل زندگی‌تان '
+          'بر عهده شماست و مسئولیت قانونی کارهایی که انجام می‌دهید و پیامدهای '
+          'آن‌ها را خودتان می‌پذیرید. اشتراک‌ها، گره‌ها و پیکربندی‌هایی که '
+          'وارد می‌کنید انتخاب خود شما هستند. قانونی بودن منبع، امن بودن محتوا '
+          'و قابل اتکا بودن سرویس، موضوعی میان شما و ارائه‌دهنده آن است.',
+    ),
+    (
+      title: 'محتوای اشخاص ثالث',
+      content:
+          'پیوندهای اشتراک، فایل‌های پیکربندی، مجموعه قوانین، اسکریپت‌ها، '
+          'منابع و پیوندهای خارجی همگی از طرف اشخاص ثالث ارائه می‌شوند. '
+          'توسعه‌دهندگان نمی‌توانند و تضمین نمی‌کنند که این محتوا قانونی، '
+          'دقیق، امن یا در دسترس باشد. خسارت ناشی از محتوای اشخاص ثالث باید '
+          'میان شما و ارائه‌دهنده مربوط پیگیری شود.',
+    ),
+    (
+      title: 'تبلیغات',
+      content:
+          'ما هیچ مسئولیتی در قبال دریافت یا محتوای تبلیغات نمی‌پذیریم. '
+          'هرگونه تعامل با تبلیغات و ارائه‌دهنده آن بر عهده خود کاربر است.',
+    ),
+    (
+      title: 'نبود ضمانت',
+      content:
+          'نرم‌افزار «همان‌گونه که هست» و «بر پایه دسترس‌پذیری موجود» ارائه '
+          'می‌شود و هیچ ضمانت صریح یا ضمنی، از جمله درباره فروش‌پذیری، تناسب '
+          'برای هدفی خاص، نبود نقض حقوق، دسترس‌پذیری بی‌وقفه، نبود خطا یا '
+          'نبود آسیب‌پذیری امنیتی ندارد. توسعه‌دهندگان تضمین نمی‌کنند که '
+          'نرم‌افزار نیازهای شما را برآورده کند یا بی‌وقفه و بدون خطا اجرا شود.',
+    ),
+    (
+      title: 'محدودیت مسئولیت',
+      content:
+          'تا بیشترین حد مجاز قانونی، توسعه‌دهندگان و مشارکت‌کنندگان در برابر '
+          'خسارت مستقیم، غیرمستقیم، اتفاقی، ویژه یا تبعی ناشی از استفاده یا '
+          'ناتوانی در استفاده از نرم‌افزار مسئول نیستند؛ از جمله از دست رفتن '
+          'داده، آسیب دستگاه، خرابی شبکه، وقفه کسب‌وکار، سود ازدست‌رفته یا '
+          'پیامدهای حقوقی.',
+    ),
+    (
+      title: 'حریم خصوصی و گردآوری داده',
+      content:
+          'نرم‌افزار نشانی اشتراک، جزئیات گره، محتوای پیکربندی، وب‌سایت‌های '
+          'بازدیدشده، سوابق اتصال، محتوای ترافیک یا گزارش‌ها را جمع‌آوری یا '
+          'بارگذاری نمی‌کند؛ این داده‌ها روی دستگاه شما می‌مانند. نرم‌افزار '
+          'فقط هنگام استفاده از قابلیتی که به شبکه نیاز دارد، مانند دریافت '
+          'اشتراکی که خودتان وارد کرده‌اید یا بررسی به‌روزرسانی در GitHub، '
+          'به شبکه متصل می‌شود. هیچ سرویس تحلیل یا گزارش خرابی در برنامه وجود ندارد.',
+    ),
+    (
+      title: 'مجوز متن‌باز',
+      content:
+          'این نرم‌افزار با مجوز GPL-3.0 متن‌باز است. طبق این مجوز می‌توانید '
+          'آن را اجرا، بررسی، تغییر و توزیع کنید. هنگام توزیع نرم‌افزار یا '
+          'نسخه تغییریافته باید کد منبع آن را نیز تحت GPL-3.0 ارائه دهید و '
+          'اعلان‌های حق‌نشر اصلی را نگه دارید. اجزای شخص ثالث، از جمله هسته '
+          'Clash.Meta، از مجوزهای خود پیروی می‌کنند.',
+    ),
+    (
+      title: 'تغییرات این بیانیه',
+      content: 'نسخه‌های بعدی ممکن است این بیانیه را به‌روزرسانی کنند.',
+    ),
+    (
+      title: 'ارتباط با مجوز متن‌باز',
+      content:
+          'این بیانیه ماهیت نرم‌افزار، خطرها و مسئولیت‌های استفاده از آن را '
+          'توضیح می‌دهد. این متن شرطی فراتر از GPL-3.0 نیست و هیچ‌یک از '
+          'حقوقی را که آن مجوز برای اجرا، کپی، تغییر و توزیع نرم‌افزار '
+          'می‌دهد محدود نمی‌کند. در صورت تفاوت، GPL-3.0 ملاک است.',
+    ),
+  ],
+);

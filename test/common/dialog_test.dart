@@ -53,23 +53,20 @@ FilledButton _disclaimerAgreeButton(WidgetTester tester) {
   );
 }
 
-String _noServiceStatement(WidgetTester tester) {
-  return tester
-      .element(find.byType(DisclaimerView))
-      .appLocalizations
-      .disclaimerNoServiceStatement;
-}
+bool get _usesPersianDisclaimer =>
+    DateTime.now().timeZoneOffset == const Duration(minutes: 210);
 
-TextButton _restateConfirmButton(WidgetTester tester) {
-  return tester.widget<TextButton>(find.widgetWithText(TextButton, 'Confirm'));
-}
+String get _disclaimerAgreeLabel => _usesPersianDisclaimer ? 'می‌پذیرم' : 'Agree';
 
-Future<void> _agreeAndRestate(WidgetTester tester) async {
-  await tester.tap(find.text('Agree'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), _noServiceStatement(tester));
-  await tester.pump();
-  await tester.tap(find.text('Confirm'));
+String get _disclaimerExitLabel => _usesPersianDisclaimer ? 'خروج' : 'Exit';
+
+String get _disclaimerTitle => _usesPersianDisclaimer ? 'بیانیه مسئولیت' : 'Disclaimer';
+
+String get _privacyTitle =>
+    _usesPersianDisclaimer ? 'حریم خصوصی و گردآوری داده' : 'Data collection and privacy';
+
+Future<void> _agree(WidgetTester tester) async {
+  await tester.tap(find.text(_disclaimerAgreeLabel));
   await tester.pumpAndSettle();
 }
 
@@ -306,13 +303,13 @@ void main() {
 
       final agreed = requestDisclaimerConsent();
       await tester.pumpAndSettle();
-      expect(find.text('Data collection and privacy'), findsOneWidget);
-      await _agreeAndRestate(tester);
+      expect(find.text(_privacyTitle), findsOneWidget);
+      await _agree(tester);
       expect(await agreed, isTrue);
 
       final declined = requestDisclaimerConsent();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Exit'));
+      await tester.tap(find.text(_disclaimerExitLabel));
       await tester.pumpAndSettle();
       expect(await declined, isFalse);
 
@@ -334,13 +331,13 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(FilledButton),
-        matching: find.text('Agree'),
+        matching: find.text(_disclaimerAgreeLabel),
       ),
       findsOneWidget,
     );
     expect(_disclaimerAgreeButton(tester).onPressed, isNotNull);
 
-    await _agreeAndRestate(tester);
+    await _agree(tester);
     expect(await agreed, isTrue);
   });
 
@@ -363,7 +360,7 @@ void main() {
       expect(
         tester
             .getTopLeft(
-              find.descendant(of: view, matching: find.text('Disclaimer')),
+              find.descendant(of: view, matching: find.text(_disclaimerTitle)),
             )
             .dy,
         greaterThanOrEqualTo(macOSTrafficLightsArea.height),
@@ -371,12 +368,12 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(FilledButton),
-          matching: find.text('Agree'),
+          matching: find.text(_disclaimerAgreeLabel),
         ),
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Exit'));
+      await tester.tap(find.text(_disclaimerExitLabel));
       await tester.pumpAndSettle();
       expect(await agreed, isFalse);
     },
@@ -391,117 +388,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(_disclaimerAgreeButton(tester).onPressed, isNotNull);
 
-    await _agreeAndRestate(tester);
+    await _agree(tester);
     expect(await agreed, isTrue);
   });
 
-  testWidgets('disclaimer agree waits for the statement to be restated', (
-    tester,
-  ) async {
+  testWidgets('disclaimer consent needs only one confirmation tap', (tester) async {
     await _pumpHost(tester);
 
     final agreed = requestDisclaimerConsent();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsOneWidget);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    final field = find.byType(TextField);
-    await tester.enterText(field, 'The Software itself');
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    await tester.enterText(field, 'The Software itself provides');
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Restate the statement'), findsNothing);
-    expect(find.byType(DisclaimerView), findsOneWidget);
-
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    await tester.enterText(field, '${_noServiceStatement(tester)}\n');
-    await tester.pump();
-    expect(_restateConfirmButton(tester).onPressed, isNotNull);
-    await tester.tap(find.text('Confirm'));
+    expect(find.byType(TextField), findsNothing);
+    await _agree(tester);
     await tester.pumpAndSettle();
     expect(await agreed, isTrue);
   });
 
-  testWidgets('on a remote, agree waits for the statement to be checked', (
-    tester,
-  ) async {
+  testWidgets('remote users can accept with one confirmation tap', (tester) async {
     await _pumpHost(tester, remote: true);
 
     final agreed = requestDisclaimerConsent();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-    expect(find.text('Confirm the statement'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    expect(_restateConfirmButton(tester).onPressed, isNull);
-
-    await tester.tap(find.text('I have read and understand this statement'));
-    await tester.pump();
-    expect(_restateConfirmButton(tester).onPressed, isNotNull);
-    await tester.tap(find.text('Confirm'));
+    await _agree(tester);
     await tester.pumpAndSettle();
     expect(await agreed, isTrue);
   });
 
-  testWidgets('restating keeps the statement selectable without a shortcut', (
+  testWidgets('disclaimer language and ad clause follow local timezone', (
     tester,
   ) async {
     await _pumpHost(tester);
-
-    final agreed = requestDisclaimerConsent();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Agree'));
-    await tester.pumpAndSettle();
-
-    final statement = _noServiceStatement(tester);
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is SelectableText && widget.data == statement,
+        (widget) =>
+            widget is Text &&
+            (widget.data ?? '').contains(
+              _usesPersianDisclaimer
+                  ? 'ما هیچ مسئولیتی در قبال دریافت یا محتوای تبلیغات نمی‌پذیریم.'
+                  : 'Ubique accepts no responsibility for receiving or viewing advertisements',
+            ),
       ),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(IconButton),
-      ),
-      findsNothing,
-    );
-    final field = find.byType(TextField);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-
-    await tester.showKeyboard(field);
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'The Softwarexy',
-        composing: TextRange(start: 12, end: 14),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsNothing);
-
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: 'The Softwarexy'),
-    );
-    await tester.pump();
-    expect(find.text('Does not match the statement'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Exit'));
-    await tester.pumpAndSettle();
-    expect(await agreed, isFalse);
   });
 
   testWidgets('DisclaimerView without consent shows no agree or exit', (
@@ -509,9 +437,9 @@ void main() {
   ) async {
     await _pumpHost(tester, homeBuilder: (_) => const DisclaimerView());
 
-    expect(find.text('Disclaimer'), findsWidgets);
-    expect(find.text('Agree'), findsNothing);
-    expect(find.text('Exit'), findsNothing);
+    expect(find.text(_disclaimerTitle), findsWidgets);
+    expect(find.text(_disclaimerAgreeLabel), findsNothing);
+    expect(find.text(_disclaimerExitLabel), findsNothing);
   });
 
   testWidgets(
