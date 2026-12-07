@@ -7,6 +7,7 @@ import 'package:ubique/plugins/app.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/views/profiles/custom/custom.dart';
+import 'package:ubique/views/profiles/import_file.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,8 +18,30 @@ class AddProfileMenu extends ConsumerWidget {
 
   final Widget Function(PopupOpen open) builder;
 
-  Future<void> _handleAddProfileFormFile(WidgetRef ref) async {
-    unawaited(ref.read(profilesActionProvider.notifier).addProfileFormFile());
+  Future<void> _handleAddProfileFormFile(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final file = await picker.pickerFile();
+    if (file == null || !context.mounted) return;
+    try {
+      final bytes = await file.readBytes();
+      if (context.mounted) {
+        await importProfileFileBytes(
+          context,
+          ref,
+          fileName: file.name,
+          bytes: bytes,
+        );
+      }
+    } on Exception {
+      if (context.mounted) {
+        await dialogs.showMessage(
+          context: context,
+          message: TextSpan(text: context.appLocalizations.importConfigInvalid),
+        );
+      }
+    }
   }
 
   Future<void> _toScan(BuildContext context, WidgetRef ref) async {
@@ -132,6 +155,11 @@ class AddProfileMenu extends ConsumerWidget {
       popupBuilder: (_) => PopupMenu(
         items: [
           PopupMenuItem(
+            glyph: AppGlyphs.paste,
+            label: appLocalizations.clipboardImport,
+            onPressed: () => unawaited(importClipboardProfiles(context, ref)),
+          ),
+          PopupMenuItem(
             glyph: AppGlyphs.qrCode,
             label: appLocalizations.qrcode,
             onPressed: () => _toScan(context, ref),
@@ -139,7 +167,7 @@ class AddProfileMenu extends ConsumerWidget {
           PopupMenuItem(
             glyph: AppGlyphs.importFile,
             label: appLocalizations.file,
-            onPressed: () => _handleAddProfileFormFile(ref),
+            onPressed: () => _handleAddProfileFormFile(context, ref),
           ),
           PopupMenuItem(
             glyph: AppGlyphs.cloudDownload,

@@ -67,8 +67,53 @@ fn deliver(sink: &StreamSink<String, SseCodec>, links: Vec<String>) -> Vec<Strin
 pub(super) fn launch_links(arguments: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> {
     arguments
         .filter_map(|argument| argument.into_string().ok())
-        .filter(|argument| argument.contains("://"))
+        .filter_map(|argument| {
+            if argument.contains("://") {
+                return Some(argument);
+            }
+            let path = std::path::Path::new(&argument);
+            let extension = path.extension()?.to_str()?;
+            if !extension.eq_ignore_ascii_case("npvt")
+                && !extension.eq_ignore_ascii_case("npvs")
+            {
+                return None;
+            }
+            Some(file_uri(path))
+        })
         .collect()
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
+fn file_uri(path: &std::path::Path) -> String {
+    let absolute = path.canonicalize().unwrap_or_else(|_| {
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            std::env::current_dir()
+                .unwrap_or_default()
+                .join(path)
+        }
+    });
+    #[cfg(windows)]
+    let path = absolute
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .replace('\\', "/");
+    #[cfg(not(windows))]
+    let path = absolute.to_string_lossy().into_owned();
+    let mut encoded = String::new();
+    for byte in path.as_bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~:".contains(byte) {
+            encoded.push(char::from(*byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    #[cfg(windows)]
+    let prefix = "file:///";
+    #[cfg(not(windows))]
+    let prefix = "file://";
+    format!("{prefix}{encoded}")
 }
 
 #[cfg(test)]
@@ -77,17 +122,18 @@ mod tests {
     use std::ffi::OsString;
 
     #[test]
-    fn only_url_arguments_are_links() {
+    fn launch_arguments_include_url_and_npvt_files() {
         let arguments = [
             "--clear-stale-proxy",
             "clash://install-config?url=x",
             "a.yaml",
+            "/tmp/a profile.npvt",
         ]
         .map(OsString::from)
         .into_iter();
-        assert_eq!(
-            launch_links(arguments),
-            vec!["clash://install-config?url=x".to_owned()]
-        );
+        let links = launch_links(arguments);
+        assert_eq!(links[0], "clash://install-config?url=x");
+        #[cfg(not(windows))]
+        assert_eq!(links[1], "file:///tmp/a%20profile.npvt");
     }
 }

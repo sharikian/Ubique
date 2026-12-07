@@ -16,6 +16,15 @@ class AppDelegate: FlutterAppDelegate {
         super.applicationWillFinishLaunching(notification)
     }
 
+    override func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.isFileURL {
+            let extension = url.pathExtension.lowercased()
+            guard extension == "npvt" || extension == "npvs" else { continue }
+            deliver(url.absoluteString)
+        }
+        super.application(application, open: urls)
+    }
+
     @objc private func handleGetURL(
         _ event: NSAppleEventDescriptor,
         withReplyEvent _: NSAppleEventDescriptor
@@ -23,6 +32,10 @@ class AppDelegate: FlutterAppDelegate {
         guard let link = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else {
             return
         }
+        deliver(link)
+    }
+
+    private func deliver(_ link: String) {
         if linksTaken {
             NotificationCenter.default.post(name: .flClashApplicationOpenLink, object: link)
         } else {

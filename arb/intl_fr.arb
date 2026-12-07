@@ -379,6 +379,8 @@
   "disclaimerResponsibilityContent": "Il vous incombe de vous assurer que l’utilisation du Logiciel est licite là où vous vivez, et vous assumez seul la responsabilité juridique de tout ce que vous faites avec lui et de ses conséquences.\n\nLes abonnements, nœuds et configurations que vous importez relèvent de votre choix. La licéité de leur source, la sécurité de leur contenu et la fiabilité de leur service sont une affaire entre vous et leurs fournisseurs.",
   "disclaimerThirdPartyTitle": "Contenus tiers",
   "disclaimerThirdPartyContent": "Les liens d’abonnement, fichiers de configuration, jeux de règles, scripts, ressources externes et liens externes sont tous fournis par des tiers. Les développeurs ne peuvent ni ne vont vérifier ou garantir leur légalité, leur exactitude, leur sécurité ou leur disponibilité.\n\nTout vol de données, perte financière, bannissement de compte ou autre dommage causé par un contenu tiers se règle entre vous et le tiers concerné ; les développeurs n’en assument aucune responsabilité.",
+  "disclaimerAdvertisingTitle": "Publicité",
+  "disclaimerAdvertisingContent": "Ubique décline toute responsabilité concernant la réception ou l’affichage des publicités et leur contenu. Toute interaction avec une publicité ou son fournisseur relève de votre responsabilité.",
   "disclaimerWarrantyTitle": "Absence de garantie",
   "disclaimerWarrantyContent": "Le Logiciel est fourni « tel quel » et « selon disponibilité », sans garantie d’aucune sorte, expresse ou implicite, y compris, sans s’y limiter, les garanties de qualité marchande, d’adéquation à un usage particulier, d’absence de contrefaçon, de disponibilité ininterrompue, d’absence d’erreurs ou d’absence de failles de sécurité.\n\nLes développeurs ne garantissent pas que le Logiciel répondra à vos besoins ni qu’il fonctionnera sans interruption ni erreur.",
   "disclaimerLiabilityTitle": "Limitation de responsabilité",
@@ -922,6 +924,17 @@
   "failedItem": "{label} : {message}",
   "failedCount": "{count} éléments en échec. Appuyez pour afficher",
   "importConfigInvalid": "Ce fichier n’est pas une configuration importable",
+  "npvImportNoProfiles": "Aucun profil importable n’a été trouvé dans ce fichier",
+  "npvImportInvalidPassword": "Ce mot de passe n’a pas permis de déverrouiller le fichier. Réessayez.",
+  "npvImportSelectProfiles": "Sélectionnez les profils à importer",
+  "npvImportSkippedProfiles": "Profils ignorés car Mihomo n’a pas pu les convertir : {count}",
+  "@npvImportSkippedProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importConfigReplaceTip": "L’importation remplace les groupes de proxys, les règles et les réglages actuels de ce profil",
   "networkName": "Nom du réseau",
   "networkSecret": "Secret du réseau",

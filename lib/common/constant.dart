@@ -38,7 +38,7 @@ const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
 /// turning it on, so a check must take a form that tool reads.
 const rsFeature = false;
 
-const disclaimerVersion = 1;
+const disclaimerVersion = 2;
 
 String _randomPipeId() {
   final random = Random.secure();

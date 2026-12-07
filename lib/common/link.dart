@@ -83,19 +83,32 @@ class LinkManager {
       Platform.isAndroid ? androidLinks() : desktopLinks();
 
   Future<void> initAppLinksListen(
-    Function(String url) installConfigCallBack,
-  ) async {
+    Function(String url) installConfigCallBack, {
+    Future<void> Function(String path)? fileCallBack,
+  }) async {
     destroy();
     subscription = uriLinkStream().listen((uri) {
-      _handle(uri, installConfigCallBack);
+      _handle(uri, installConfigCallBack, fileCallBack);
     });
   }
 
-  void _handle(Uri uri, Function(String url) installConfigCallBack) {
+  void _handle(
+    Uri uri,
+    Function(String url) installConfigCallBack,
+    Future<void> Function(String path)? fileCallBack,
+  ) {
+    if (uri.scheme == 'file' && fileCallBack != null) {
+      final path = uri.toFilePath();
+      final extension = path.split('.').last.toLowerCase();
+      if (const {'npvt', 'npvs'}.contains(extension)) {
+        unawaited(fileCallBack(path));
+      }
+      return;
+    }
     if (!protocolSchemes.contains(uri.scheme)) {
       return;
     }
-    commonPrint.log('onAppLink: $uri');
+    commonPrint.log('onAppLink: ${uri.scheme}');
     final url = _installConfigUrl(uri);
     if (url != null) {
       installConfigCallBack(url);

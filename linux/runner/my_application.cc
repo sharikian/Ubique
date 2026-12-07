@@ -90,25 +90,44 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
-static void forward_links(MyApplication* self, gchar** arguments) {
+static void forward_link(MyApplication* self, const gchar* link) {
   GActionGroup* actions = G_ACTION_GROUP(self);
+  if (g_action_group_has_action(actions, "open-link")) {
+    g_action_group_activate_action(actions, "open-link",
+                                   g_variant_new_string(link));
+    return;
+  }
+  auto* pending = static_cast<GPtrArray*>(
+      g_object_get_data(G_OBJECT(self), "flclash-pending-links"));
+  if (pending == nullptr) {
+    pending = g_ptr_array_new_with_free_func(g_free);
+    g_object_set_data_full(G_OBJECT(self), "flclash-pending-links", pending,
+                           reinterpret_cast<GDestroyNotify>(g_ptr_array_unref));
+  }
+  g_ptr_array_add(pending, g_strdup(link));
+}
+
+static gboolean is_npv_file(const gchar* argument) {
+  const gchar* extension = strrchr(argument, '.');
+  return extension != nullptr &&
+         (g_ascii_strcasecmp(extension, ".npvt") == 0 ||
+          g_ascii_strcasecmp(extension, ".npvs") == 0);
+}
+
+static void forward_links(MyApplication* self, gchar** arguments) {
   for (gchar** argument = arguments; *argument != nullptr; argument++) {
-    if (strstr(*argument, "://") == nullptr) {
+    if (strstr(*argument, "://") != nullptr) {
+      forward_link(self, *argument);
       continue;
     }
-    if (g_action_group_has_action(actions, "open-link")) {
-      g_action_group_activate_action(actions, "open-link",
-                                     g_variant_new_string(*argument));
+    if (!is_npv_file(*argument)) {
       continue;
     }
-    auto* pending = static_cast<GPtrArray*>(
-        g_object_get_data(G_OBJECT(self), "flclash-pending-links"));
-    if (pending == nullptr) {
-      pending = g_ptr_array_new_with_free_func(g_free);
-      g_object_set_data_full(G_OBJECT(self), "flclash-pending-links", pending,
-                             reinterpret_cast<GDestroyNotify>(g_ptr_array_unref));
+    g_autofree gchar* path = g_canonicalize_filename(*argument, nullptr);
+    g_autofree gchar* uri = g_filename_to_uri(path, nullptr, nullptr);
+    if (uri != nullptr) {
+      forward_link(self, uri);
     }
-    g_ptr_array_add(pending, g_strdup(*argument));
   }
 }
 
