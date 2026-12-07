@@ -20,6 +20,34 @@ void main() {
     appLocalizations = loadAppLocalizations(const Locale('en'));
   });
 
+  group('resolveAppLocale', () {
+    const iranOffset = Duration(minutes: 210);
+
+    test('defaults to Persian in Iran time when no choice is saved', () {
+      expect(
+        resolveAppLocale(null, systemTimeZoneOffset: iranOffset),
+        const Locale('fa'),
+      );
+    });
+
+    test('keeps an explicit locale in Iran time', () {
+      expect(
+        resolveAppLocale('en', systemTimeZoneOffset: iranOffset),
+        const Locale('en'),
+      );
+    });
+
+    test('leaves other system time zones to the operating system', () {
+      expect(
+        resolveAppLocale(
+          null,
+          systemTimeZoneOffset: const Duration(hours: 4),
+        ),
+        isNull,
+      );
+    });
+  });
+
   DioException dioError(
     DioExceptionType type, {
     int? statusCode,

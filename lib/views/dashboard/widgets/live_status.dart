@@ -136,7 +136,7 @@ class LiveStatusButton extends ConsumerWidget {
     final statuses = watchLiveStatuses(ref, separateCore: _separateCore);
     final top = statuses.firstOrNull;
     return FadeScaleBox(
-      alignment: Alignment.centerRight,
+      alignment: AlignmentDirectional.centerEnd,
       child: switch (top) {
         null => const SizedBox.shrink(),
         _ when _isRunningCore(top) => _RunningCoreButton(

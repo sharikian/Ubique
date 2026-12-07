@@ -45,6 +45,7 @@
   "ko": "Korean",
   "ru": "Russian",
   "zhCN": "Simplified Chinese",
+  "fa": "Persian",
   "theme": "Theme",
   "extend": "Extend",
   "runtimeConfig": "Runtime config",
