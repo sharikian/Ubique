@@ -54,7 +54,7 @@ void main() {
       dmg = p.join(directory, 'FlClash-1.0.0-macos-arm64.dmg');
       await File(dmg).writeAsString('dmg');
       calls = [];
-      bundleIds = {bundle: 'com.follow.clash.rs'};
+      bundleIds = {bundle: 'dev.sharik.ubique.rs'};
       appsInDmg = 1;
     });
 
@@ -70,7 +70,7 @@ void main() {
           for (var index = 0; index < appsInDmg; index++) {
             final app = p.join(mount, 'FlClash RS $index.app');
             await makeApp(app, 'new');
-            bundleIds[app] = 'com.follow.clash.rs';
+            bundleIds[app] = 'dev.sharik.ubique.rs';
           }
         case ('ditto', _):
           await makeApp(arguments.last, markerOf(arguments.first)!);
@@ -109,7 +109,7 @@ void main() {
     });
 
     test('refuses an app with another bundle id', () async {
-      bundleIds[bundle] = 'com.follow.clash';
+      bundleIds[bundle] = 'dev.sharik.ubique';
 
       await expectLater(
         update().stage(dmg, directory),
