@@ -96,6 +96,12 @@ export async function bot(env: Env, input: unknown) {
   }
   if (callback) {
     await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(() => undefined);
+    if (/^(publish|restore):/.test(callback.data || '')) {
+      await telegram(env, 'editMessageReplyMarkup', {
+        chat_id: message.chat.id, message_id: message.message_id,
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
+    }
   }
   let menu: Menu;
   try {
