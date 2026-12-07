@@ -3,6 +3,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
+    id("com.android.built-in-kotlin")
     id("dev.flutter.flutter-gradle-plugin")
 }
 

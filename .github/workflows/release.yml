@@ -1,5 +1,5 @@
 name: Ubique Release
-run-name: Release ${{ inputs.tag }}
+run-name: ${{ inputs.publish_release && 'Release' || 'Build' }} ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
@@ -8,12 +8,16 @@ on:
         description: New release tag matching pubspec.yaml
         required: true
         type: string
+      publish_release:
+        description: Create the tag and publish a GitHub Release
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag }}
+  group: release-${{ inputs.tag }}-${{ inputs.publish_release }}
   cancel-in-progress: false
 
 env:
@@ -25,12 +29,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Validate new tag
+      - name: Validate version
         env:
           TAG: ${{ inputs.tag }}
+          PUBLISH: ${{ inputs.publish_release }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+([+-][0-9A-Za-z.-]+)?$ ]]
-          test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
+          if [[ "$PUBLISH" == true ]]; then test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"; fi
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
           test "$TAG" = "v$version"
 
@@ -115,6 +120,12 @@ jobs:
           else
             printf '%s  %s\n' "$expected" "$ca" | shasum -a 256 -c -
           fi
+      - name: Prepare public Control Plane settings
+        env:
+          UBIQUE_MANIFEST_PUBLIC_KEY: ${{ secrets.MANIFEST_SIGNING_PUBLIC_KEY }}
+          UBIQUE_MANIFEST_AES_KEY: ${{ secrets.MANIFEST_ENCRYPTION_KEY }}
+        run: |
+          node -e 'const {UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY} = process.env; if (!UBIQUE_MANIFEST_PUBLIC_KEY || !UBIQUE_MANIFEST_AES_KEY) process.exit(1); require("node:fs").writeFileSync("control-client.json", JSON.stringify({UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY}));'
       - name: Resolve dependencies
         run: flutter pub get
       - name: Fetch Android Flutter engine artifacts
@@ -139,7 +150,7 @@ jobs:
           build_log="$RUNNER_TEMP/android-build.log"
           retry_delay=60
           for attempt in 1 2 3 4; do
-            if flutter build apk --verbose --release --no-pub --target-platform android-arm,android-arm64 2>&1 | tee "$build_log"; then
+            if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 2>&1 | tee "$build_log"; then
               break
             fi
             if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
@@ -193,7 +204,7 @@ jobs:
           FLUTTER_MACOS_ARM64_ONLY: ${{ matrix.arch == 'arm64' }}
         run: |
           plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
-          flutter build macos --release --no-pub
+          flutter build macos --release --no-pub --dart-define-from-file=control-client.json
           app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "macos-${{ matrix.arch }}.zip"
@@ -256,6 +267,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: inputs.publish_release
     needs: [build, macos-universal]
     runs-on: ubuntu-24.04
     permissions:

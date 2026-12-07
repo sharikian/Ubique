@@ -139,6 +139,8 @@ List<String> flutterBuildArguments(
     'build',
     if (android) 'apk' else context.os.name,
     '--dart-define-from-file=env.json',
+    if (File(context.path('control-client.json')).existsSync())
+      '--dart-define-from-file=control-client.json',
     if (android && split.isNotEmpty) ...[
       '--split-per-abi',
       '--target-platform',

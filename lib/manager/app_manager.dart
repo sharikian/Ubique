@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/common/system_dns.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
@@ -8,6 +10,7 @@ import 'package:ubique/providers/mitm.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
 import 'package:ubique/ui/ui.dart';
+import 'package:ubique/widgets/control_ads.dart';
 import 'package:ubique/widgets/icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -160,13 +163,14 @@ class _Sidebar extends ConsumerWidget {
       appSettingProvider.select((state) => state.sidebarExpanded),
     );
     final version = ref.watch(versionProvider);
-    return NavigationSidebar(
+    final expanded = canExpand && sidebarExpanded;
+    final sidebar = NavigationSidebar(
       destinations: [
         for (final item in items)
           SidebarDestination(glyph: item.glyph, label: item.label.label),
       ],
       selectedIndex: currentIndex,
-      expanded: canExpand && sidebarExpanded,
+      expanded: expanded,
       onSelected: onSelected,
       onToggle: canExpand
           ? () {
@@ -182,6 +186,13 @@ class _Sidebar extends ConsumerWidget {
         isMacOS: system.isMacOS,
         version: version,
       ),
+    );
+    if (!expanded || Platform.isAndroid) return sidebar;
+    return Column(
+      children: [
+        Expanded(child: sidebar),
+        const ControlBanner(AdPlacement.desktopSidebar),
+      ],
     );
   }
 }
