@@ -56,7 +56,7 @@ jobs:
             runner: macos-15-intel
             arch: amd64
           - platform: macos
-            runner: macos-latest
+            runner: macos-15
             arch: arm64
     defaults:
       run:
@@ -226,7 +226,7 @@ jobs:
 
   macos-universal:
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -234,6 +234,7 @@ jobs:
           path: slices
           merge-multiple: true
       - name: Merge and verify universal app
+        shell: bash
         run: |
           mkdir -p arm intel artifacts
           ditto -x -k slices/macos-arm64.zip arm
@@ -241,14 +242,22 @@ jobs:
           app=$(find arm -maxdepth 1 -name '*.app' -type d -print -quit)
           other=$(find intel -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$app" && test -n "$other"
+          extract_slice() {
+            local source="$1" arch="$2" output="$3"
+            if [ "$(lipo -archs "$source")" = "$arch" ]; then
+              cp "$source" "$output"
+            else
+              lipo "$source" -thin "$arch" -output "$output"
+            fi
+          }
           while IFS= read -r -d '' binary; do
             if file -b "$binary" | grep -q 'Mach-O'; then
               relative=${binary#"$app"/}
               test -f "$other/$relative" || { echo "Missing Intel slice: $relative"; exit 1; }
-              lipo "$binary" -thin arm64 -output "$RUNNER_TEMP/arm-slice"
-              lipo "$other/$relative" -thin x86_64 -output "$RUNNER_TEMP/intel-slice"
+              extract_slice "$binary" arm64 "$RUNNER_TEMP/arm-slice"
+              extract_slice "$other/$relative" x86_64 "$RUNNER_TEMP/intel-slice"
               lipo -create "$RUNNER_TEMP/arm-slice" "$RUNNER_TEMP/intel-slice" -output "$binary.merged"
-              chmod --reference="$binary" "$binary.merged" 2>/dev/null || chmod +x "$binary.merged"
+              chmod "$(stat -f '%Lp' "$binary")" "$binary.merged"
               mv "$binary.merged" "$binary"
               lipo "$binary" -verify_arch arm64 x86_64
             fi
