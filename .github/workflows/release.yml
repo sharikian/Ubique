@@ -152,6 +152,12 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           if [ '${{ matrix.platform }}' = linux ]; then
+            export GODEBUG=http2client=0
+            for attempt in 1 2 3; do
+              (cd core && go mod download) && break
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+              sleep "$((attempt * 5))"
+            done
             dart tool/package.dart linux --arch amd64 --targets appimage --tag "$RELEASE_TAG"
             mkdir -p artifacts
             cp dist/*.AppImage artifacts/ubique-linux-x86_64.AppImage
