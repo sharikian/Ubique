@@ -1,0 +1,50 @@
+name: Ubique Manifest
+run-name: ${{ inputs.register_webhook && 'Register Telegram webhook' || 'Publish Control Manifest' }} ${{ inputs.candidate }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Validated draft identifier from Telegram
+        required: false
+        type: string
+      register_webhook:
+        description: Register the existing Worker endpoint with Telegram
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubique-production-manifest
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: '!inputs.register_webhook'
+        run: npm install --global wrangler@4.123.0
+      - name: Publish and verify the signed Manifest
+        env:
+          REGISTER_WEBHOOK: ${{ inputs.register_webhook }}
+          CANDIDATE: ${{ inputs.candidate }}
+          UBIQUE_WORKER_DEPLOY_CONFIG: ${{ secrets.UBIQUE_WORKER_DEPLOY_CONFIG }}
+          MANIFEST_SIGNING_PRIVATE_KEY: ${{ secrets.MANIFEST_SIGNING_PRIVATE_KEY }}
+          MANIFEST_SIGNING_PUBLIC_KEY: ${{ secrets.MANIFEST_SIGNING_PUBLIC_KEY }}
+          MANIFEST_ENCRYPTION_KEY: ${{ secrets.MANIFEST_ENCRYPTION_KEY }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          if [[ "$REGISTER_WEBHOOK" == true ]]; then
+            node --disable-warning=ExperimentalWarning control/deploy.ts --webhook
+          else
+            test -n "$CANDIDATE"
+            node --disable-warning=ExperimentalWarning control/deploy.ts "$CANDIDATE"
+          fi
