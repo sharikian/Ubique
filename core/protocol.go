@@ -27,6 +27,7 @@ const (
 	configValidateMethod CoreMethod = "config.validate"
 	configDecryptMethod  CoreMethod = "config.decrypt"
 	configReadMethod     CoreMethod = "config.read"
+	npvImportMethod      CoreMethod = "npv.import"
 
 	profileBaseMethod        CoreMethod = "profile.base"
 	profileOutboundsMethod   CoreMethod = "profile.outbounds"
@@ -115,6 +116,12 @@ type InitParams struct {
 type DecryptConfigParams struct {
 	Path         string `json:"path"`
 	AgeSecretKey string `json:"age-secret-key"`
+}
+
+type NpvImportParams struct {
+	Path      string `json:"path"`
+	Extension string `json:"extension"`
+	Password  string `json:"password"`
 }
 
 type SetupParams struct {

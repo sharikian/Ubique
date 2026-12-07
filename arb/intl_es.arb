@@ -379,6 +379,8 @@
   "disclaimerResponsibilityContent": "Eres responsable de asegurarte de que el uso del Software sea legal donde vives, y asumes tú solo la responsabilidad legal de todo lo que hagas con él y de sus consecuencias.\n\nLas suscripciones, los nodos y las configuraciones que importas son decisión tuya. Que su origen sea legal, su contenido seguro y su servicio fiable es un asunto entre tú y sus proveedores.",
   "disclaimerThirdPartyTitle": "Contenido de terceros",
   "disclaimerThirdPartyContent": "Los enlaces de suscripción, los archivos de configuración, los conjuntos de reglas, los scripts, los recursos externos y los enlaces externos los proporcionan terceros. Los desarrolladores no pueden revisar ni garantizar, ni lo hacen, su legalidad, exactitud, seguridad o disponibilidad.\n\nCualquier fuga de datos, pérdida económica, bloqueo de cuenta u otra pérdida causada por contenido de terceros debe resolverse entre tú y el tercero; los desarrolladores no asumen ninguna responsabilidad por ello.",
+  "disclaimerAdvertisingTitle": "Publicidad",
+  "disclaimerAdvertisingContent": "Ubique no asume responsabilidad por la recepción o visualización de anuncios ni por su contenido. Cualquier interacción con anuncios o sus proveedores es responsabilidad tuya.",
   "disclaimerWarrantyTitle": "Sin garantía",
   "disclaimerWarrantyContent": "El Software se proporciona “tal cual” y “según disponibilidad”, sin garantía de ningún tipo, expresa o implícita, incluidas, entre otras, las garantías de comerciabilidad, idoneidad para un fin concreto, no infracción, disponibilidad ininterrumpida, ausencia de errores o ausencia de vulnerabilidades de seguridad.\n\nLos desarrolladores no garantizan que el Software satisfaga tus necesidades ni que funcione sin interrupciones ni errores.",
   "disclaimerLiabilityTitle": "Limitación de responsabilidad",
@@ -922,6 +924,17 @@
   "failedItem": "{label}: {message}",
   "failedCount": "{count} elementos fallaron. Toca para ver",
   "importConfigInvalid": "Este archivo no es una configuración importable",
+  "npvImportNoProfiles": "No se encontraron perfiles importables en este archivo",
+  "npvImportInvalidPassword": "La contraseña no pudo desbloquear el archivo. Inténtalo de nuevo.",
+  "npvImportSelectProfiles": "Selecciona los perfiles que quieres importar",
+  "npvImportSkippedProfiles": "Perfiles omitidos porque Mihomo no pudo convertirlos: {count}",
+  "@npvImportSkippedProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importConfigReplaceTip": "Al importar se reemplazan los grupos de proxies, las reglas y los ajustes que tiene ahora este perfil",
   "networkName": "Nombre de la red",
   "networkSecret": "Clave de la red",

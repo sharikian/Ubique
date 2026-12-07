@@ -428,6 +428,8 @@
   "disclaimerResponsibilityContent": "You are responsible for making sure that using the Software is lawful where you live, and you alone bear the legal responsibility for everything you do with it and its consequences.\n\nThe subscriptions, nodes, and configurations you import are your own choice. Whether their source is lawful, their content is safe, and their service is reliable is a matter between you and their providers.",
   "disclaimerThirdPartyTitle": "Third-party content",
   "disclaimerThirdPartyContent": "Subscription links, configuration files, rule sets, scripts, external resources, and external links are all provided by third parties. The developers cannot and do not review or guarantee their legality, accuracy, security, or availability.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content is to be settled between you and the third party; the developers bear no responsibility for it.",
+  "disclaimerAdvertisingTitle": "Advertising",
+  "disclaimerAdvertisingContent": "Ubique accepts no responsibility for receiving or viewing advertisements, or for their content. Any interaction with advertisements or their providers is your responsibility.",
   "disclaimerWarrantyTitle": "No warranty",
   "disclaimerWarrantyContent": "The Software is provided \"as is\" and \"as available\", without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, non-infringement, uninterrupted availability, freedom from errors, or freedom from security vulnerabilities.\n\nThe developers do not guarantee that the Software will meet your needs or that it will run without interruption or error.",
   "disclaimerLiabilityTitle": "Limitation of liability",
@@ -1050,6 +1052,17 @@
   },
   "failedCount": "{count} items failed. Tap to view",
   "importConfigInvalid": "This file is not a config that can be imported",
+  "npvImportNoProfiles": "No importable profiles were found in this file",
+  "npvImportInvalidPassword": "That password could not unlock the file. Try again.",
+  "npvImportSelectProfiles": "Select profiles to import",
+  "npvImportSkippedProfiles": "Profiles skipped because Mihomo could not convert them: {count}",
+  "@npvImportSkippedProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importConfigReplaceTip": "Importing replaces the proxy groups, rules and settings this profile has now",
   "networkName": "Network name",
   "networkSecret": "Network secret",

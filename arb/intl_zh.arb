@@ -379,6 +379,8 @@
   "disclaimerResponsibilityContent": "你应自行确认使用本软件在你所在国家或地区是合法的，并对使用本软件的全部行为及其后果独立承担法律责任。\n\n你导入的订阅、节点与配置由你自行选择和判断，其来源是否合法、内容是否安全、服务是否稳定，均由你与相关提供者自行负责。",
   "disclaimerThirdPartyTitle": "第三方内容",
   "disclaimerThirdPartyContent": "订阅链接、配置文件、规则集、脚本、外部资源及外部链接均由第三方提供，开发者无法也不会对其合法性、准确性、安全性和可用性进行审查或担保。\n\n因使用第三方内容导致的数据泄露、财产损失、账号封禁或其他任何损失，由你与第三方自行解决，开发者不承担任何责任。",
+  "disclaimerAdvertisingTitle": "广告",
+  "disclaimerAdvertisingContent": "Ubique 不对广告的接收、展示或内容承担责任。您需自行承担与广告或其提供方互动所产生的责任。",
   "disclaimerWarrantyTitle": "无担保声明",
   "disclaimerWarrantyContent": "本软件按“现状”和“可用”的原则提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性、不侵权以及持续可用、无错误、无安全漏洞的担保。\n\n开发者不保证本软件能满足你的需求，也不保证本软件的运行不会中断或不会出现错误。",
   "disclaimerLiabilityTitle": "责任限制",
@@ -922,6 +924,17 @@
   "failedItem": "{label}：{message}",
   "failedCount": "{count} 项失败，点击查看",
   "importConfigInvalid": "此文件不是可导入的配置",
+  "npvImportNoProfiles": "此文件中没有可导入的配置",
+  "npvImportInvalidPassword": "密码无法解锁此文件，请重试。",
+  "npvImportSelectProfiles": "选择要导入的配置",
+  "npvImportSkippedProfiles": "Mihomo 无法转换而跳过的配置：{count}",
+  "@npvImportSkippedProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importConfigReplaceTip": "导入会替换此配置现有的策略组、规则和设置",
   "networkName": "网络名称",
   "networkSecret": "网络密码",

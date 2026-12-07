@@ -192,6 +192,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	configValidateMethod: withArguments(handleValidateConfig),
 	configDecryptMethod:  withFallible(handleDecryptConfig),
 	configReadMethod:     withFallible(handleReadConfig),
+	npvImportMethod:      withFallible(handleNpvImport),
 
 	profileBaseMethod:        withFallible(handleGetProfileBase),
 	profileOutboundsMethod:   withFallible(handleGetProfileOutbounds),

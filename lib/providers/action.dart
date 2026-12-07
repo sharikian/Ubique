@@ -44,3 +44,11 @@ part 'actions/geo_resource.dart';
 part 'actions/resources.dart';
 part 'actions/updating.dart';
 part 'generated/action.g.dart';
+
+typedef NpvImportItem = ({
+  String name,
+  String detail,
+  List<Map<String, dynamic>> proxies,
+});
+
+typedef NpvImportResult = ({List<NpvImportItem> items, int skippedCount});

@@ -203,32 +203,105 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  Future<void> addProfileFormFile() async {
-    final platformFile = await globalState.safeRun(picker.pickerFile);
-    if (platformFile == null) return;
-    final name = platformFile.name.toLowerCase();
-    if (name.endsWith('.npvt') || name.endsWith('.npvs')) {
-      await dialogs.showAlert(
-        title: currentAppLocalizations.addProfile,
-        message: const TextSpan(
-          text: 'Ubique cannot import this NapsternetV file. Ask the profile '
-              'provider for a Mihomo configuration or share link.',
-        ),
-      );
-      return;
+  Future<NpvImportResult> decodeNpvFile({
+    required List<int> bytes,
+    required String extension,
+    String password = '',
+  }) async {
+    final links = await _core.importNpvFile(
+      bytes,
+      extension: extension,
+      password: password,
+    );
+    return _decodeShareLinks(links);
+  }
+
+  Future<NpvImportResult> decodeClipboardLinks(List<String> links) {
+    return _decodeShareLinks(links);
+  }
+
+  Future<NpvImportResult> _decodeShareLinks(List<String> links) async {
+    final decoded = await _core.decodeShareLinks(links);
+    final items = <NpvImportItem>[];
+    var skippedCount = 0;
+    for (final definitions in decoded) {
+      if (definitions.isEmpty) {
+        skippedCount++;
+        continue;
+      }
+      final names = [
+        for (final definition in definitions)
+          if (definition['name'] case final String name when name.isNotEmpty)
+            name,
+      ];
+      final details = [
+        for (final definition in definitions)
+          [definition['type'], definition['server']]
+              .where((value) => value is String && value.isNotEmpty)
+              .join(' · '),
+      ].where((value) => value.isNotEmpty).toSet().join(', ');
+      items.add((
+        name: names.isEmpty ? currentAppLocalizations.profile : names.join(', '),
+        detail: details,
+        proxies: definitions,
+      ));
     }
-    final bytes = await platformFile.readBytes();
+    return (items: items, skippedCount: skippedCount);
+  }
+
+  Future<void> addProfileFromFile({
+    required String fileName,
+    required List<int> bytes,
+  }) async {
     globalState.navigatorKey.currentState?.popUntil((route) => route.isFirst);
     ref.read(currentPageLabelProvider.notifier).toProfiles();
     final profile = await globalState.loadingRun(
       tag: LoadingTag.profiles,
       () => _withAgeSecretKey(
-        Profile.normal(label: platformFile.name),
+        Profile.normal(label: fileName),
         (profile) => profile.saveFile(
-          bytes,
+          Uint8List.fromList(bytes),
           validate: (path, key) => _core.validateProfile(path, key),
         ),
       ),
+      title: currentAppLocalizations.addProfile,
+    );
+    if (profile != null) {
+      putProfile(profile);
+    }
+  }
+
+  Future<void> addNpvProfile({
+    required String fileName,
+    required List<NpvImportItem> selected,
+  }) async {
+    if (selected.isEmpty) return;
+    _showProfiles();
+    final label = fileName.replaceFirst(
+      RegExp(r'\.(npvt|npvs)$', caseSensitive: false),
+      '',
+    );
+    final profile = await globalState.loadingRun(
+      tag: LoadingTag.profiles,
+      () async {
+        final taken = {...reservedCustomProxyNames};
+        final proxies = [
+          for (final item in selected)
+            for (final definition in item.proxies)
+              {
+                ...definition,
+                'name': freeProxyName(linkProxyName(definition), taken),
+              },
+        ];
+        if (proxies.isEmpty) {
+          throw MessageException(currentAppLocalizations.npvImportNoProfiles);
+        }
+        final config = await encodeYamlTask({'proxies': proxies});
+        return Profile.normal(label: label).saveFile(
+          Uint8List.fromList(utf8.encode(config)),
+          validate: (path, _) => _core.validateConfig(path),
+        );
+      },
       title: currentAppLocalizations.addProfile,
     );
     if (profile != null) {

@@ -34,8 +34,13 @@ abstract class CoreHandlerInterface {
   }) async {
     return await handleWatch(
       onStart: () {
+        final safeArguments = switch (method) {
+          CoreMethod.npvImport => _npvImportLogArguments(arguments),
+          CoreMethod.shareLinkDecode => _shareLinkLogArguments(arguments),
+          _ => arguments,
+        };
         commonPrint.log(
-          'Invoke method ${method.wireName} ${DateTime.now()} $arguments',
+          'Invoke method ${method.wireName} ${DateTime.now()} $safeArguments',
         );
       },
       function: () => invokeMethod(
@@ -145,6 +150,23 @@ abstract class CoreHandlerInterface {
 
   Future<Map<String, dynamic>> readConfig(String path) {
     return _query(CoreMethod.configRead, _json, arguments: {'path': path});
+  }
+
+  Future<List<String>> importNpvFile({
+    required String path,
+    required String extension,
+    String password = '',
+  }) {
+    return _query(
+      CoreMethod.npvImport,
+      _strings,
+      arguments: {
+        'path': path,
+        'extension': extension,
+        'password': password,
+      },
+      timeout: const Duration(minutes: 1),
+    );
   }
 
   Future<ProfileBase> getProfileBase(String path) {
@@ -487,6 +509,20 @@ List<String> _strings(Object data) => [
 
 T Function(Object) _model<T>(T Function(Map<String, dynamic>) fromJson) =>
     (data) => fromJson(_json(data));
+
+Map<String, Object?> _npvImportLogArguments(Object? arguments) {
+  final values = arguments is Map ? arguments : const {};
+  return {
+    'extension': values['extension'],
+    'password-provided': (values['password'] as String?)?.isNotEmpty ?? false,
+  };
+}
+
+Map<String, Object?> _shareLinkLogArguments(Object? arguments) {
+  final values = arguments is Map ? arguments : const {};
+  final lines = values['lines'];
+  return {'line-count': lines is List ? lines.length : 0};
+}
 
 List<T> Function(Object) _models<T>(
   T Function(Map<String, dynamic>) fromJson,

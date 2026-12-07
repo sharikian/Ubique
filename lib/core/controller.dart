@@ -156,6 +156,25 @@ extension type CoreController._(CoreHandlerInterface _interface)
     }
   }
 
+  Future<List<String>> importNpvFile(
+    List<int> data, {
+    required String extension,
+    String password = '',
+  }) async {
+    final path = await appPath.tempFilePath;
+    final file = File(path);
+    try {
+      await file.safeWriteAsBytes(data);
+      return await _interface.importNpvFile(
+        path: path,
+        extension: extension,
+        password: password,
+      );
+    } finally {
+      await file.safeDelete();
+    }
+  }
+
   Future<void> setupConfig({
     required SetupParams params,
     Future<void> Function()? preloadInvoke,
