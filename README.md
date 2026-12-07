@@ -1,5 +1,7 @@
 # Ubique
 
+![Ubique dashboard preview on desktop and mobile](assets/readme/hero.png)
+
 Ubique is an open-source VPN and proxy client for Android, Windows, Linux, and
 macOS. It uses Mihomo for connections and keeps the FlClash interface for
 managing profiles, subscriptions, rules, and traffic.

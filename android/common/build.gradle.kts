@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.library")
-    id("com.android.built-in-kotlin")
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
