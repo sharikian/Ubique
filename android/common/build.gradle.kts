@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.follow.clash.common"
+    namespace = "dev.sharik.ubique.common"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {

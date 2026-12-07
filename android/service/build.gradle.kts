@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.follow.clash.service"
+    namespace = "dev.sharik.ubique.service"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {

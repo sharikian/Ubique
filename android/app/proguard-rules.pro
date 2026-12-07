@@ -1,4 +1,4 @@
 
--keep class com.follow.clash.models.** { *; }
+-keep class dev.sharik.ubique.models.** { *; }
 
--keep class com.follow.clash.service.models.** { *; }
+-keep class dev.sharik.ubique.service.models.** { *; }

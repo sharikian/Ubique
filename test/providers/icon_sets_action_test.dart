@@ -35,7 +35,7 @@ void main() {
     loadAppLocalizations(const Locale('en'));
     globalState.packageInfo = PackageInfo(
       appName: 'FlClash',
-      packageName: 'com.follow.clash',
+      packageName: 'dev.sharik.ubique',
       version: '1.0.0',
       buildNumber: '1',
     );

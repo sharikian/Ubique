@@ -1,4 +1,4 @@
-package com.follow.clash.service
+package dev.sharik.ubique.service
 
 import android.net.TrafficStats
 import org.junit.Assert.assertEquals

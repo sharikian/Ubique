@@ -137,7 +137,7 @@ void main() {
     // populates.
     globalState.packageInfo = PackageInfo(
       appName: 'FlClash',
-      packageName: 'com.follow.clash',
+      packageName: 'dev.sharik.ubique',
       version: '0.0.0',
       buildNumber: '1',
     );

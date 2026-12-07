@@ -1,4 +1,4 @@
-package com.follow.clash.common
+package dev.sharik.ubique.common
 
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals

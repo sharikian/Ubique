@@ -1,9 +1,9 @@
-package com.follow.clash.service
+package dev.sharik.ubique.service
 
-import com.follow.clash.common.AccessControlMode
-import com.follow.clash.service.models.AccessControlProps
-import com.follow.clash.service.models.NotificationParams
-import com.follow.clash.service.models.VpnOptions
+import dev.sharik.ubique.common.AccessControlMode
+import dev.sharik.ubique.service.models.AccessControlProps
+import dev.sharik.ubique.service.models.NotificationParams
+import dev.sharik.ubique.service.models.VpnOptions
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

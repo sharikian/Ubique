@@ -9,7 +9,7 @@ import 'package:riverpod/riverpod.dart';
 
 final _packageInfo = PackageInfo(
   appName: 'FlClash',
-  packageName: 'com.follow.clash',
+  packageName: 'dev.sharik.ubique',
   version: '1.2.3',
   buildNumber: '1',
 );

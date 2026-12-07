@@ -1,6 +1,6 @@
-package com.follow.clash.models
+package dev.sharik.ubique.models
 
-import com.follow.clash.common.AccessControlMode
+import dev.sharik.ubique.common.AccessControlMode
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
