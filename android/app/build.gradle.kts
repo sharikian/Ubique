@@ -1,91 +1,98 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// Optional upload-signing config. The keystore directory is gitignored, so
-// fresh clones won't have this file — in that case we fall back to the default
-// debug keystore so `./gradlew assembleDebug` / `flutter run` works out of the
-// box without any signing setup.
-val keystoreFile = rootProject.file("keystore/keystore.properties")
-val keystoreProperties: Properties? = if (keystoreFile.exists()) {
-    Properties().apply { keystoreFile.inputStream().use { load(it) } }
-} else {
-    null
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
 }
-val splitPerAbi = providers.gradleProperty("split-per-abi").orNull?.toBoolean() == true
+
+val releaseStoreFile = file("keystore.jks")
+val releaseStorePassword = System.getenv("UBQ_ANDROID_STORE_PASSWORD") ?: localProperties.getProperty("storePassword")
+val releaseKeyAlias = System.getenv("UBQ_ANDROID_KEY_ALIAS") ?: localProperties.getProperty("keyAlias")
+val releaseKeyPassword = System.getenv("UBQ_ANDROID_KEY_PASSWORD") ?: localProperties.getProperty("keyPassword")
+val hasReleaseSigning = releaseStoreFile.exists() &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
-    namespace = "net.yuandev.onexray"
-    compileSdk = 37
-    ndkVersion = "30.0.16248370"
+    namespace = "dev.sharik.ubique"
+    compileSdk = libs.versions.compileSdk.get().toInt()
+    ndkVersion = libs.versions.ndkVersion.get()
 
     compileOptions {
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
     defaultConfig {
-        applicationId = "net.yuandev.onexray"
-        minSdk = 29
-        targetSdk = 37
+        applicationId = "dev.sharik.ubique"
+        minSdk = flutter.minSdkVersion
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        if (!splitPerAbi) {
-            ndk {
-                abiFilters.clear()
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-            }
-        }
-    }
-
-    if (splitPerAbi) {
-        splits {
-            abi {
-                reset()
-                isEnable = true
-                isUniversalApk = false
-                include("arm64-v8a", "armeabi-v7a")
-            }
-        }
     }
 
     signingConfigs {
-        keystoreProperties?.let { props ->
-            create("upload") {
-                keyAlias = props["keyAlias"] as String
-                keyPassword = props["keyPassword"] as String
-                storeFile = file(props["storeFile"] as String)
-                storePassword = props["storePassword"] as String
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
     buildTypes {
+        debug {
+            isMinifyEnabled = false
+            applicationIdSuffix = ".dev"
+        }
+
         release {
-            // Real releases use the upload key when keystore/keystore.properties is
-            // present. Without it, fall back to the debug keystore so a contributor
-            // can still run `./gradlew assembleRelease` locally — the resulting APK
-            // is debug-signed and can be installed on a test device but cannot be
-            // published to Play Store.
-            signingConfig = signingConfigs.findByName("upload")
-                ?: signingConfigs.getByName("debug")
+            ndk {
+                abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+                applicationIdSuffix = ".dev"
+            }
+
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
+    sourceSets {
+        // Unit tests live under android/tests/ instead of each module's src/test.
+        getByName("test").java.setSrcDirs(listOf("../tests/app"))
+        getByName("test").kotlin.setSrcDirs(listOf("../tests/app"))
     }
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -93,34 +100,15 @@ flutter {
     source = "../.."
 }
 
-// Resource-backed JVM tests also package the assets written by Flutter.
-tasks.matching { it.name.startsWith("package") && it.name.endsWith("UnitTestForUnitTest") }
-    .configureEach {
-        val variant = name.removePrefix("package").removeSuffix("UnitTestForUnitTest")
-        dependsOn("copyFlutterAssets$variant")
-    }
-
 dependencies {
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.17")
-    val coreVersion = "1.19.1"
-    implementation("androidx.core:core-ktx:$coreVersion")
-    implementation("androidx.core:core-splashscreen:1.2.0")
-
-    implementation("androidx.fragment:fragment-ktx:1.9.1")
-    implementation("androidx.activity:activity-ktx:1.13.0")
-
-    val kotlinxCoroutinesVersion = "1.11.0"
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$kotlinxCoroutinesVersion")
-    val kotlinxSerializationVersion = "1.13.0"
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$kotlinxSerializationVersion")
-
-    implementation("com.github.getActivity:XXPermissions:28.3")
-    implementation("com.elvishew:xlog:1.11.1")
-
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
+    implementation(project(":service"))
+    implementation(project(":common"))
+    implementation(project(":core"))
+    implementation(libs.core.splashscreen)
+    implementation(libs.gson)
+    implementation(libs.smali.dexlib2) {
+        exclude(group = "com.google.guava", module = "guava")
+    }
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

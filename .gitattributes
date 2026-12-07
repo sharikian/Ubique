@@ -1,1 +1,4 @@
-build_scripts/patches/*.patch text eol=lf -whitespace
+# freezed emits lines of trailing spaces, and generated code is never edited by hand.
+lib/**/generated/** -whitespace
+
+assets/data/*.dat binary

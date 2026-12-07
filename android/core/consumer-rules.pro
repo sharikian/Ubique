@@ -1,0 +1,2 @@
+-keep class go.** { *; }
+-keep class dev.sharik.ubique.core.mobile.** { *; }
