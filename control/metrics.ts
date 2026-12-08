@@ -1,8 +1,26 @@
-import { placementNames, publishedKey, record, str } from './manifest.ts';
+import { controlState } from './database.ts';
+import type { D1Statement } from './database.ts';
+import { placementNames, record, str } from './manifest.ts';
 import { telegram } from './worker.ts';
-import type { Env, Publication } from './worker.ts';
+import type { Env } from './worker.ts';
+
+const platforms = ['android', 'windows', 'linux', 'macos'];
+const providers = ['aads', 'adivery', 'direct'];
+const eventNames = new Set(['appOpen', 'adRequest', 'adLoaded', 'adImpression', 'adError', 'adNoFill', 'adClick', 'crash']);
+const tehranDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const tehranClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+let rateWindowStart = 0;
+let rateWindowCount = 0;
 
 export async function readLimited(request: Request, limit: number): Promise<unknown> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > limit) throw new Error('Request too large');
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))
+    throw new Error('Unsupported content type');
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Empty request');
   const bytes = new Uint8Array(limit);
@@ -22,133 +40,308 @@ export async function readLimited(request: Request, limit: number): Promise<unkn
   return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
 }
 
-const day = () => new Date().toISOString().slice(0, 10);
-const events = ['session', 'adRequest', 'adLoaded', 'adImpression', 'adError', 'adClick', 'crash'];
-const platforms = ['android', 'windows', 'linux', 'macos'];
-const providerNames = ['aads', 'adivery', 'direct'];
-const shards = 8;
-const ttl = 7 * 86400;
-const seen = new Map<string, number>();
-const pending = new Map<number, Record<string, number>>();
-const lastFlush = new Map<number, number>();
-const flushing = new Set<number>();
-let windowStart = 0;
-let deliveries = 0;
-
 export async function digest(text: string) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function once(id: string, seconds: number) {
+function limited(maximum: number) {
   const now = Date.now();
-  if ((seen.get(id) ?? 0) > now) return false;
-  if (seen.size >= 300) {
-    for (const [key, expires] of seen) if (expires < now) seen.delete(key);
-    if (seen.size >= 300) return false;
-  }
-  seen.set(id, now + seconds * 1000);
-  return true;
+  if (now - rateWindowStart >= 60_000) { rateWindowStart = now; rateWindowCount = 0; }
+  return ++rateWindowCount <= maximum;
 }
 
-async function flush(env: Env, shard: number) {
-  const now = Date.now();
-  if (flushing.has(shard) || now - (lastFlush.get(shard) ?? 0) < 60_000) return;
-  const counters = pending.get(shard);
-  if (!counters) return;
-  flushing.add(shard);
-  pending.delete(shard);
-  try {
-    const key = `metric:${day()}:${shard}`;
-    const total = await env.UBIQUE_KV.get<Record<string, number>>(key, 'json') ?? {};
-    for (const [key, count] of Object.entries(counters)) total[key] = (total[key] ?? 0) + count;
-    await env.UBIQUE_KV.put(key, JSON.stringify(total), { expirationTtl: ttl });
-    lastFlush.set(shard, now);
-  } catch {
-    const next = pending.get(shard) ?? {};
-    for (const [key, count] of Object.entries(counters)) next[key] = (next[key] ?? 0) + count;
-    pending.set(shard, next);
-  } finally { flushing.delete(shard); }
+function localDay(date = new Date()) { return tehranDate.format(date); }
+function previousDay(day: string, count: number) {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date - count)).toISOString().slice(0, 10);
+}
+function validVersion(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{1,6}(\.\d{1,6}){2}([+-][A-Za-z0-9.-]{1,14})?$/.test(value);
+}
+function validInstallId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+function response(status: number) { return new Response(null, { status, headers: { 'cache-control': 'no-store' } }); }
+
+function sanitizedCrash(event: Record<string, unknown>) {
+  const errorType = typeof event.type === 'string' ? event.type.slice(0, 50).replace(/[^a-zA-Z0-9_]/g, '') : '';
+  const stack = typeof event.stack === 'string' ? event.stack.slice(0, 1800).split('\n').slice(0, 8)
+    .filter(line => /^#\d+ [\w.<>]+ \(package:ubique\/[\w/.]+\.dart:\d+:\d+\)$/.test(line)).join('\n') : '';
+  return errorType && stack ? { errorType, stack } : null;
 }
 
-let policy: Publication | null;
-let policyExpires = 0;
-
-export async function metrics(
-  request: Request, env: Env, ctx: { waitUntil(task: Promise<unknown>): void }, feedback: boolean,
-) {
+export async function metrics(request: Request, env: Env, feedback: boolean) {
   try {
-    if (request.headers.has('origin') || request.headers.get('sec-fetch-site')) return new Response(null, { status: 403 });
-    const data = record(await readLimited(request, 12288));
+    if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
+    if (!limited(feedback ? 80 : 300)) return response(429);
+    const data = record(await readLimited(request, feedback ? 4096 : 12288));
     const platform = str(data.platform, 10);
     const version = str(data.version, 30, 1);
-    if (!platforms.includes(platform) || !/^\d{1,6}(\.\d{1,6}){2}([+-][A-Za-z0-9.]{1,14})?$/.test(version)) throw new Error();
-    const now = Date.now();
-    if (now - windowStart >= 60_000) { windowStart = now; deliveries = 0; }
-    if (++deliveries > 150) return new Response(null, { status: 429 });
-    if (now >= policyExpires) {
-      policy = await env.UBIQUE_KV.get<Publication>(publishedKey, 'json');
-      policyExpires = now + 60_000;
-    }
+    if (!platforms.includes(platform) || !validVersion(version)) throw new Error('Invalid client metadata');
+    const state = await controlState(env);
     if (feedback) {
-      if (!policy?.manifest.feedback.enabled) return new Response(null, { status: 403 });
+      if (!state.manifest.feedback.enabled) return response(403);
       const message = str(data.message, 500, 3).trim();
-      if (message.length < 3 || /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b[\w.+-]+@[\w.-]+\.\w{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|[A-Za-z0-9+/=_-]{30,})/i.test(message)) throw new Error();
-      const id = (await digest(message)).slice(0, 16);
-      if (!once(`feedback:${id}`, 3600)) return new Response(null, { status: 204 });
-      const key = `feedback:${id}`;
-      if (!await env.UBIQUE_KV.get(key, 'json')) {
-        await env.UBIQUE_KV.put(key, JSON.stringify({ platform, version, message }), { expirationTtl: ttl });
-      }
-      return new Response(null, { status: 204 });
+      if (message.length < 3 || /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b[\w.+-]+@[\w.-]+\.\w{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|[A-Za-z0-9+/=_-]{30,})/i.test(message))
+        throw new Error('Feedback contains private data or is too short');
+      const id = (await digest(`${platform}:${version}:${message}`)).slice(0, 24);
+      await env.DB.prepare(`INSERT OR IGNORE INTO feedback
+        (id, message, platform, version, created_at, read_at) VALUES (?, ?, ?, ?, ?, NULL)`)
+        .bind(id, message, platform, version, new Date().toISOString()).run();
+      return response(204);
     }
-    if (!policy?.manifest.monitoring.enabled || data.consent !== true) return new Response(null, { status: 403 });
-    const id = str(data.batch, 32, 32);
-    if (!/^[0-9a-f]{32}$/.test(id) || !Array.isArray(data.events) || data.events.length > 20) throw new Error();
-    if (!once(id, 600)) return new Response(null, { status: 204 });
-    const shard = parseInt(id.slice(0, 2), 16) % shards;
-    const counters = pending.get(shard) ?? {};
-    for (const event of data.events) {
-      const e = record(event);
-      if (!events.includes(String(e.name))) continue;
-      let key = String(e.name);
-      if (key === 'session') key += `:${platform}:${version}`;
-      if (key.startsWith('ad')) {
-        if (!placementNames.some(p => p === e.placement) || !providerNames.some(p => p === e.provider)) continue;
-        key += `:${e.placement}:${e.provider}`;
+    if (!state.manifest.monitoring.enabled || data.consent !== true || !validInstallId(data.installId))
+      return response(403);
+    const batchId = str(data.batch, 32, 32);
+    if (!/^[0-9a-f]{32}$/.test(batchId) || !Array.isArray(data.events) || data.events.length < 1 || data.events.length > 50)
+      throw new Error('Invalid event batch');
+
+    const now = new Date();
+    const stamp = now.toISOString();
+    const day = localDay(now);
+    const claim = crypto.randomUUID();
+    const gate = [batchId, claim] as const;
+    const batch: D1Statement[] = [
+      env.DB.prepare('INSERT OR IGNORE INTO event_batches (batch_id, claim_token, install_id, received_at) VALUES (?, ?, ?, ?)')
+        .bind(batchId, claim, data.installId, now.getTime()),
+      env.DB.prepare(`INSERT INTO analytics_counters (name, value)
+        SELECT 'registered', 1 WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+          AND NOT EXISTS (SELECT 1 FROM installations WHERE install_id = ?)
+        ON CONFLICT(name) DO UPDATE SET value = analytics_counters.value + excluded.value`)
+        .bind(...gate, data.installId),
+      env.DB.prepare(`INSERT INTO installation_distribution (dimension, value, count)
+        SELECT 'platform', platform, -1 FROM installations WHERE install_id = ? AND platform <> ?
+          AND EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(dimension, value) DO UPDATE SET count = installation_distribution.count + excluded.count`)
+        .bind(data.installId, platform, ...gate),
+      env.DB.prepare(`INSERT INTO installation_distribution (dimension, value, count)
+        SELECT 'version', version, -1 FROM installations WHERE install_id = ? AND version <> ?
+          AND EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(dimension, value) DO UPDATE SET count = installation_distribution.count + excluded.count`)
+        .bind(data.installId, version, ...gate),
+      env.DB.prepare(`INSERT INTO installation_distribution (dimension, value, count)
+        SELECT 'platform', ?, 1 WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+          AND NOT EXISTS (SELECT 1 FROM installations WHERE install_id = ? AND platform = ?)
+        ON CONFLICT(dimension, value) DO UPDATE SET count = installation_distribution.count + excluded.count`)
+        .bind(platform, ...gate, data.installId, platform),
+      env.DB.prepare(`INSERT INTO installation_distribution (dimension, value, count)
+        SELECT 'version', ?, 1 WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+          AND NOT EXISTS (SELECT 1 FROM installations WHERE install_id = ? AND version = ?)
+        ON CONFLICT(dimension, value) DO UPDATE SET count = installation_distribution.count + excluded.count`)
+        .bind(version, ...gate, data.installId, version),
+      env.DB.prepare(`INSERT INTO installations (install_id, first_seen, last_seen, registered_day, platform, version)
+        SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(install_id) DO UPDATE SET last_seen = excluded.last_seen,
+          platform = excluded.platform, version = excluded.version`)
+        .bind(data.installId, stamp, stamp, day, platform, version, ...gate),
+      env.DB.prepare(`INSERT INTO installation_activity (install_id, last_active_day)
+        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(install_id) DO UPDATE SET last_active_day = MAX(installation_activity.last_active_day, excluded.last_active_day)`)
+        .bind(data.installId, day, ...gate),
+      env.DB.prepare(`INSERT INTO daily_activity_counts (local_day, count)
+        SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+          AND NOT EXISTS (SELECT 1 FROM daily_activity WHERE install_id = ? AND local_day = ?)
+        ON CONFLICT(local_day) DO UPDATE SET count = daily_activity_counts.count + excluded.count`)
+        .bind(day, ...gate, data.installId, day),
+      env.DB.prepare(`INSERT OR IGNORE INTO daily_activity (install_id, local_day, platform, version, created_at)
+        SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)`)
+        .bind(data.installId, day, platform, version, stamp, ...gate),
+    ];
+    const counts = new Map<string, number>();
+    const crashRows = new Map<string, { id: string; errorType: string; stack: string }>();
+    for (const raw of data.events) {
+      const event = record(raw);
+      const name = str(event.name, 24);
+      if (!eventNames.has(name)) continue;
+      if (name === 'appOpen') continue;
+      if (name === 'crash') {
+        if (!state.manifest.crashReports.enabled) continue;
+        const crash = sanitizedCrash(event);
+        if (!crash) continue;
+        const id = (await digest(`${platform}:${version}:${crash.errorType}:${crash.stack}`)).slice(0, 24);
+        crashRows.set(id, { id, ...crash });
+        continue;
       }
-      if (Object.hasOwn(counters, key) || Object.keys(counters).length < 160) counters[key] = (counters[key] ?? 0) + 1;
-      if (e.name === 'crash') ctx.waitUntil(crash(env, platform, version, e).catch(() => undefined));
+      const placement = str(event.placement, 40);
+      const provider = str(event.provider, 16);
+      if (!placementNames.includes(placement as typeof placementNames[number]) || !providers.includes(provider)) continue;
+      const key = `${placement}:${provider}:${name}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    pending.set(shard, counters);
-    ctx.waitUntil(flush(env, shard));
-    return new Response(null, { status: 204 });
-  } catch {
-    return new Response(null, { status: 400 });
+    for (const [key, count] of counts) {
+      const [placement, provider, name] = key.split(':');
+      batch.push(env.DB.prepare(`INSERT INTO ad_metrics (local_day, placement, provider, event_name, count)
+        SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(local_day, placement, provider, event_name)
+        DO UPDATE SET count = ad_metrics.count + excluded.count`)
+        .bind(day, placement, provider, name, count, ...gate));
+    }
+    for (const crash of crashRows.values()) {
+      batch.push(env.DB.prepare(`INSERT INTO crashes (id, error_type, stack, platform, version, first_seen, last_seen, occurrences)
+        SELECT ?, ?, ?, ?, ?, ?, ?, 1 WHERE EXISTS
+        (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)
+        ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen,
+          occurrences = crashes.occurrences + 1`)
+        .bind(crash.id, crash.errorType, crash.stack, platform, version, stamp, stamp, ...gate));
+      batch.push(env.DB.prepare(`INSERT OR IGNORE INTO crash_alerts (crash_id, sent_at)
+        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)`)
+        .bind(crash.id, stamp, ...gate));
+    }
+    const results = await env.DB.batch(batch);
+    if (results[0]?.meta.changes !== 1) return response(204);
+    let resultIndex = 10 + counts.size;
+    for (const crash of crashRows.values()) {
+      const alert = results[resultIndex + 1];
+      if (alert?.meta.changes === 1 && env.TELEGRAM_CRASH_CHAT_ID) {
+        await telegram(env, 'sendMessage', {
+          chat_id: env.TELEGRAM_CRASH_CHAT_ID,
+          text: `Ubique Crash\n${version} · ${platform}\n${crash.errorType}\n${crash.stack}`,
+        }).catch(() => console.error('Crash alert delivery failed'));
+      }
+      resultIndex += 2;
+    }
+    return response(204);
+  } catch (error) {
+    if (error instanceof Error && ['Invalid client metadata', 'Invalid event batch', 'Feedback contains private data or is too short', 'Request too large', 'Unsupported content type'].includes(error.message))
+      return response(400);
+    console.error(`Control event processing failed (${error instanceof Error ? error.name : 'unknown'})`);
+    return response(503);
   }
 }
 
-async function crash(env: Env, platform: string, version: string, e: Record<string, unknown>) {
-  const type = str(e.type, 50).replace(/[^a-zA-Z0-9_]/g, '');
-  const stack = str(e.stack, 1800).split('\n').slice(0, 8)
-    .filter(line => /^#\d+ [\w.<>]+ \(package:ubique\/[\w/.]+\.dart:\d+:\d+\)$/.test(line)).join('\n');
-  if (!type || !stack) return;
-  const id = (await digest(`${platform}:${version}:${type}:${stack}`)).slice(0, 24);
-  if (!once(`crash:${id}`, 86400)) return;
-  const key = `crash:${id}`;
-  if (await env.UBIQUE_KV.get(key, 'json')) return;
-  await env.UBIQUE_KV.put(key, JSON.stringify({ platform, version, type, stack }), { expirationTtl: ttl });
-  if (env.TELEGRAM_CRASH_CHAT_ID) {
-    await telegram(env, 'sendMessage', { chat_id: env.TELEGRAM_CRASH_CHAT_ID, text: `Ubique Crash\n${version} · ${platform}\n${type}\n${stack}` });
-  }
+export async function userStats(env: Env, period: Period = 'today') {
+  const today = localDay();
+  const yesterday = previousDay(today, 1);
+  const weekStart = previousDay(today, 6);
+  const monthStart = previousDay(today, 29);
+  const activeSince = previousDay(today, period === 'today' ? 0 : period === '7d' ? 6 : 29);
+  const currentMinute = tehranClock.format(new Date());
+  const row = await env.DB.prepare(`SELECT
+    (SELECT value FROM analytics_counters WHERE name = 'registered') AS total,
+    (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_today,
+    (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_yesterday,
+    (SELECT COUNT(*) FROM installations WHERE registered_day = ? AND strftime('%H:%M', first_seen, '+3 hours', '+30 minutes') <= ?) AS new_yesterday_to_now,
+    (SELECT count FROM daily_activity_counts WHERE local_day = ?) AS dau,
+    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ?) AS wau,
+    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ?) AS mau,
+    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ? AND last_active_day <= ?) AS active_in_period`)
+    .bind(today, yesterday, yesterday, currentMinute, today, weekStart, monthStart, activeSince, today).first<{
+      total: number; new_today: number; new_yesterday: number; new_yesterday_to_now: number; dau: number; wau: number; mau: number;
+      active_in_period: number;
+    }>();
+  const [platformsResult, versionsResult] = await Promise.all([
+    env.DB.prepare(`SELECT value AS platform, count FROM installation_distribution
+      WHERE dimension = 'platform' AND count > 0 ORDER BY count DESC`).all<{
+      platform: string; count: number;
+    }>(),
+    env.DB.prepare(`SELECT value AS version, count FROM installation_distribution
+      WHERE dimension = 'version' AND count > 0 ORDER BY count DESC LIMIT 10`).all<{
+      version: string; count: number;
+    }>(),
+  ]);
+  const base = row?.new_yesterday_to_now ?? 0;
+  return {
+    today, yesterday, total: row?.total ?? 0, newToday: row?.new_today ?? 0,
+    newYesterday: row?.new_yesterday ?? 0, newYesterdayToNow: base,
+    dau: row?.dau ?? 0, wau: row?.wau ?? 0, mau: row?.mau ?? 0,
+    growthPercent: base > 0 ? ((Number(row?.new_today ?? 0) - base) * 100 / base) : null,
+    activeInPeriod: row?.active_in_period ?? 0, period, platforms: platformsResult.results, versions: versionsResult.results,
+  };
 }
 
-export async function totals(env: Env) {
-  const values = await Promise.all(Array.from({ length: shards }, (_, i) =>
-    env.UBIQUE_KV.get<Record<string, number>>(`metric:${day()}:${i}`, 'json')));
-  const result: Record<string, number> = {};
-  for (const value of values) for (const [name, count] of Object.entries(value ?? {})) {
-    result[name] = (result[name] ?? 0) + count;
-  }
-  return result;
+export type Period = 'today' | '7d' | '30d';
+export async function adStats(env: Env, period: Period = 'today') {
+  const today = localDay();
+  const since = previousDay(today, period === 'today' ? 0 : period === '7d' ? 6 : 29);
+  const [metricRows, revenueRows] = await Promise.all([
+    env.DB.prepare(`SELECT provider, placement, event_name, SUM(count) AS count FROM ad_metrics
+      WHERE local_day >= ? AND local_day <= ? GROUP BY provider, placement, event_name`)
+      .bind(since, today).all<{ provider: string; placement: string; event_name: string; count: number }>(),
+    env.DB.prepare(`SELECT provider, currency, SUM(amount_minor) AS amount_minor FROM provider_revenue
+      WHERE local_day >= ? AND local_day <= ? AND source = 'provider_api'
+      GROUP BY provider, currency`).bind(since, today).all<{
+        provider: string; currency: string; amount_minor: number;
+      }>(),
+  ]);
+  return { since, today, metrics: metricRows.results, revenue: revenueRows.results };
+}
+
+export async function feedbackList(env: Env, offset = 0, search = '') {
+  const term = search ? `%${search.slice(0, 64)}%` : '';
+  const rows = await env.DB.prepare(`SELECT id, message, platform, version, created_at, read_at FROM feedback
+    WHERE (? = '' OR message LIKE ? OR platform LIKE ? OR version LIKE ?)
+    ORDER BY created_at DESC LIMIT 8 OFFSET ?`).bind(term, term, term, term, Math.max(offset, 0)).all<{
+      id: string; message: string; platform: string; version: string; created_at: string; read_at: string | null;
+    }>();
+  return rows.results;
+}
+
+export async function feedbackItem(env: Env, id: string) {
+  return env.DB.prepare(`SELECT id, message, platform, version, created_at, read_at FROM feedback WHERE id = ?`)
+    .bind(id).first<{
+      id: string; message: string; platform: string; version: string; created_at: string; read_at: string | null;
+    }>();
+}
+
+export async function crashList(env: Env, offset = 0, search = '') {
+  const term = search ? `%${search.slice(0, 64)}%` : '';
+  const rows = await env.DB.prepare(`SELECT id, error_type, stack, platform, version, first_seen, last_seen, occurrences, read_at
+    FROM crashes WHERE (? = '' OR error_type LIKE ? OR stack LIKE ? OR platform LIKE ? OR version LIKE ?)
+    ORDER BY last_seen DESC LIMIT 8 OFFSET ?`).bind(term, term, term, term, term, Math.max(offset, 0)).all<{
+      id: string; error_type: string; stack: string; platform: string; version: string;
+      first_seen: string; last_seen: string; occurrences: number; read_at: string | null;
+    }>();
+  return rows.results;
+}
+
+export async function crashItem(env: Env, id: string) {
+  return env.DB.prepare(`SELECT id, error_type, stack, platform, version, first_seen, last_seen, occurrences, read_at
+    FROM crashes WHERE id = ?`).bind(id).first<{
+    id: string; error_type: string; stack: string; platform: string; version: string;
+    first_seen: string; last_seen: string; occurrences: number; read_at: string | null;
+  }>();
+}
+
+export async function feedbackUnread(env: Env) {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM feedback WHERE read_at IS NULL')
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+export async function newCrashCount(env: Env) {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS count FROM crashes WHERE read_at IS NULL')
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+export async function setCrashRead(env: Env, id: string) {
+  return env.DB.prepare('UPDATE crashes SET read_at = ? WHERE id = ?')
+    .bind(new Date().toISOString(), id).run();
+}
+
+export async function setFeedbackRead(env: Env, id: string) {
+  return env.DB.prepare('UPDATE feedback SET read_at = ? WHERE id = ?')
+    .bind(new Date().toISOString(), id).run();
+}
+
+export async function deleteFeedback(env: Env, id: string) {
+  return env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(id).run();
+}
+
+export async function pruneData(env: Env) {
+  const cutoff = Date.now() - 30 * 86400_000;
+  return env.DB.batch([
+    env.DB.prepare('DELETE FROM event_batches WHERE received_at < ?').bind(cutoff),
+    env.DB.prepare(`DELETE FROM feedback WHERE created_at < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
+    env.DB.prepare(`DELETE FROM crashes WHERE last_seen < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
+    env.DB.prepare('DELETE FROM ad_metrics WHERE local_day < ?').bind(previousDay(localDay(), 179)),
+    env.DB.prepare(`DELETE FROM provider_revenue WHERE local_day < ?`).bind(previousDay(localDay(), 179)),
+    env.DB.prepare('DELETE FROM daily_activity WHERE local_day < ?').bind(previousDay(localDay(), 399)),
+    env.DB.prepare('DELETE FROM daily_activity_counts WHERE local_day < ?').bind(previousDay(localDay(), 399)),
+    env.DB.prepare(`DELETE FROM crash_alerts WHERE sent_at < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
+    env.DB.prepare(`DELETE FROM telegram_updates WHERE processed_at < ?`).bind(Date.now() - 7 * 86400_000),
+    env.DB.prepare(`DELETE FROM inline_actions WHERE expires_at < ?`).bind(Date.now()),
+    env.DB.prepare(`DELETE FROM admin_states WHERE expires_at < ?`).bind(Date.now()),
+  ]);
 }
