@@ -110,7 +110,7 @@ class LinkPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware
         }
         val uri = intent.data ?: return false
         if (uri.scheme == "content" || uri.scheme == "file") {
-            val context = activity?.applicationContext ?: return false
+            val context = activityBinding?.activity?.applicationContext ?: return false
             ioScope.launch {
                 val file = try {
                     copyOpenFile(

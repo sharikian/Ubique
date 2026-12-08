@@ -235,13 +235,6 @@ class ApplicationState extends ConsumerState<Application>
     }
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    control.removeListener(_scheduleControlNotices);
-    super.dispose();
-  }
-
   void _initLink() {
     linkManager.initAppLinksListen((url) async {
       unawaited(window?.show());
@@ -402,6 +395,8 @@ class ApplicationState extends ConsumerState<Application>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    control.removeListener(_scheduleControlNotices);
     linkManager.destroy();
     _autoUpdateProfilesTaskTimer?.cancel();
     super.dispose();
@@ -466,19 +461,18 @@ class _ControlAnnouncementDialogState
     return PopScope(
       canPop: !_locked,
       child: AlertDialog(
-        title: Row(
-          children: [
-            Expanded(child: Text(widget.notice.title)),
-            TextButton(
-              onPressed: _locked ? null : () => Navigator.of(context).pop(),
-              child: const Text('×'),
-            ),
-          ],
-        ),
+        title: widget.notice.title,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _locked ? null : () => Navigator.of(context).pop(),
+                child: const Text('×'),
+              ),
+            ),
             SelectableText(widget.notice.message),
             if (_locked) ...[
               const SizedBox(height: 12),

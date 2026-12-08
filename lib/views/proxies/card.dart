@@ -266,7 +266,7 @@ class _DelayText extends ConsumerStatefulWidget {
 
   final Proxy proxy;
   final String? testUrl;
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
 
   @override
   ConsumerState<_DelayText> createState() => _DelayTextState();
@@ -358,7 +358,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         child: SizedBox(
           height: slot,
           child: FadeBox(
-            alignment: widget.alignment,
+            alignment: widget.alignment.resolve(Directionality.of(context)),
             child: phase != null || delay == null
                 ? SizedBox(
                     height: slot,

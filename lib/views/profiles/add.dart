@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ubique/common/common.dart';
 import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/features/form/form.dart';
+import 'package:ubique/models/profile.dart' show ProfilesExt;
 import 'package:ubique/pages/scan.dart';
 import 'package:ubique/plugins/app.dart';
 import 'package:ubique/providers/providers.dart';
