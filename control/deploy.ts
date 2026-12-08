@@ -100,7 +100,7 @@ async function validateEnvironment() {
 async function prepareWranglerConfig() {
   const settings = await api(`/accounts/${account}/workers/scripts/${worker}/settings`) as {
     bindings: { name: string; type: string; namespace_id?: string; database_id?: string }[];
-    compatibility_date: string; compatibility_flags?: string[]; placement?: unknown; tags?: string[]; logpush?: boolean;
+    compatibility_date: string; compatibility_flags?: string[]; logpush?: boolean;
   };
   const workerKv = settings.bindings.find(binding => binding.name === kvBinding && binding.type === 'kv_namespace');
   const workerD1 = settings.bindings.find(binding => binding.name === 'DB' && binding.type === 'd1');
@@ -150,8 +150,6 @@ async function prepareWranglerConfig() {
       AADS_DESKTOP_DASHBOARD_ID: env.AADS_DESKTOP_DASHBOARD_ID || '',
       AADS_DESKTOP_DASHBOARD_URL: env.AADS_DESKTOP_DASHBOARD_URL || '',
     },
-    ...(settings.placement ? { placement: settings.placement } : {}),
-    ...(settings.tags ? { tags: settings.tags } : {}),
     ...(settings.logpush ? { logpush: settings.logpush } : {}),
     triggers: { crons: ['17 3 * * *'] },
   };
