@@ -18,8 +18,8 @@ class AppDelegate: FlutterAppDelegate {
 
     override func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.isFileURL {
-            let extension = url.pathExtension.lowercased()
-            guard extension == "npvt" || extension == "npvs" else { continue }
+            let fileExtension = url.pathExtension.lowercased()
+            guard fileExtension == "npvt" || fileExtension == "npvs" else { continue }
             deliver(url.absoluteString)
         }
         super.application(application, open: urls)
