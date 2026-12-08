@@ -192,7 +192,10 @@ async function deploy() {
 
   const webhook = new URL('/telegram/webhook', baseUrl).href;
   const probe = await fetch(webhook, {
-    method: 'POST', headers: { 'x-telegram-bot-api-secret-token': getEnv('TELEGRAM_WEBHOOK_SECRET') },
+    method: 'POST', headers: {
+      'content-type': 'application/json',
+      'x-telegram-bot-api-secret-token': getEnv('TELEGRAM_WEBHOOK_SECRET'),
+    },
     body: '{}', signal: AbortSignal.timeout(12000),
   });
   if (!probe.ok) throw new Error(`Telegram webhook route returned HTTP ${probe.status}`);
