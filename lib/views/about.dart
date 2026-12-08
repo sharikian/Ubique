@@ -101,7 +101,9 @@ class AboutView extends ConsumerWidget {
             if (manifest.maintenance.isNotEmpty ||
                 (manifest.flags['announcements'] != false &&
                     manifest.notices.any(
-                      (notice) => notice.expires.isAfter(DateTime.now()),
+                      (notice) => notice.enabled &&
+                          (notice.expires == null ||
+                              notice.expires!.isAfter(DateTime.now())),
                     )))
               generateSection(
                 title: _text(context, 'Announcements', 'اطلاعیه‌ها'),
@@ -113,7 +115,9 @@ class AboutView extends ConsumerWidget {
                     ),
                   for (final notice in manifest.notices)
                     if (manifest.flags['announcements'] != false &&
-                        notice.expires.isAfter(DateTime.now()))
+                        notice.enabled &&
+                        (notice.expires == null ||
+                            notice.expires!.isAfter(DateTime.now())))
                       ListItem(
                         title: Text(notice.title),
                         subtitle: Text(notice.message),
@@ -162,13 +166,34 @@ class AboutView extends ConsumerWidget {
                   subtitle: Text(
                     _text(
                       context,
-                      'Send sampled usage, ad events and sanitized crash reports.',
-                      'آمار نمونه‌گیری‌شده، رویداد تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
+                      'Share anonymous install and ad events, plus sanitized crash reports, after consent.',
+                      'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
                     ),
                   ),
                   trailing: Switch(
                     value: control.consent,
                     onChanged: (value) => unawaited(control.setConsent(value)),
+                  ),
+                ),
+                ListItem(
+                  title: Text(
+                    _text(
+                      context,
+                      'Sync managed subscriptions',
+                      'همگام‌سازی Subscriptionهای مدیریتی',
+                    ),
+                  ),
+                  subtitle: Text(
+                    _text(
+                      context,
+                      'Allow enabled Automatic sources to be added and updated. Existing personal profiles are kept.',
+                      'اجازه می‌دهد منابع Automatic فعال اضافه و به‌روز شوند؛ پروفایل‌های شخصی حذف نمی‌شوند.',
+                    ),
+                  ),
+                  trailing: Switch(
+                    value: control.managedConsent,
+                    onChanged: (value) =>
+                        unawaited(control.setManagedConsent(value)),
                   ),
                 ),
                 if (manifest.feedback)

@@ -1,302 +1,1409 @@
 import {
-  allowedProviders, candidateKey, defaults, draftKey, placementNames, publishedKey,
-  record, revisionKey, validateDraft,
+  allowedProviders, consumedFeatureFlags, placementNames, record,
 } from './manifest.ts';
-import type { Draft, Manifest, PlacementName } from './manifest.ts';
-import { digest, totals } from './metrics.ts';
+import type { Announcement, Campaign, Draft, ManagedSubscription, PlacementName, Provider } from './manifest.ts';
+import {
+  controlState, restoreRevision, revisionList, updateManifest,
+} from './database.ts';
+import { adStats, crashItem, crashList, feedbackItem, feedbackList, feedbackUnread, newCrashCount, setCrashRead,
+  setFeedbackRead, deleteFeedback, userStats } from './metrics.ts';
+import type { Period } from './metrics.ts';
 import { github, telegram } from './worker.ts';
-import type { Env, Publication } from './worker.ts';
+import type { Env } from './worker.ts';
 
-type Button = { text: string; callback_data: string } | { text: string; url: string };
+type Button = { text: string; callback_data: string } | { text: string; url: string } |
+  { text: string; switch_inline_query_current_chat: string };
 type Menu = { text: string; rows: Button[][] };
 type Message = { message_id: number; chat: { id: number; type: string }; from?: { id: number }; text?: string };
-type Update = { message?: Message; callback_query?: { id: string; from: { id: number }; message?: Message; data?: string } };
-const noData = 'داده در دسترس نیست';
-const branch = 'master';
-const labels: Record<PlacementName, string> = {
-  androidBanner: 'Global Banner', androidInterstitial: 'Interstitial',
-  desktopSidebar: 'Sidebar', desktopDashboard: 'Dashboard', desktopInterstitial: 'Interstitial',
+type Callback = { id: string; from: { id: number }; message?: Message; inline_message_id?: string; data?: string };
+type InlineQuery = { id: string; from: { id: number }; query: string; offset?: string };
+type Update = { update_id?: number; message?: Message; callback_query?: Callback; inline_query?: InlineQuery };
+type AdminState = {
+  admin_id: string; chat_id: string; menu_message_id: number; action: string; entity_id: string;
+  expected_input: string; temporary_data: string; expires_at: number;
 };
-const button = (text: string, callback_data: string): Button => ({ text, callback_data });
-const link = (text: string, url: string): Button => ({ text, url });
-const back = (to: string) => [button('‹ بازگشت', to)];
-const page = (text: string, rows: Button[][], to = 'home'): Menu => ({ text, rows: [...rows, back(to)] });
+type ButtonData = { text: string; callback_data: string };
+type AnnouncementDraft = Omit<Announcement, 'createdAt'> & { createdAt?: string };
+type Release = { tag_name: string; name: string; html_url: string; body: string; draft: boolean; prerelease: boolean; published_at: string };
+type WorkflowRun = { id: number; name: string; status: string; conclusion: string | null; html_url: string; run_number: number };
+type WorkflowData = {
+  workflows: { id: number; name: string; state: string; path: string }[];
+  workflow_runs: WorkflowRun[];
+};
+
+const noData = 'داده در دسترس نیست';
+const stateTtl = 15 * 60_000;
+const names: Record<PlacementName, string> = {
+  androidBanner: 'Android Global Banner', androidInterstitial: 'Android Interstitial',
+  desktopSidebar: 'Desktop Sidebar', desktopDashboard: 'Desktop Dashboard',
+  desktopInterstitial: 'Desktop Interstitial',
+};
+const providerName: Record<Provider, string> = { aads: 'AADS', adivery: 'Adivery', direct: 'Direct', none: 'None' };
+const b = (text: string, callback_data: string): ButtonData => {
+  if (new TextEncoder().encode(callback_data).length > 64) throw new Error('Invalid callback action');
+  return { text, callback_data };
+};
+const urlButton = (text: string, url: string): Button => ({ text, url });
+const inlineButton = (text: string, query: string): Button => ({ text, switch_inline_query_current_chat: query });
+const page = (text: string, rows: Button[][], back: string, home = true): Menu => ({
+  text, rows: [...rows, [b('‹ بازگشت', back), ...(home ? [b('⌂ خانه', 'home')] : [])]],
+});
+const formatNumber = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
+const percent = (value: number | null) => value === null ? noData : `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`;
+const dateText = (value: string) => value ? value.replace('T', ' ').replace(/\.\d+Z$/, ' UTC').replace(/Z$/, ' UTC') : noData;
+const json = <T>(value: string, fallback: T): T => { try { return JSON.parse(value) as T; } catch { return fallback; } };
 
 function admins(env: Env): number[] {
   const ids = JSON.parse(env.TELEGRAM_ADMIN_IDS);
-  if (!Array.isArray(ids) || !ids.length || !ids.every(Number.isSafeInteger)) throw new Error('Invalid admins');
+  if (!Array.isArray(ids) || !ids.length || !ids.every(Number.isSafeInteger)) throw new Error('Invalid admin allowlist');
   return ids;
 }
 
 async function ensure<T>(request: Promise<Response>): Promise<T> {
   const response = await request;
-  if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`GitHub API HTTP ${response.status}`);
   return await response.json() as T;
 }
 
-function draftDefaults(env: Env) {
-  return defaults({
-    ADIVERY_APP_ID: env.ADIVERY_APP_ID,
-    ADIVERY_BANNER_PLACEMENT_ID: env.ADIVERY_BANNER_PLACEMENT_ID,
-    ADIVERY_INTERSTITIAL_PLACEMENT_ID: env.ADIVERY_INTERSTITIAL_PLACEMENT_ID,
-    ADS_INTERSTITIAL_COOLDOWN_SECONDS: env.ADS_INTERSTITIAL_COOLDOWN_SECONDS,
-    ADS_MAX_INTERSTITIAL_DAILY: env.ADS_MAX_INTERSTITIAL_DAILY,
-  });
-}
-
-function removeMeta(manifest: Manifest): Draft {
-  const { schemaVersion: _schema, revision: _revision, publishedAt: _published, ...draft } = manifest;
-  return draft;
-}
-
-async function queuePublish(env: Env, draft: Draft, chat: number, rollback?: number) {
-  const candidate = crypto.randomUUID();
-  await env.UBIQUE_KV.put(candidateKey(candidate), JSON.stringify({ draft: validateDraft(draft), chat, rollback }),
-    { expirationTtl: 86400 });
-  const result = await github(env, '/actions/workflows/control-manifest.yml/dispatches', 'POST', {
-    ref: branch, inputs: { candidate },
-  });
-  if (!result.ok) throw new Error(`Publish dispatch HTTP ${result.status}`);
-}
-
-function setValue(draft: Draft, path: string, raw: string) {
-  const parts = path.split('.');
-  if (parts.some(key => !/^[\w -]{1,48}$/.test(key) || ['__proto__', 'prototype', 'constructor'].includes(key))) throw new Error();
-  let object = record(draft);
-  for (const part of parts.slice(0, -1)) {
-    if (!Object.hasOwn(object, part)) throw new Error();
-    object = record(object[part]);
+async function getState(env: Env, admin: number): Promise<AdminState | null> {
+  const state = await env.DB.prepare('SELECT * FROM admin_states WHERE admin_id = ?')
+    .bind(String(admin)).first<AdminState>();
+  if (!state || state.expires_at <= Date.now()) {
+    if (state) await clearState(env, admin);
+    return null;
   }
-  object[parts.at(-1)!] = JSON.parse(raw);
-  return validateDraft(draft);
+  return state;
 }
 
-function adsStats(data: Record<string, number>, placement?: PlacementName) {
-  const count = (type: string) => Object.entries(data)
-    .filter(([name]) => name.startsWith(`${type}:${placement ? `${placement}:` : ''}`))
-    .reduce((sum, [, value]) => sum + value, 0);
-  const measurable = Object.fromEntries(Object.entries(data).filter(([key]) => !key.endsWith(':aads')));
-  const qualified = (type: string) => Object.entries(measurable)
-    .filter(([name]) => name.startsWith(`${type}:${placement ? `${placement}:` : ''}`))
-    .reduce((sum, [, value]) => sum + value, 0);
-  const requests = qualified('adRequest');
-  const ratio = (x: number) => requests ? `${(x * 100 / requests).toFixed(1)}% (نمونه‌گیری‌شده)` : noData;
-  return `Impression: ${count('adImpression') || noData}\nFill Rate: ${ratio(qualified('adLoaded'))}\nError Rate: ${ratio(qualified('adError'))}\nRevenue: ${noData}`;
+async function saveState(env: Env, state: AdminState) {
+  await env.DB.prepare(`INSERT INTO admin_states
+    (admin_id, chat_id, menu_message_id, action, entity_id, expected_input, temporary_data, expires_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(admin_id) DO UPDATE SET chat_id = excluded.chat_id, menu_message_id = excluded.menu_message_id,
+      action = excluded.action, entity_id = excluded.entity_id, expected_input = excluded.expected_input,
+      temporary_data = excluded.temporary_data, expires_at = excluded.expires_at, updated_at = excluded.updated_at`)
+    .bind(state.admin_id, state.chat_id, state.menu_message_id, state.action, state.entity_id,
+      state.expected_input, state.temporary_data, state.expires_at, new Date().toISOString()).run();
+}
+
+async function clearState(env: Env, admin: number) {
+  await env.DB.prepare('DELETE FROM admin_states WHERE admin_id = ?').bind(String(admin)).run();
+}
+
+async function rememberPanel(env: Env, admin: number, chat: number, messageId: number) {
+  const current = await env.DB.prepare('SELECT * FROM admin_states WHERE admin_id = ?')
+    .bind(String(admin)).first<AdminState>();
+  if (current && current.expires_at > Date.now() && current.action !== 'idle') {
+    await saveState(env, {
+      ...current, chat_id: String(chat), menu_message_id: messageId, expires_at: Date.now() + stateTtl,
+    });
+    return;
+  }
+  await saveState(env, {
+    admin_id: String(admin), chat_id: String(chat), menu_message_id: messageId, action: 'idle',
+    entity_id: '', expected_input: '', temporary_data: '{}', expires_at: Date.now() + stateTtl,
+  });
+}
+
+async function show(env: Env, admin: number, chat: number, menu: Menu, messageId?: number) {
+  const payload = {
+    chat_id: chat, text: menu.text.slice(0, 3900),
+    reply_markup: { inline_keyboard: menu.rows },
+    disable_web_page_preview: true,
+  };
+  if (messageId) {
+    await telegram(env, 'editMessageText', { ...payload, message_id: messageId });
+    await rememberPanel(env, admin, chat, messageId);
+  } else {
+    const sent = await telegram(env, 'sendMessage', payload) as { message_id: number };
+    await rememberPanel(env, admin, chat, sent.message_id);
+  }
+}
+
+async function showInput(env: Env, admin: number, chat: number, messageId: number, action: string,
+  entity: string, expected: string, prompt: string, temporary: Record<string, unknown> = {}) {
+  await saveState(env, {
+    admin_id: String(admin), chat_id: String(chat), menu_message_id: messageId,
+    action, entity_id: entity, expected_input: expected, temporary_data: JSON.stringify(temporary),
+    expires_at: Date.now() + stateTtl,
+  });
+  await telegram(env, 'editMessageText', {
+    chat_id: chat, message_id: messageId, text: `${prompt}\n\nبرای لغو از دکمه زیر استفاده کنید.`,
+    reply_markup: { inline_keyboard: [[b('لغو', 'input:cancel')]] }, disable_web_page_preview: true,
+  });
+}
+
+function draftFrom(state: AdminState): Record<string, unknown> {
+  return json(state.temporary_data, {});
+}
+
+async function sendError(env: Env, admin: number, chat: number, messageId: number | undefined, callbackId: string | undefined, error: unknown) {
+  await clearState(env, admin).catch(() => undefined);
+  console.error(`Control Plane action failed (${error instanceof Error ? error.name : 'unknown'})`);
+  const menu = page('عملیات انجام نشد. مقدار را بررسی کنید یا صفحه را دوباره باز کنید؛ شاید مدیر دیگری تنظیمات را تغییر داده باشد.', [], 'home');
+  if (messageId) await show(env, admin, chat, menu, messageId).catch(() => undefined);
+  else await show(env, admin, chat, menu).catch(() => undefined);
+  if (callbackId) await telegram(env, 'answerCallbackQuery', { callback_query_id: callbackId, text: 'عملیات انجام نشد.' }).catch(() => undefined);
 }
 
 export async function bot(env: Env, input: unknown) {
   if (!input || typeof input !== 'object') return;
   const update = input as Update;
   const callback = update.callback_query;
-  const message = callback?.message ?? update.message;
-  const sender = callback?.from?.id ?? update.message?.from?.id;
-  if (!message || !sender || message.chat.type !== 'private' || message.chat.id !== sender || !admins(env).includes(sender)) {
-    if (callback?.id) await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id });
+  const inline = update.inline_query;
+  const sender = callback?.from.id ?? inline?.from.id ?? update.message?.from?.id;
+  if (!sender || !admins(env).includes(sender)) {
+    if (callback?.id) await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(() => undefined);
+    if (inline?.id) await telegram(env, 'answerInlineQuery', { inline_query_id: inline.id, results: [], cache_time: 1, is_personal: true }).catch(() => undefined);
     return;
   }
-  if (callback) {
-    await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(() => undefined);
-    if (/^(publish|restore):/.test(callback.data || '')) {
-      await telegram(env, 'editMessageReplyMarkup', {
-        chat_id: message.chat.id, message_id: message.message_id,
-        reply_markup: { inline_keyboard: [] },
-      }).catch(() => undefined);
-    }
+  if (update.update_id !== undefined) {
+    const claimed = await env.DB.prepare('INSERT OR IGNORE INTO telegram_updates (update_id, admin_id, processed_at) VALUES (?, ?, ?)')
+      .bind(update.update_id, String(sender), Date.now()).run();
+    if (claimed.meta.changes !== 1) return;
   }
-  let menu: Menu;
   try {
-    menu = await route(env, message.chat.id, callback?.data || message.text || 'home');
-  } catch {
-    menu = page('عملیات انجام نشد. مقدار، دسترسی سرویس یا وضعیت Workflow را بررسی کنید.', []);
-  }
-  const payload = {
-    chat_id: message.chat.id, text: menu.text.slice(0, 3900),
-    reply_markup: { inline_keyboard: menu.rows },
-  };
+  if (inline) return await answerInline(env, sender, inline);
   if (callback) {
-    await telegram(env, 'editMessageText', { ...payload, message_id: message.message_id });
-  } else {
-    await telegram(env, 'sendMessage', payload);
+    await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(error => {
+      console.error(`Telegram callback acknowledgement failed (${error instanceof Error ? error.name : 'unknown'})`);
+    });
+    if (!callback.message) {
+      await inlineAction(env, sender, callback);
+      return;
+    }
+    const msg = callback.message;
+    if (msg.chat.type !== 'private' || msg.chat.id !== sender) return;
+    try {
+      const state = await getState(env, sender);
+      const action = callback.data || 'home';
+      const campaignDraft = state?.action === 'campaign:open' &&
+        (action.startsWith('campaign:input:') || action.startsWith('campaign:save:'));
+      const preserved = action.startsWith('notice:draft:') || action.startsWith('subscription:draft:') ||
+        action === 'notice:preview' || campaignDraft;
+      if (!preserved && action !== 'input:cancel') await clearState(env, sender);
+      const menu = await route(env, sender, msg.chat.id, msg.message_id, action, preserved ? state : null);
+      if (menu) await show(env, sender, msg.chat.id, menu, msg.message_id);
+    } catch (error) { await sendError(env, sender, msg.chat.id, msg.message_id, callback.id, error); }
+    return;
+  }
+  const message = update.message;
+  if (!message || message.chat.type !== 'private' || message.chat.id !== sender || !message.text) return;
+  try {
+    const state = await getState(env, sender);
+    if (message.text.trim() === '/start' || message.text.trim().startsWith('/start@')) {
+      await clearState(env, sender);
+      const menu = await home(env);
+      await show(env, sender, message.chat.id, menu, state?.menu_message_id);
+      return;
+    }
+    if (state?.expected_input) {
+      try {
+        await handleInput(env, sender, message.chat.id, state, message.text);
+      } catch (error) {
+        console.error(`Control Plane input failed (${error instanceof Error ? error.name : 'unknown'})`);
+        await show(env, sender, message.chat.id,
+          page('مقدار پذیرفته نشد. آن را اصلاح کنید یا گفتگو را لغو کنید.', [[b('لغو', 'input:cancel')]], 'home'),
+          state.menu_message_id);
+      }
+      return;
+    }
+    await show(env, sender, message.chat.id,
+      page('برای باز کردن پنل مدیریتی /start را بفرستید.', [], 'home'));
+  } catch (error) { await sendError(env, sender, message.chat.id, undefined, undefined, error); }
+  } catch (error) {
+    if (update.update_id !== undefined) {
+      await env.DB.prepare('DELETE FROM telegram_updates WHERE update_id = ? AND admin_id = ?')
+        .bind(update.update_id, String(sender)).run().catch(() => undefined);
+    }
+    throw error;
   }
 }
 
-async function route(env: Env, chat: number, action: string): Promise<Menu> {
-  if (action === '/start' || action === '/panel' || action === 'home') {
-    return { text: '🖥 Ubique Control Panel', rows: [
-      [button('📢 تبلیغات', 'ads'), button('📱 برنامه', 'app')],
-      [button('📊 مانیتورینگ', 'monitor'), button('⚙️ سیستم', 'system')],
-    ] };
-  }
-  if (action === 'ads') return page('📢 Advertising', [
-    [button('📱 Android', 'ads:android'), button('🖥 Desktop', 'ads:desktop')],
-    [button('🎯 تبلیغات اختصاصی', 'campaigns'), button('📊 درآمد و عملکرد', 'adstats')],
-    [button('⚙️ تنظیمات عمومی', 'ads:general')],
-  ]);
-  if (action === 'app') return page('📱 Application', [
-    [button('🔄 نسخه‌ها و آپدیت', 'releases'), button('📣 اطلاعیه‌ها', 'announcements')],
-    [button('🚩 Feature Flags', 'flags'), button('🔗 لینک‌های پشتیبانی', 'links')],
-    [button('💬 Feedback', 'feedback'), button('🛠 Maintenance', 'maintenance')],
-  ]);
-  if (action === 'monitor') return page('📊 Monitoring', [
-    [button('👥 نشست‌های فعال', 'sessions'), button('📱 پلتفرم‌ها و نسخه‌ها', 'versions')],
-    [button('📢 عملکرد تبلیغات', 'adstats'), button('🐞 Crash Reports', 'crashes')],
-    [button('⚠️ خطاها', 'errors'), button('⚙️ تنظیمات', 'monitorSettings')],
-  ]);
-  if (action === 'system') return page('⚙️ System', [
-    [button('📦 Manifest', 'manifest'), button('📝 Draft', 'draft')],
-    [button('🚀 Publish', 'publish'), button('↩️ Rollback', 'rollback')],
-    [button('🐙 GitHub Actions', 'actions'), button('☁️ وضعیت سرویس', 'health')],
-  ]);
-  if (action === 'ads:android' || action === 'ads:desktop') return page('📢 Advertising',
-    placementNames.filter(name => name.startsWith(action.split(':')[1]))
-      .map(name => [button(labels[name], `placement:${name}`)]), 'ads');
-  if (action === 'adstats') return page(adsStats(await totals(env)), [[link('گزارش رسمی AADS',
-    'https://help.aads.com/en/article/how-to-download-daily-ad-unit-stats-in-xlsx-format-1xh9rx5/')]], 'ads');
-  if (['sessions', 'versions', 'errors'].includes(action)) {
-    const data = Object.entries(await totals(env));
-    const sessions = data.filter(([name]) => name.startsWith('session:'));
-    const errors = data.filter(([name]) => name.startsWith('adError:') || name === 'crash');
-    const count = sessions.reduce((sum, [, count]) => sum + count, 0);
-    const rows = action === 'errors' ? errors : sessions;
-    return page(action === 'sessions' ?
-      `نشست‌های مشاهده‌شده امروز (نمونه‌گیری‌شده): ${count || noData}\nآمار کاربران یکتا: ${noData}` :
-      rows.map(([k, v]) => `${k}: ${v}`).join('\n') || noData, [], 'monitor');
-  }
-  if (['feedback', 'crashes'].includes(action)) {
-    const prefix = action === 'feedback' ? 'feedback:' : 'crash:';
-    const list = await env.UBIQUE_KV.list({ prefix, limit: 6 });
-    const data = await Promise.all(list.keys.map(key => env.UBIQUE_KV.get<Record<string, string>>(key.name, 'json')));
-    const summary = data.flatMap(item => item ? [
-      `${item.platform} · ${item.version}\n${item.message ?? `${item.type}\n${item.stack}`}`,
-    ] : []).join('\n\n');
-    return page(`${summary || noData}${action === 'feedback' ? '\n/set feedback.enabled true' : ''}`, action == 'feedback' ? [[button('تغییر وضعیت', 'toggle:feedback')]] : [],
-      action === 'feedback' ? 'app' : 'monitor');
-  }
-  if (action === 'actions') {
-    const [flows, runs] = await Promise.all([
-      ensure<{ workflows: { id: number; name: string; state: string }[] }>(github(env, '/actions/workflows?per_page=20')),
-      ensure<{ workflow_runs: { id: number; name: string; status: string; conclusion: string | null }[] }>(
-        github(env, '/actions/runs?per_page=6')),
-    ]);
-    return page([
-      ...flows.workflows.filter(w => w.state === 'active').map(w => `${w.name} — ${w.id}`), '',
-      ...runs.workflow_runs.map(r => `${r.name}: ${r.conclusion || r.status}`), '',
-      '/run WORKFLOW_ID {"input":"value"}',
-    ].join('\n'), runs.workflow_runs.slice(0, 4).map(r =>
-      [link(`${r.name} · ${r.conclusion || r.status}`, `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${r.id}`)]), 'system');
-  }
-  if (action.startsWith('/run ')) {
-    const match = action.match(/^\/run (\d{1,15})(?: (.{2,2000}))?$/s);
-    if (!match) throw new Error();
-    const flow = await ensure<{ path: string; state: string }>(github(env, `/actions/workflows/${match[1]}`));
-    const runs = record(JSON.parse(match[2] || '{}'));
-    if (flow.state !== 'active' || flow.path.endsWith('/control-manifest.yml')) throw new Error();
-    if (flow.path.endsWith('/release.yml')) runs.publish_release = false;
-    const response = await github(env, `/actions/workflows/${match[1]}/dispatches`, 'POST', { ref: branch, inputs: runs });
-    if (!response.ok) throw new Error();
-    return page('درخواست Workflow دریافت شد.', [], 'actions');
-  }
-  const draft = validateDraft(await env.UBIQUE_KV.get<Draft>(draftKey, 'json') ?? draftDefaults(env));
-  if (action.startsWith('/set ')) {
-    const match = action.match(/^\/set ([\w. -]{1,100}?) (.+)$/s);
-    if (!match || match[2].length > 4000) throw new Error();
-    const path = match[1];
-    await env.UBIQUE_KV.put(draftKey, JSON.stringify(setValue(draft, path, match[2])));
-    return page('Draft ذخیره شد.', [[button('📝 پیش‌نمایش', 'draft')]], 'system');
-  }
-  if (action === 'manifest' || action === 'draft' || action === 'health' || action === 'rollback' || action === 'publish' ||
-      action.startsWith('publish:') || action.startsWith('rollback:') || action.startsWith('restore:')) {
-    const published = await env.UBIQUE_KV.get<Publication>(publishedKey, 'json');
-    const info = published ? `Revision ${published.manifest.revision}\n${published.manifest.publishedAt}` : noData;
-    const hash = (await digest(JSON.stringify(draft))).slice(0, 16);
-    const changed = !published || JSON.stringify(draft) !== JSON.stringify(removeMeta(published.manifest));
-    if (action === 'manifest' || action === 'health') return page(
-      `Worker و KV پاسخ می‌دهند.\n${info}\nDraft: ${changed ? 'منتشر نشده' : 'همگام'}`, [], 'system');
-    if (action === 'draft') return page(`📝 Draft · ${hash}\n${JSON.stringify(draft, null, 2).slice(0, 3520)}`,
-      [[button('🚀 Publish', 'publish')]], 'system');
-    if (action === 'publish') return page('انتشار همین Draft را تأیید می‌کنید؟',
-      [[button('تأیید انتشار', `publish:${hash}`)]], 'system');
-    if (action.startsWith('publish:')) {
-      if (action !== `publish:${hash}` || !changed) throw new Error();
-      await queuePublish(env, draft, chat);
-      return page('درخواست پذیرفته شد. نتیجه پس از Deploy و بررسی نسخهٔ عمومی ارسال می‌شود.',
-        [[button('🐙 وضعیت Workflow', 'actions')]], 'system');
+async function route(env: Env, admin: number, chat: number, messageId: number, action: string,
+  state: AdminState | null): Promise<Menu | null> {
+  if (action === 'input:cancel') {
+    if (state?.action === 'notice-draft') {
+      const data = draftFrom(state);
+      const item = data.announcement as AnnouncementDraft | undefined;
+      if (item) {
+        await saveState(env, {
+          ...state, expected_input: '',
+          temporary_data: JSON.stringify({ ...data, confirmPublish: false }),
+          expires_at: Date.now() + stateTtl,
+        });
+        return noticeDraftPage(item);
+      }
     }
-    const revisions = published?.history ?? [];
-    if (action === 'rollback') return page('Revision برای بازیابی', revisions.map(rev => [button(String(rev), `rollback:${rev}`)]), 'system');
-    const rev = Number(action.split(':')[1]);
-    if (!revisions.includes(rev)) throw new Error();
-    if (action.startsWith('rollback:')) return page(`بازگشت به Revision ${rev} با شمارهٔ انتشار جدید؟`,
-      [[button('تأیید Rollback', `restore:${rev}`)]], 'rollback');
-    const old = await env.UBIQUE_KV.get<Manifest>(revisionKey(rev), 'json');
-    if (!old) throw new Error();
-    await queuePublish(env, removeMeta(old), chat, rev);
-    return page('درخواست Rollback ثبت شد. نتیجهٔ انتشار جداگانه ارسال می‌شود.', [], 'system');
-  }
-  if (action.startsWith('toggle:') || action.startsWith('rotate:')) {
-    const [operation, target] = action.split(':');
-    if (target === 'ads') draft.ads.enabled = !draft.ads.enabled;
-    else if (target === 'feedback') draft.feedback.enabled = !draft.feedback.enabled;
-    else if (target === 'monitoring') draft.monitoring.enabled = !draft.monitoring.enabled;
-    else if (target === 'maintenance') draft.maintenance.enabled = !draft.maintenance.enabled;
-    else if (target === 'aads-android') draft.providers.aads.androidBanner = !draft.providers.aads.androidBanner;
-    else if (target === 'aads-desktop') draft.providers.aads.desktop = !draft.providers.aads.desktop;
-    else {
-      const name = target as PlacementName;
-      if (!placementNames.includes(name)) throw new Error();
-      const p = draft.ads.placements[name];
-      if (operation === 'rotate') {
-        const choices = allowedProviders[name];
-        const provider = choices[(choices.indexOf(p.priority[0]) + 1) % choices.length];
-        p.priority = provider === 'none' ? ['none'] : [provider, ...p.priority.filter(x => x !== provider)].slice(0, 3);
-      } else p.enabled = !p.enabled;
+    if (state?.action === 'subscription-draft') {
+      const item = draftFrom(state).subscription as ManagedSubscription | undefined;
+      if (item) {
+        await saveState(env, { ...state, expected_input: '', expires_at: Date.now() + stateTtl });
+        return subscriptionDraftPage(item);
+      }
     }
-    await env.UBIQUE_KV.put(draftKey, JSON.stringify(validateDraft(draft)));
-    if (target === 'ads' || target.startsWith('aads-')) return adsGeneral(draft);
-    if (target === 'feedback') return page(`Feedback: ${draft.feedback.enabled}`, [[button('تغییر وضعیت', 'toggle:feedback')]], 'app');
-    if (target === 'maintenance') return maintenance(draft);
-    if (target === 'monitoring') return monitoring(draft);
-    return placement(env, draft, target as PlacementName);
+    if (state?.action === 'campaign:open') {
+      const item = draftFrom(state).campaign as Campaign | undefined;
+      if (item) {
+        await saveState(env, { ...state, expected_input: '', expires_at: Date.now() + stateTtl });
+        return campaignDraftPage(item);
+      }
+    }
+    const prior = state?.action || 'home';
+    await clearState(env, admin);
+    return await route(env, admin, chat, messageId, prior.replace(/:(?:input|wait)$/g, ''), null) ?? home(env);
   }
-  if (action === 'ads:general') return adsGeneral(draft);
-  if (action === 'maintenance') return maintenance(draft);
-  if (action === 'monitorSettings') return monitoring(draft);
-  if (action.startsWith('placement:') && placementNames.includes(action.split(':')[1] as PlacementName)) {
-    return placement(env, draft, action.split(':')[1] as PlacementName);
+  if (action === 'home') return home(env);
+  if (action === 'ads') return adsPage(env);
+  if (action === 'ads:toggle') {
+    await updateManifest(env, d => { d.ads.enabled = !d.ads.enabled; return d; }, String(admin));
+    return adsPage(env);
   }
-  if (action === 'releases') {
-    const releases = await ensure<{ tag_name: string; html_url: string }[]>(github(env, '/releases?per_page=5'));
-    return page(`آخرین Release: ${releases[0]?.tag_name ?? noData}\nپیشنهادی: ${draft.update.recommended || noData}\nحداقل: ${draft.update.minimum || noData}\n/set update.recommended "26.11.9"\n/set update.minimum "26.11.9"`,
-      releases.slice(0, 3).map(r => [link(r.tag_name, r.html_url)]), 'app');
+  if (action.startsWith('placement:open:')) return placementPage(env, action.split(':')[2] as PlacementName);
+  if (action.startsWith('placement:toggle:')) {
+    const name = validPlacement(action.split(':')[2]);
+    await updateManifest(env, d => { d.ads.placements[name].enabled = !d.ads.placements[name].enabled; return d; }, String(admin));
+    return placementPage(env, name);
   }
-  if (action === 'announcements') return page(`${JSON.stringify(draft.announcements)}\n/set announcements [{"id":"news","title":"Title","message":"Text","endsAt":"2027-01-01T00:00:00Z"}]`, [], 'app');
-  if (action === 'flags') return page(`${JSON.stringify(draft.featureFlags)}\n/set featureFlags {"announcements":true,"directAds":true,"aads":true,"adivery":true}`, [], 'app');
-  if (action === 'links') return page(`${JSON.stringify(draft.supportLinks)}\n/set supportLinks {"Support":"https://example.com"}`, [], 'app');
-  if (action === 'campaigns') return page(`${Object.keys(draft.campaigns).join(', ') || noData}\n/set campaigns.my-ad {"title":"Title","description":"Text","imageUrl":"","targetUrl":"https://example.com","buttonText":"Open","platform":"android","placement":"androidBanner","startAt":"2026-01-01T00:00:00Z","endAt":"2027-01-01T00:00:00Z","enabled":true}`, [], 'ads');
-  return page('برای شروع /panel را بزنید.', []);
+  if (action.startsWith('placement:choose:')) {
+    const [, , name, field] = action.split(':');
+    const placement = validPlacement(name);
+    if (field !== 'primary' && field !== 'fallback') throw new Error('Invalid provider field');
+    const stateNow = await controlState(env);
+    if (field === 'fallback' && stateNow.manifest.ads.placements[placement].priority[0] === 'none')
+      return page('ابتدا یک Provider اصلی انتخاب کنید تا Fallback معنا داشته باشد.', [], `placement:open:${placement}`);
+    const options = field === 'primary'
+      ? allowedProviders[placement]
+      : allowedProviders[placement].filter(value => value !== stateNow.manifest.ads.placements[placement].priority[0]);
+    const rows = options.map(value => [b(
+      `${stateNow.manifest.ads.placements[placement].priority[field === 'primary' ? 0 : 1] === value ? '✅ ' : ''}${providerName[value]}`,
+      `placement:set:${placement}:${field}:${value}`,
+    )]);
+    return page(`${names[placement]}\nانتخاب ${field === 'primary' ? 'Provider اصلی' : 'Fallback'}:`, rows,
+      `placement:open:${placement}`);
+  }
+  if (action.startsWith('placement:set:')) {
+    const [, , name, field, rawProvider] = action.split(':');
+    const placement = validPlacement(name);
+    const provider = validProvider(rawProvider);
+    await updateManifest(env, d => {
+      const current = d.ads.placements[placement].priority;
+      if (!allowedProviders[placement].includes(provider)) throw new Error('Provider is not supported by this placement');
+      if (field === 'primary') {
+        const fallback = current[1];
+        d.ads.placements[placement].priority = provider === 'none' ? ['none'] :
+          fallback && fallback !== provider && allowedProviders[placement].includes(fallback)
+            ? [provider, fallback] : [provider];
+      } else {
+        if (provider === current[0]) throw new Error('Provider cannot fall back to itself');
+        d.ads.placements[placement].priority = provider === 'none' ? [current[0]] : [current[0], provider];
+      }
+      return d;
+    }, String(admin));
+    return placementPage(env, placement);
+  }
+  if (action.startsWith('placement:input:')) {
+    const [, , name, field] = action.split(':');
+    const placement = validPlacement(name);
+    if (!['cooldown', 'daily'].includes(field)) throw new Error('Invalid placement field');
+    await showInput(env, admin, chat, messageId, `placement:open:${placement}`, `${placement}:${field}`,
+      field === 'cooldown' ? 'عدد ثانیه (60 تا 86400)' : 'تعداد روزانه (1 تا 100)',
+      field === 'cooldown' ? `فاصله نمایش ${names[placement]} را به ثانیه بفرستید.` : `محدودیت روزانه ${names[placement]} را بفرستید.`);
+    return null;
+  }
+  if (action.startsWith('campaign:open:')) return campaignPage(env, validPlacement(action.split(':')[2]));
+  if (action.startsWith('campaign:input:')) {
+    const [, , name, field] = action.split(':');
+    const placement = validPlacement(name);
+    if (!['title', 'description', 'imageUrl', 'targetUrl', 'buttonText', 'startAt', 'endAt'].includes(field))
+      throw new Error('Invalid Direct campaign field');
+    const stateNow = await controlState(env);
+    const stored = state?.action === 'campaign:open' ? draftFrom(state) : {};
+    const priorDraft = stored.placement === placement ? stored.campaign as Campaign | undefined : undefined;
+    const id = stateNow.manifest.ads.placements[placement].campaign || campaignId(placement);
+    const current = stateNow.manifest.campaigns[id];
+    const draft: Campaign = priorDraft ?? current ?? {
+      title: '', description: '', imageUrl: '', targetUrl: '', buttonText: 'باز کردن',
+      platform: placement.startsWith('android') ? 'android' : 'desktop', placement,
+      startAt: new Date().toISOString(), endAt: '2100-01-01T00:00:00.000Z', enabled: false,
+    };
+    await showInput(env, admin, chat, messageId, `campaign:open:${placement}`, `${id}:${field}`, 'campaign',
+      `مقدار ${field} برای ${names[placement]} را ارسال کنید.`, { campaign: draft, placement });
+    return null;
+  }
+  if (action.startsWith('campaign:toggle:')) {
+    const placement = validPlacement(action.split(':')[2]);
+    const stateNow = await controlState(env);
+    const id = stateNow.manifest.ads.placements[placement].campaign;
+    if (!id || !stateNow.manifest.campaigns[id]) throw new Error('Direct campaign is not configured');
+    await updateManifest(env, d => {
+      d.campaigns[id].enabled = !d.campaigns[id].enabled;
+      return d;
+    }, String(admin));
+    return campaignPage(env, placement);
+  }
+  if (action.startsWith('campaign:save:')) {
+    if (!state || state.action !== 'campaign:open') throw new Error('Direct campaign draft expired');
+    const placement = validPlacement(action.split(':')[2]);
+    const data = draftFrom(state);
+    const campaign = data.campaign as Campaign | undefined;
+    const id = campaignId(placement);
+    if (!campaign || campaign.placement !== placement || !campaign.title || !campaign.targetUrl)
+      throw new Error('A title and target URL are required');
+    await updateManifest(env, d => {
+      d.campaigns[id] = campaign;
+      d.ads.placements[placement].campaign = id;
+      return d;
+    }, String(admin));
+    await clearState(env, admin);
+    return campaignPage(env, placement);
+  }
+  if (action.startsWith('notice:list')) return noticeList(env, Number(action.split(':')[2] || 0));
+  if (action === 'notice:new') {
+    const id = crypto.randomUUID();
+    await showInput(env, admin, chat, messageId, 'notice:title', id, 'title', 'عنوان اطلاعیه را ارسال کنید.');
+    return null;
+  }
+  if (action.startsWith('notice:edit:')) return noticePage(env, action.split(':')[2]);
+  if (action.startsWith('notice:field:')) {
+    const [, , id, field] = action.split(':');
+    const stateNow = await controlState(env);
+    if (!stateNow.manifest.announcements.some(item => item.id === id)) throw new Error('Announcement not found');
+    const prompts: Record<string, string> = {
+      title: 'عنوان جدید را ارسال کنید.', message: 'متن جدید را ارسال کنید.', link: 'لینک HTTPS را ارسال کنید؛ برای پاک کردن «خالی» بفرستید.',
+      endsAt: 'زمان انقضا را با ISO UTC بفرستید؛ برای بدون انقضا «خالی» بفرستید.',
+      wait: 'زمان انتظار بستن را بر حسب ثانیه (0 تا 60) ارسال کنید.',
+      minimumVersion: 'حداقل نسخه را بفرستید؛ برای پاک کردن «خالی» بفرستید.',
+      maximumVersion: 'حداکثر نسخه را بفرستید؛ برای پاک کردن «خالی» بفرستید.',
+    };
+    if (!prompts[field]) throw new Error('Invalid announcement field');
+    await showInput(env, admin, chat, messageId, `notice:edit:${id}`, `${id}:${field}`, 'announcement', prompts[field]);
+    return null;
+  }
+  if (action.startsWith('notice:toggle:')) {
+    const [, , id, field] = action.split(':');
+    await updateManifest(env, d => {
+      const item = findNotice(d, id);
+      if (field === 'enabled') item.enabled = !item.enabled;
+      else if (field === 'restrictClose') item.restrictClose = !item.restrictClose;
+      else if (field === 'display') item.display = item.display === 'both' ? 'popup' : item.display === 'popup' ? 'notification' : 'both';
+      else if (field === 'frequency') item.frequency = item.frequency === 'once' ? 'everyLaunch' : 'once';
+      else if (field === 'audience-cycle') {
+        const audiences: Announcement['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
+        item.audience = audiences[(audiences.indexOf(item.audience) + 1) % audiences.length];
+      }
+      else throw new Error('Invalid announcement option');
+      return d;
+    }, String(admin));
+    return noticePage(env, id);
+  }
+  if (action.startsWith('notice:draft:')) return noticeDraftAction(env, admin, action, state);
+  if (action === 'notice:preview') {
+    if (!state || state.action !== 'notice-draft') throw new Error('Announcement draft expired');
+    const data = draftFrom(state);
+    const item = data.announcement as AnnouncementDraft | undefined;
+    if (!item) throw new Error('Announcement draft is missing');
+    await saveState(env, {
+      ...state, temporary_data: JSON.stringify({ ...data, confirmPublish: true }), expected_input: '',
+      expires_at: Date.now() + stateTtl,
+    });
+    return page(noticeDraftPage(item).text,
+      [[b('✅ تایید و انتشار', 'notice:draft:publish'), b('ویرایش', 'notice:draft:back')]], 'notices');
+  }
+  if (action.startsWith('notice:delete:')) {
+    const id = action.split(':')[2];
+    return page('حذف این اطلاعیه را تایید می‌کنید؟', [[b('تایید حذف', `notice:delete-confirm:${id}`)]], `notice:edit:${id}`);
+  }
+  if (action.startsWith('notice:delete-confirm:')) {
+    const id = action.split(':')[2];
+    await updateManifest(env, d => { d.announcements = d.announcements.filter(item => item.id !== id); return d; }, String(admin));
+    return noticeList(env, 0);
+  }
+  if (action.startsWith('notice:resend:')) {
+    const original = (await controlState(env)).manifest.announcements.find(item => item.id === action.split(':')[2]);
+    if (!original) throw new Error('Announcement not found');
+    const copy = { ...original, id: crypto.randomUUID(), createdAt: new Date().toISOString(), enabled: false };
+    const stateDraft: AnnouncementDraft = copy;
+    await saveState(env, {
+      admin_id: String(admin), chat_id: String(chat), menu_message_id: messageId, action: 'notice-draft',
+      entity_id: copy.id, expected_input: '', temporary_data: JSON.stringify({ announcement: stateDraft }), expires_at: Date.now() + stateTtl,
+    });
+    return noticeDraftPage(stateDraft);
+  }
+  if (action === 'subscriptions') return subscriptionList(env, 0);
+  if (action.startsWith('subscription:list:')) return subscriptionList(env, Number(action.split(':')[2]));
+  if (action === 'subscription:new') {
+    const id = crypto.randomUUID();
+    await showInput(env, admin, chat, messageId, 'subscription:name', id, 'name', 'نام Subscription را ارسال کنید.');
+    return null;
+  }
+  if (action.startsWith('subscription:edit:')) return subscriptionPage(env, action.split(':')[2]);
+  if (action.startsWith('subscription:toggle:')) {
+    const id = action.split(':')[2];
+    await updateManifest(env, d => { findSubscription(d, id).enabled = !findSubscription(d, id).enabled; return d; }, String(admin));
+    return subscriptionPage(env, id);
+  }
+  if (action.startsWith('subscription:mode:')) {
+    const [, , id, mode] = action.split(':');
+    if (mode !== 'optional' && mode !== 'automatic') throw new Error('Invalid subscription mode');
+    await updateManifest(env, d => { findSubscription(d, id).mode = mode; return d; }, String(admin));
+    return subscriptionPage(env, id);
+  }
+  if (action.startsWith('subscription:audience:')) {
+    const [, , id, audience] = action.split(':');
+    const choices: ManagedSubscription['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
+    await updateManifest(env, d => {
+      const item = findSubscription(d, id);
+      if (audience === 'cycle') item.audience = choices[(choices.indexOf(item.audience) + 1) % choices.length];
+      else if (choices.includes(audience as ManagedSubscription['audience'])) item.audience = audience as ManagedSubscription['audience'];
+      else throw new Error('Invalid audience');
+      return d;
+    }, String(admin));
+    return subscriptionPage(env, id);
+  }
+  if (action.startsWith('subscription:field:')) {
+    const [, , id, field] = action.split(':');
+    if (!['name', 'url'].includes(field)) throw new Error('Invalid subscription field');
+    if (!(await controlState(env)).manifest.subscriptions.some(item => item.id === id)) throw new Error('Subscription not found');
+    await showInput(env, admin, chat, messageId, `subscription:edit:${id}`, `${id}:${field}`, 'subscription',
+      field === 'name' ? 'نام جدید Subscription را ارسال کنید.' : 'آدرس HTTPS جدید را ارسال کنید.');
+    return null;
+  }
+  if (action.startsWith('subscription:delete:')) {
+    const id = action.split(':')[2];
+    return page('حذف منبع مدیریتی را تایید می‌کنید؟ این کار پروفایل شخصی کاربران را حذف نمی‌کند.',
+      [[b('تایید حذف', `subscription:delete-confirm:${id}`)]], `subscription:edit:${id}`);
+  }
+  if (action.startsWith('subscription:delete-confirm:')) {
+    const id = action.split(':')[2];
+    await updateManifest(env, d => { d.subscriptions = d.subscriptions.filter(item => item.id !== id); return d; }, String(admin));
+    return subscriptionList(env, 0);
+  }
+  if (action.startsWith('subscription:draft:')) return subscriptionDraftAction(env, admin, action, state);
+  if (action === 'app') return appPage(env);
+  if (action === 'settings') return settingsPage(env);
+  if (action.startsWith('settings:toggle:')) {
+    const field = action.split(':')[2];
+    await updateManifest(env, d => {
+      if (field === 'ads') d.ads.enabled = !d.ads.enabled;
+      else if (field === 'analytics') d.monitoring.enabled = !d.monitoring.enabled;
+      else if (field === 'feedback') d.feedback.enabled = !d.feedback.enabled;
+      else if (field === 'crashReports') d.crashReports.enabled = !d.crashReports.enabled;
+      else if (field === 'maintenance') d.maintenance.enabled = !d.maintenance.enabled;
+      else if (field.startsWith('flag-')) {
+        const name = field.slice(5);
+        if (!consumedFeatureFlags.includes(name as typeof consumedFeatureFlags[number])) throw new Error('Unused feature flag');
+        d.featureFlags[name] = !d.featureFlags[name];
+      } else throw new Error('Invalid setting');
+      return d;
+    }, String(admin));
+    return field.startsWith('flag-') ? flagsPage(env) : settingsPage(env);
+  }
+  if (action.startsWith('settings:input:')) {
+    const field = action.split(':')[2];
+    if (!['syncIntervalMinutes', 'supportUrl', 'maintenanceMessage', 'recommended', 'minimum'].includes(field))
+      throw new Error('Invalid setting field');
+    const prompts: Record<string, string> = {
+      syncIntervalMinutes: 'فاصله Sync را بر حسب دقیقه (5 تا 360) ارسال کنید.',
+      supportUrl: 'آدرس HTTPS پشتیبانی را ارسال کنید.',
+      maintenanceMessage: 'متن اطلاعیه Maintenance را ارسال کنید.',
+      recommended: 'نسخه پیشنهادی را از Releaseهای موجود انتخاب کنید.',
+      minimum: 'حداقل نسخه را از Releaseهای موجود انتخاب کنید.',
+    };
+    if (field === 'recommended' || field === 'minimum') return releasePicker(env, field);
+    await showInput(env, admin, chat, messageId, 'settings', field, 'setting', prompts[field]);
+    return null;
+  }
+  if (action === 'flags') return flagsPage(env);
+  if (action === 'stats' || action.startsWith('stats:')) return statsPage(env, (action.split(':')[1] || 'today') as Period);
+  if (action === 'adstats' || action.startsWith('adstats:')) return adStatsPage(env, (action.split(':')[1] || 'today') as Period,
+    action.split(':')[2] as Provider | undefined);
+  if (action === 'notices') return noticeList(env, 0);
+  if (action === 'feedback') return feedbackPage(env, 0);
+  if (action.startsWith('feedback:page:')) return feedbackPage(env, Number(action.split(':')[2]));
+  if (action.startsWith('feedback:open:')) {
+    const item = await feedbackItem(env, action.split(':')[2]);
+    return item ? page(`Feedback · ${item.platform} · ${item.version}\n${dateText(item.created_at)}\nوضعیت: ${item.read_at ? 'خوانده‌شده' : 'خوانده‌نشده'}\n\n${item.message}`,
+      [[b('علامت‌گذاری خوانده‌شده', `feedback:read:${item.id}`), b('حذف', `feedback:delete:${item.id}`)]], 'feedback')
+      : page('Feedback پیدا نشد.', [], 'feedback');
+  }
+  if (action.startsWith('feedback:read:')) {
+    await setFeedbackRead(env, action.split(':')[2]);
+    return feedbackPage(env, 0);
+  }
+  if (action.startsWith('feedback:delete:')) {
+    const id = action.split(':')[2];
+    return page('حذف این بازخورد را تایید می‌کنید؟', [[b('تایید حذف', `feedback:delete-confirm:${id}`)]], 'feedback');
+  }
+  if (action.startsWith('feedback:delete-confirm:')) {
+    await deleteFeedback(env, action.split(':')[2]);
+    return feedbackPage(env, 0);
+  }
+  if (action === 'crashes') return crashPage(env, 0);
+  if (action.startsWith('crashes:page:')) return crashPage(env, Number(action.split(':')[2]));
+  if (action.startsWith('crashes:open:')) {
+    const item = await crashItem(env, action.split(':')[2]);
+    return item ? page(`Crash · ${item.platform} · ${item.version} · ×${item.occurrences}\n${dateText(item.first_seen)} — ${dateText(item.last_seen)}\n${item.error_type}\n\n${item.stack}`,
+      [[b('علامت‌گذاری خوانده‌شده', `crashes:read:${item.id}`)]], 'crashes')
+      : page('Crash پیدا نشد.', [], 'crashes');
+  }
+  if (action.startsWith('crashes:read:')) {
+    await setCrashRead(env, action.split(':')[2]);
+    return crashPage(env, 0);
+  }
+  if (action === 'revisions') return revisionsPage(env);
+  if (action.startsWith('revision:restore:')) {
+    const revision = Number(action.split(':')[2]);
+    return page(`بازگردانی Revision ${revision} با شماره جدید را تایید می‌کنید؟`,
+      [[b('تایید Rollback', `revision:confirm:${revision}`)]], 'revisions');
+  }
+  if (action.startsWith('revision:confirm:')) {
+    await restoreRevision(env, Number(action.split(':')[2]), String(admin));
+    return revisionsPage(env);
+  }
+  if (action === 'releases') return releasePage(env);
+  if (action === 'release:list') return releasePage(env);
+  if (action === 'release:recommended' || action === 'release:minimum') return releasePicker(env, action.split(':')[1]);
+  if (action.startsWith('release:set:')) {
+    const [, , field, encoded] = action.split(':');
+    const tag = decodeURIComponent(encoded);
+    const release = (await getReleases(env)).find(item => item.tag_name === tag && !item.draft && !item.prerelease);
+    if (!release) throw new Error('Stable Release not found');
+    const version = tag.replace(/^v/, '');
+    await updateManifest(env, d => { d.update[field as 'recommended' | 'minimum'] = version; return d; }, String(admin));
+    return releasePage(env);
+  }
+  if (action.startsWith('release:confirm-set:')) {
+    const [, , field, encoded] = action.split(':');
+    if (field !== 'recommended' && field !== 'minimum') throw new Error('Invalid release setting');
+    const tag = decodeURIComponent(encoded);
+    const release = (await getReleases(env)).find(item => item.tag_name === tag && !item.draft && !item.prerelease);
+    if (!release) throw new Error('Stable Release not found');
+    await updateManifest(env, d => { d.update[field] = tag.replace(/^v/, ''); return d; }, String(admin));
+    return releasePage(env);
+  }
+  if (action === 'workflow') return workflowPage(env);
+  if (action === 'workflow:confirm') return buildConfirm(env);
+  if (action.startsWith('workflow:run:')) {
+    const tag = decodeURIComponent(action.slice('workflow:run:'.length));
+    const release = (await getReleases(env)).find(item => item.tag_name === tag && !item.draft && !item.prerelease);
+    if (!release) throw new Error('Stable Release not found');
+    const response = await github(env, '/actions/workflows/release.yml/dispatches', 'POST', {
+      ref: 'master', inputs: { tag, publish_release: 'false' },
+    });
+    if (!response.ok) throw new Error(`GitHub Workflow HTTP ${response.status}`);
+    releaseCache.expires = 0;
+    return workflowPage(env, 'درخواست Build برای تگ موجود ثبت شد؛ هیچ Release یا Tag جدیدی ساخته نشد.');
+  }
+  if (action === 'monitor') return monitorPage(env);
+  if (action === 'health') return healthPage(env);
+  return home(env);
 }
 
-function adsGeneral(draft: Draft) {
-  return page(`تبلیغات: ${draft.ads.enabled}\nAADS Android: ${draft.providers.aads.androidBanner}\nAADS Desktop: ${draft.providers.aads.desktop}`, [
-    [button('تغییر وضعیت تبلیغات', 'toggle:ads')],
-    [button('AADS Android', 'toggle:aads-android'), button('AADS Desktop', 'toggle:aads-desktop')],
+function validPlacement(value: string | undefined): PlacementName {
+  if (!placementNames.includes(value as PlacementName)) throw new Error('Invalid ad placement');
+  return value as PlacementName;
+}
+function validProvider(value: string | undefined): Provider {
+  if (!['aads', 'adivery', 'direct', 'none'].includes(String(value))) throw new Error('Invalid ad provider');
+  return value as Provider;
+}
+function findNotice(draft: Draft, id: string) {
+  const item = draft.announcements.find(value => value.id === id);
+  if (!item) throw new Error('Announcement not found');
+  return item;
+}
+function findSubscription(draft: Draft, id: string) {
+  const item = draft.subscriptions.find(value => value.id === id);
+  if (!item) throw new Error('Subscription not found');
+  return item;
+}
+function campaignId(placement: PlacementName) { return `direct-${placement}`; }
+function maskedUrl(value: string) {
+  try { const url = new URL(value); return `${url.origin}/…`; } catch { return 'آدرس ثبت‌شده'; }
+}
+
+async function home(env: Env): Promise<Menu> {
+  const [users, ads, state, unread, crashes, releases] = await Promise.all([
+    userStats(env), adStats(env, 'today'), controlState(env), feedbackUnread(env), newCrashCount(env), getReleases(env).catch(() => []),
+  ]);
+  const revenue = revenueText(ads.revenue);
+  const impressionsByProvider = (['aads', 'adivery', 'direct'] as Provider[]).map(provider => {
+    const count = sum(ads.metrics.filter(item => item.provider === provider), 'adImpression');
+    return `${providerName[provider]}: ${state.manifest.monitoring.enabled ? formatNumber(count) : noData}`;
+  });
+  return { text: [
+    '🖥 Ubique Control Panel', '', '📊 کاربران',
+    `نصب‌های ثبت‌شده: ${formatNumber(users.total)}`,
+    `نصب جدید امروز: ${formatNumber(users.newToday)} (${percent(users.growthPercent)})`,
+    `کاربران فعال امروز: ${formatNumber(users.dau)}`,
+    '', '💰 تبلیغات',
+    `Impression بر اساس Client callback: ${impressionsByProvider.join(' · ')}`,
+    `درآمد تاییدشده امروز: ${revenue}`,
+    '', `📦 آخرین Release: ${releases.find(item => !item.draft && !item.prerelease)?.tag_name || noData}`,
+    `📣 پیام فعال: ${state.manifest.announcements.filter(item => item.enabled && (!item.endsAt || Date.parse(item.endsAt) > Date.now())).length}`,
+    `💬 Feedback خوانده‌نشده: ${formatNumber(unread)} · 🐞 Crash خوانده‌نشده: ${formatNumber(crashes)}`,
+    `🟢 Worker / D1: پاسخ‌گو · Revision ${state.manifest.revision}`,
+  ].join('\n'), rows: [
+    [b('📢 تبلیغات و پیام', 'ads'), b('🔗 اشتراک‌ها', 'subscriptions')],
+    [b('🚀 نسخه و انتشار', 'releases'), b('⚙️ تنظیمات', 'settings')],
+    [b('👥 آمار کاربران', 'stats:today'), b('💰 درآمد و عملکرد', 'adstats:today')],
+    [b('📨 اطلاعیه‌ها', 'notices'), b('💬 Feedback و Crash', 'monitor')],
+    [b('🔄 بروزرسانی آمار', 'home')],
+  ] };
+}
+
+async function adsPage(env: Env): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const stats = await adStats(env, 'today');
+  const activeNotices = manifest.announcements.filter(item => item.enabled && (!item.endsAt || Date.parse(item.endsAt) > Date.now()));
+  return page([
+    '📢 تبلیغات و پیام', '', `وضعیت کلی تبلیغات: ${manifest.ads.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    ...placementNames.map(name => {
+      const p = manifest.ads.placements[name];
+      const effective = manifest.ads.enabled && p.enabled && p.priority[0] !== 'none';
+      return `${effective ? '🟢' : '🔴'} ${names[name]} — ${providerName[p.priority[0]]}${p.priority[1] ? ` → ${providerName[p.priority[1]]}` : ''}`;
+    }), '', `📨 پیام فعال: ${activeNotices.length}`,
+    `Impression امروز: ${(['aads', 'adivery', 'direct'] as Provider[]).map(provider =>
+      `${providerName[provider]} ${manifest.monitoring.enabled
+        ? formatNumber(sum(stats.metrics.filter(item => item.provider === provider), 'adImpression')) : noData}`).join(' · ')}`,
+    `درآمد تاییدشده امروز: ${revenueText(stats.revenue)}`,
+  ].join('\n'), [
+    [b(`${manifest.ads.enabled ? '🟢' : '🔴'} تبلیغات کلی: ${manifest.ads.enabled ? 'فعال' : 'غیرفعال'}`, 'ads:toggle')],
+    ...placementNames.map(name => [b(`${manifest.ads.placements[name].enabled ? '🟢' : '🔴'} ${names[name]}`, `placement:open:${name}`)]),
+    [b('📨 ارسال پیام', 'notice:new'), b('📜 پیام‌ها', 'notices')],
+    [b('💰 درآمد و عملکرد', 'adstats:today')],
+  ], 'home');
+}
+
+async function placementPage(env: Env, name: PlacementName): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const placement = manifest.ads.placements[name];
+  const effective = manifest.ads.enabled && placement.enabled && placement.priority[0] !== 'none';
+  const stats = await adStats(env, 'today');
+  const providerMetrics = placement.priority.map(provider => {
+    if (provider === 'none') return '';
+    const matching = stats.metrics.filter(row => row.placement === name && row.provider === provider);
+    const count = (event: string) => sum(matching, event);
+    const measured = manifest.monitoring.enabled ? formatNumber(count('adRequest')) : noData;
+    const loaded = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(count('adLoaded'));
+    const shown = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(count('adImpression'));
+    return `${providerName[provider]}: request ${measured} · loaded ${loaded} · shown ${shown}`;
+  }).filter(Boolean);
+  const cooldown = name.endsWith('Interstitial');
+  const supported = placement.priority[0] === 'aads' && !name.startsWith('android')
+    ? 'AADS در Flutter فعلا فقط روی macOS تایید شده؛ در Windows و Linux از Fallback استفاده می‌شود.' : '';
+  const rows: Button[][] = [
+    [b(`${placement.enabled ? '🟢' : '🔴'} جایگاه ${placement.enabled ? 'فعال' : 'غیرفعال'}`, `placement:toggle:${name}`)],
+    [b(`Provider: ${providerName[placement.priority[0]]}`, `placement:choose:${name}:primary`),
+      b(`Fallback: ${providerName[placement.priority[1] || 'none']}`, `placement:choose:${name}:fallback`)],
+  ];
+  if (cooldown) rows.push([b(`⏱ فاصله: ${placement.cooldownSeconds}s`, `placement:input:${name}:cooldown`),
+    b(`حد روزانه: ${placement.dailyLimit}`, `placement:input:${name}:daily`)]);
+  rows.push([b('🎯 تنظیم محتوای Direct', `campaign:open:${name}`)]);
+  return page([
+    `📢 ${names[name]}`, '', `وضعیت تنظیم‌شده: ${placement.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `وضعیت موثر: ${effective ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `Provider: ${providerName[placement.priority[0]]}`,
+    `Fallback: ${providerName[placement.priority[1] || 'none']}`,
+    ...(cooldown ? [`فاصله نمایش: ${placement.cooldownSeconds} ثانیه`, `محدودیت روزانه: ${placement.dailyLimit}`] : []),
+    `آمار امروز به تفکیک Provider:`, ...providerMetrics,
+    manifest.monitoring.enabled
+      ? 'این اعداد از callbackهای Client می‌آیند و مستقل از Provider تایید نشده‌اند.'
+      : 'آمار Client در دسترس نیست؛ جمع‌آوری آن غیرفعال است.',
+    ...(supported ? ['', supported] : []),
+  ].join('\n'), rows, 'ads');
+}
+
+async function campaignPage(env: Env, placement: PlacementName): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const id = manifest.ads.placements[placement].campaign;
+  const campaign = id ? manifest.campaigns[id] : undefined;
+  if (!campaign) return page(`🎯 Direct Ad · ${names[placement]}\nبرای Direct این جایگاه هنوز محتوایی ثبت نشده است.`,
+    [[b('ایجاد محتوای Direct', `campaign:input:${placement}:title`)]], `placement:open:${placement}`);
+  const fields: [string, string][] = [
+    ['title', 'عنوان'], ['description', 'توضیحات'], ['imageUrl', 'Image URL'],
+    ['targetUrl', 'Target URL'], ['buttonText', 'متن دکمه'], ['startAt', 'زمان شروع'], ['endAt', 'تاریخ انقضا'],
+  ];
+  return page([
+    `🎯 Direct Ad · ${names[placement]}`, '', `وضعیت: ${campaign.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `عنوان: ${campaign.title || noData}`, `توضیحات: ${campaign.description || noData}`,
+    `Image URL: ${campaign.imageUrl ? maskedUrl(campaign.imageUrl) : noData}`,
+    `Target URL: ${maskedUrl(campaign.targetUrl)}`, `متن دکمه: ${campaign.buttonText}`,
+    `شروع: ${dateText(campaign.startAt)} · انقضا: ${dateText(campaign.endAt)}`,
+  ].join('\n'), [
+    [b(`${campaign.enabled ? '🟢' : '🔴'} Direct Ad`, `campaign:toggle:${placement}`)],
+    ...fields.map(([field, label]) => [b(`✏️ ${label}`, `campaign:input:${placement}:${field}`)]),
+  ], `placement:open:${placement}`);
+}
+
+function campaignDraftPage(campaign: Campaign): Menu {
+  const fields: [string, string][] = [
+    ['title', 'عنوان'], ['description', 'توضیحات'], ['imageUrl', 'Image URL'],
+    ['targetUrl', 'Target URL'], ['buttonText', 'متن دکمه'], ['startAt', 'زمان شروع'], ['endAt', 'تاریخ انقضا'],
+  ];
+  const rows: Button[][] = fields.map(([field, label]) => [b(`✏️ ${label}`, `campaign:input:${campaign.placement}:${field}`)]);
+  if (campaign.title && campaign.targetUrl) rows.push([b('✅ ذخیره Direct Ad', `campaign:save:${campaign.placement}`)]);
+  return page(`🎯 پیش‌نویس Direct Ad · ${names[campaign.placement]}\n\nعنوان: ${campaign.title || noData}\nTarget URL: ${campaign.targetUrl ? maskedUrl(campaign.targetUrl) : noData}`,
+    rows, `placement:open:${campaign.placement}`);
+}
+
+async function noticeList(env: Env, offset: number): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const items = manifest.announcements.slice(offset, offset + 8);
+  const rows: Button[][] = items.map(item => [b(`${item.enabled ? '🟢' : '🔴'} ${item.title}`, `notice:edit:${item.id}`)]);
+  rows.push([b('➕ اطلاعیه جدید', 'notice:new')]);
+  rows.push([inlineButton('🔎 جستجوی اطلاعیه‌ها', 'notice ')]);
+  if (offset > 0) rows.push([b('‹ قبلی', `notice:list:${Math.max(0, offset - 8)}`)]);
+  if (offset + 8 < manifest.announcements.length) rows.push([b('بعدی ›', `notice:list:${offset + 8}`)]);
+  return page(`📨 اطلاعیه‌ها\n\nفعال: ${manifest.announcements.filter(item => item.enabled).length} · کل: ${manifest.announcements.length}`,
+    rows, 'ads');
+}
+
+async function noticePage(env: Env, id: string): Promise<Menu> {
+  const item = (await controlState(env)).manifest.announcements.find(value => value.id === id);
+  if (!item) throw new Error('Announcement not found');
+  const rows: Button[][] = [
+    [b(`${item.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`, `notice:toggle:${id}:enabled`)],
+    [b(`نمایش: ${item.display}`, `notice:toggle:${id}:display`), b(`Frequency: ${item.frequency}`, `notice:toggle:${id}:frequency`)],
+  ];
+  if (item.display !== 'notification') rows.push([b(`${item.restrictClose ? '🟢' : '🔴'} محدودیت بستن · ${item.waitSeconds}s`, `notice:toggle:${id}:restrictClose`)]);
+  rows.push([b(`📱 مخاطبان: ${item.audience}`, `notice:toggle:${id}:audience-cycle`)]);
+  rows.push(...[
+    ['title', 'عنوان'], ['message', 'متن'], ['link', 'لینک'], ['endsAt', 'انقضا'], ['wait', 'زمان انتظار'],
+    ['minimumVersion', 'حداقل نسخه'], ['maximumVersion', 'حداکثر نسخه'],
+  ].map(([field, label]) => [b(`✏️ ${label}`, `notice:field:${id}:${field}`)]));
+  rows.push([b('🗑 حذف', `notice:delete:${id}`), b('🔁 ارسال مجدد', `notice:resend:${id}`)]);
+  return page([
+    `📨 ${item.title}`, '', item.message, '', `وضعیت: ${item.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `نوع نمایش: ${item.display} · Frequency: ${item.frequency}`,
+    `Restrict Close: ${item.restrictClose && item.display !== 'notification' ? `فعال · ${item.waitSeconds}s` : 'غیرفعال'}`,
+    `مخاطب: ${item.audience}`, `نسخه: ${item.minimumVersion || 'بدون حداقل'} — ${item.maximumVersion || 'بدون حداکثر'}`,
+    `انقضا: ${item.endsAt ? dateText(item.endsAt) : 'بدون انقضا'}`,
+    'Notification به‌صورت اعلان سیستم‌عامل هنگام اجرای برنامه نمایش داده می‌شود؛ بدون Push Service، هنگام بسته بودن کامل برنامه تحویل نمی‌شود.',
+  ].join('\n'), rows, 'notices');
+}
+
+function noticeDraftPage(item: AnnouncementDraft): Menu {
+  const display = item.display || 'both';
+  const restrictClose = item.restrictClose ?? true;
+  const waitSeconds = item.waitSeconds ?? 8;
+  return page([
+    '📨 پیش‌نمایش اطلاعیه', '', `عنوان: ${item.title}`, '', `متن:\n${item.message}`,
+    '', `نوع نمایش: ${display}`, `Restrict Close: ${display === 'notification' ? 'نمایش داده نمی‌شود' : restrictClose ? `فعال · ${waitSeconds}s` : 'غیرفعال'}`,
+    `مخاطب: ${item.audience || 'all'} · نمایش: ${item.frequency || 'once'}`,
+    `انقضا: ${item.endsAt || 'بدون انقضا'}`,
+    'Notification فقط هنگام اجرای برنامه می‌رسد؛ برای حالت بسته Push Service نداریم.',
+  ].join('\n'), [
+    [b(`نوع نمایش: ${display}`, `notice:draft:display`), b(`مخاطب: ${item.audience || 'all'}`, 'notice:draft:audience')],
+    ...(display === 'notification' ? [] : [[b(`Restrict Close ${restrictClose ? '🟢' : '🔴'}`, 'notice:draft:restrict')],
+      [b(`⏱ زمان انتظار: ${waitSeconds}s`, 'notice:draft:wait')]]),
+    [b(`Frequency: ${item.frequency || 'once'}`, 'notice:draft:frequency')],
+    [b('✏️ عنوان', 'notice:draft:title'), b('✏️ متن', 'notice:draft:message')],
+    [b(item.enabled ? '🟢 اطلاعیه فعال' : '🔴 اطلاعیه غیرفعال', 'notice:draft:enabled')],
+    [b('حداقل نسخه', 'notice:draft:minimumVersion'), b('حداکثر نسخه', 'notice:draft:maximumVersion')],
+    [b('📅 تاریخ انقضا', 'notice:draft:endsAt'), b('🔗 لینک', 'notice:draft:link')],
+    [b('👁 پیش‌نمایش و تایید انتشار', 'notice:preview')],
+  ], 'notices');
+}
+
+async function noticeDraftAction(env: Env, admin: number, action: string, state: AdminState | null): Promise<Menu | null> {
+  if (!state || state.action !== 'notice-draft') throw new Error('Announcement draft expired');
+  const data = draftFrom(state);
+  const item = data.announcement as AnnouncementDraft | undefined;
+  if (!item) throw new Error('Announcement draft is missing');
+  const field = action.slice('notice:draft:'.length);
+  if (field === 'back') {
+    await saveState(env, {
+      ...state, expected_input: '', temporary_data: JSON.stringify({ ...data, confirmPublish: false }),
+      expires_at: Date.now() + stateTtl,
+    });
+    return noticeDraftPage(item);
+  }
+  if (field === 'publish') {
+    if (data.confirmPublish !== true) throw new Error('Announcement publish confirmation is required');
+    const announcement = { ...item, createdAt: item.createdAt || new Date().toISOString() } as Announcement;
+    await updateManifest(env, d => {
+      if (d.announcements.length >= 32) throw new Error('Announcement limit reached');
+      d.announcements.push(announcement);
+      return d;
+    }, String(admin));
+    await clearState(env, admin);
+    return page(`اطلاعیه منتشر شد. Revision جدید ثبت شد.`, [[b('مشاهده اطلاعیه', `notice:edit:${announcement.id}`)]], 'notices');
+  }
+  if (field === 'display') item.display = item.display === 'notification' ? 'popup' : item.display === 'popup' ? 'both' : 'notification';
+  else if (field === 'enabled') item.enabled = !item.enabled;
+  else if (field === 'restrict') item.restrictClose = !item.restrictClose;
+  else if (field === 'frequency') item.frequency = item.frequency === 'once' ? 'everyLaunch' : 'once';
+  else if (field === 'audience') {
+    const options: Announcement['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
+    item.audience = options[(options.indexOf(item.audience || 'all') + 1) % options.length];
+  } else if (field === 'wait') {
+    await saveState(env, { ...state, expected_input: 'notice-draft-wait', expires_at: Date.now() + stateTtl });
+    return page(`زمان انتظار فعلی: ${item.waitSeconds ?? 8}s\nعدد جدید بین 0 تا 60 ثانیه را ارسال کنید.`, [[b('لغو', 'input:cancel')]], 'notices');
+  } else if (['title', 'message', 'endsAt', 'link', 'minimumVersion', 'maximumVersion'].includes(field)) {
+    await saveState(env, { ...state, expected_input: `notice-draft-${field}`, expires_at: Date.now() + stateTtl });
+    return page(`مقدار جدید برای ${field} را در پیام بعدی ارسال کنید.`, [[b('لغو', 'input:cancel')]], 'notices');
+  } else throw new Error('Invalid announcement draft option');
+  await saveState(env, { ...state, temporary_data: JSON.stringify({ ...data, announcement: item }), expected_input: '', expires_at: Date.now() + stateTtl });
+  return noticeDraftPage(item);
+}
+
+async function subscriptionList(env: Env, offset: number): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const items = manifest.subscriptions.slice(offset, offset + 8);
+  const rows: Button[][] = items.map(item => [b(`${item.enabled ? '🟢' : '🔴'} ${item.name} — ${item.mode === 'automatic' ? 'خودکار' : 'اختیاری'}`,
+    `subscription:edit:${item.id}`)]);
+  rows.push([b('➕ افزودن Subscription URL', 'subscription:new')]);
+  rows.push([inlineButton('🔎 جستجوی منابع', 'subscription ')]);
+  if (offset > 0) rows.push([b('‹ قبلی', `subscription:list:${Math.max(0, offset - 8)}`)]);
+  if (offset + 8 < manifest.subscriptions.length) rows.push([b('بعدی ›', `subscription:list:${offset + 8}`)]);
+  return page(`🔗 مدیریت Subscription\n\nتعداد منابع: ${manifest.subscriptions.length}\nمنابع فعال: ${manifest.subscriptions.filter(item => item.enabled).length}`,
+    rows, 'home');
+}
+
+async function subscriptionPage(env: Env, id: string): Promise<Menu> {
+  const item = (await controlState(env)).manifest.subscriptions.find(value => value.id === id);
+  if (!item) throw new Error('Subscription not found');
+  return page([
+    `🔗 ${item.name}`, '', `وضعیت: ${item.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `URL: ${maskedUrl(item.url)}`, `نحوه افزودن: ${item.mode === 'automatic' ? 'Automatic (رضایت کاربر لازم است)' : 'Optional'}`,
+    `مخاطبان: ${item.audience}`,
+  ].join('\n'), [
+    [b(`${item.enabled ? '🟢' : '🔴'} فعال`, `subscription:toggle:${id}`)],
+    [b(`افزودن: ${item.mode === 'optional' ? 'اختیاری' : 'خودکار'}`, `subscription:mode:${id}:${item.mode === 'optional' ? 'automatic' : 'optional'}`)],
+    [b('✏️ نام', `subscription:field:${id}:name`), b('✏️ URL', `subscription:field:${id}:url`)],
+    [b(`📱 مخاطب: ${item.audience}`, `subscription:audience:${id}:cycle`)],
+    [b('🗑 حذف منبع مدیریتی', `subscription:delete:${id}`)],
+  ], 'subscriptions');
+}
+
+async function subscriptionDraftAction(env: Env, admin: number, action: string, state: AdminState | null): Promise<Menu | null> {
+  if (!state || state.action !== 'subscription-draft') throw new Error('Subscription draft expired');
+  const data = draftFrom(state);
+  const item = data.subscription as ManagedSubscription | undefined;
+  if (!item) throw new Error('Subscription draft is missing');
+  const field = action.slice('subscription:draft:'.length);
+  if (field === 'mode') item.mode = item.mode === 'optional' ? 'automatic' : 'optional';
+  else if (field === 'audience') {
+    const choices: ManagedSubscription['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
+    item.audience = choices[(choices.indexOf(item.audience) + 1) % choices.length];
+  } else if (field === 'publish') {
+    await updateManifest(env, d => { d.subscriptions.push(item); return d; }, String(admin));
+    await clearState(env, admin);
+    return page('Subscription URL ذخیره و در Manifest منتشر شد.', [[b('مشاهده منبع', `subscription:edit:${item.id}`)]], 'subscriptions');
+  } else if (field === 'name' || field === 'url') {
+    await saveState(env, { ...state, expected_input: `subscription-draft-${field}`, expires_at: Date.now() + stateTtl });
+    return page(`${field === 'name' ? 'نام' : 'URL'} جدید را ارسال کنید.`, [[b('لغو', 'input:cancel')]], 'subscriptions');
+  } else throw new Error('Invalid subscription draft option');
+  await saveState(env, { ...state, temporary_data: JSON.stringify({ ...data, subscription: item }), expected_input: '', expires_at: Date.now() + stateTtl });
+  return subscriptionDraftPage(item);
+}
+
+function subscriptionDraftPage(item: ManagedSubscription): Menu {
+  return page(`🔗 پیش‌نمایش Subscription\n\nنام: ${item.name}\nURL: ${maskedUrl(item.url)}\nنحوه افزودن: ${item.mode}\nمخاطبان: ${item.audience}`,
+    [[b('✏️ نام', 'subscription:draft:name'), b('✏️ URL', 'subscription:draft:url')],
+      [b(`حالت: ${item.mode}`, 'subscription:draft:mode')], [b(`مخاطب: ${item.audience}`, 'subscription:draft:audience')],
+      [b('✅ تایید و انتشار', 'subscription:draft:publish')]], 'subscriptions');
+}
+
+async function appPage(env: Env): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const releases = await getReleases(env).catch(() => []);
+  const latest = releases.find(item => !item.draft && !item.prerelease);
+  return page([
+    '📱 برنامه', '', `آخرین Release: ${latest?.tag_name || noData}`,
+    `نسخه پیشنهادی: ${manifest.update.recommended || noData}`,
+    `حداقل نسخه: ${manifest.update.minimum || noData}`,
+    `اطلاعیه فعال: ${manifest.announcements.filter(item => item.enabled).length}`,
+    `Managed Subscription: ${manifest.subscriptions.filter(item => item.enabled).length}`,
+  ].join('\n'), [
+    [b('🚀 نسخه و انتشار', 'releases'), b('📨 اطلاعیه‌ها', 'notices')],
+    [b('🔗 اشتراک‌ها', 'subscriptions'), b('🚩 Feature Flags', 'flags')],
+    [b('⚙️ تنظیمات', 'settings')],
+  ], 'home');
+}
+
+async function settingsPage(env: Env): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  const support = manifest.supportLinks.GitHub || noData;
+  return page([
+    '⚙️ تنظیمات Ubique', '', `Analytics: ${manifest.monitoring.enabled ? '🟢 فعال' : '🔴 غیرفعال'} (با رضایت کاربر)` ,
+    `Feedback: ${manifest.feedback.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `Crash Reports: ${manifest.crashReports.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `Maintenance: ${manifest.maintenance.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `فاصله Sync: ${manifest.syncIntervalMinutes} دقیقه`, `لینک پشتیبانی: ${support}`,
+    manifest.maintenance.message ? `متن Maintenance: ${manifest.maintenance.message}` : '',
+  ].filter(Boolean).join('\n'), [
+    [b(`${manifest.monitoring.enabled ? '🟢' : '🔴'} Analytics`, 'settings:toggle:analytics'),
+      b(`${manifest.feedback.enabled ? '🟢' : '🔴'} Feedback`, 'settings:toggle:feedback')],
+    [b(`${manifest.crashReports.enabled ? '🟢' : '🔴'} Crash Reports`, 'settings:toggle:crashReports'),
+      b(`${manifest.maintenance.enabled ? '🟢' : '🔴'} Maintenance`, 'settings:toggle:maintenance')],
+    [b(`⏱ Sync: ${manifest.syncIntervalMinutes} دقیقه`, 'settings:input:syncIntervalMinutes')],
+    [b('🔗 لینک پشتیبانی', 'settings:input:supportUrl'), b('📝 متن Maintenance', 'settings:input:maintenanceMessage')],
+    [b('🚩 Feature Flags', 'flags')], [b('💬 Feedback و Crash', 'monitor')],
+    [b('↩️ تاریخچه تنظیمات', 'revisions')],
+  ], 'home');
+}
+
+async function flagsPage(env: Env): Promise<Menu> {
+  const { manifest } = await controlState(env);
+  return page(`🚩 Feature Flags\n\n${consumedFeatureFlags.map(flag => `${manifest.featureFlags[flag] !== false ? '🟢' : '🔴'} ${flag}`).join('\n')}`,
+    consumedFeatureFlags.map(flag => [b(`${manifest.featureFlags[flag] !== false ? '🟢' : '🔴'} ${flag}`, `settings:toggle:flag-${flag}`)]), 'settings');
+}
+
+async function statsPage(env: Env, period: Period): Promise<Menu> {
+  if (!['today', '7d', '30d'].includes(period)) throw new Error('Invalid analytics period');
+  const data = await userStats(env, period);
+  const platformLabels: Record<string, string> = { android: '📱 Android', windows: '🖥 Windows', linux: '🐧 Linux', macos: '🍎 macOS' };
+  const lines = [
+    '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده: ${formatNumber(data.total)}`,
+    `نصب جدید امروز (تا این لحظه): ${formatNumber(data.newToday)}`,
+    `نصب جدید دیروز (روز کامل): ${formatNumber(data.newYesterday)}`,
+    `نصب دیروز تا همین ساعت: ${formatNumber(data.newYesterdayToNow)}`,
+    `رشد تا همین ساعت: ${percent(data.growthPercent)}`,
+    `فعال در بازه ${period === 'today' ? 'امروز' : period === '7d' ? '7 روز' : '30 روز'}: ${formatNumber(data.activeInPeriod)}`,
+    `DAU: ${formatNumber(data.dau)} · WAU: ${formatNumber(data.wau)} · MAU: ${formatNumber(data.mau)}`,
+    '', 'توزیع نصب‌های ثبت‌شده:',
+    ...data.platforms.map(item => `${platformLabels[item.platform] || item.platform}: ${formatNumber(item.count)}`),
+    '', 'نسخه‌ها:', ...data.versions.map(item => `${item.version}: ${formatNumber(item.count)}`),
+    '', 'هر نصب شناسه تصادفی پایدار دارد؛ شمارش معادل تعداد انسان‌ها نیست و فقط پس از رضایت Analytics ثبت می‌شود.',
+  ];
+  return page(lines.join('\n'), [
+    [b('✅ امروز', 'stats:today'), b('7 روز', 'stats:7d'), b('30 روز', 'stats:30d')],
+    [b('🔄 بروزرسانی', `stats:${period}`)],
+  ], 'home');
+}
+
+async function adStatsPage(env: Env, period: Period, selectedProvider?: Provider): Promise<Menu> {
+  if (!['today', '7d', '30d'].includes(period)) throw new Error('Invalid analytics period');
+  const [{ manifest }, data] = await Promise.all([controlState(env), adStats(env, period)]);
+  const providers = selectedProvider ? [selectedProvider] : ['aads', 'adivery', 'direct'] as Provider[];
+  const pct = (numerator: number, denominator: number) => denominator ? `${(numerator * 100 / denominator).toFixed(1)}%` : noData;
+  const details = providers.map(provider => {
+    const sourceRows = data.metrics.filter(item => item.provider === provider);
+    const count = (event: string) => sum(sourceRows, event);
+    const requests = count('adRequest');
+    const loaded = count('adLoaded');
+    const impressions = count('adImpression');
+    const revenue = revenueText(data.revenue.filter(item => item.provider === provider));
+    const requestsText = manifest.monitoring.enabled ? formatNumber(requests) : noData;
+    const loadedText = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(loaded);
+    const impressionsText = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(impressions);
+    const errorsText = manifest.monitoring.enabled ? formatNumber(count('adError')) : noData;
+    const clicksText = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(count('adClick'));
+    return [
+      `━━ ${providerName[provider]} ━━`,
+      `درآمد تاییدشده: ${revenue}`,
+      `Requests: ${requestsText} · Loaded: ${loadedText}`,
+      `Impressions: ${impressionsText}`,
+      `Errors: ${errorsText} · No Fill: داده قابل اتکا در SDK موجود نیست · Clicks: ${clicksText}`,
+      provider === 'aads' ? 'Fill/Show Rate: unavailable؛ بارگذاری WebView معادل نمایش تبلیغ نیست.'
+        : `Fill Rate: ${pct(loaded, requests)} · Show Rate: ${pct(impressions, loaded)}`,
+      ...placementNames.map(name => {
+        const part = sourceRows.filter(item => item.placement === name);
+        return `${names[name]}: request ${manifest.monitoring.enabled ? sum(part, 'adRequest') : noData} · loaded ${provider === 'aads' || !manifest.monitoring.enabled ? noData : sum(part, 'adLoaded')} · shown ${provider === 'aads' || !manifest.monitoring.enabled ? noData : sum(part, 'adImpression')}`;
+      }),
+    ].join('\n');
+  });
+  return page([
+    '💰 درآمد و عملکرد', '', `بازه: ${period === 'today' ? 'امروز' : period === '7d' ? '7 روز' : '30 روز'}`,
+    manifest.monitoring.enabled
+      ? 'Performance از Client callbackهاست و تایید مستقل Provider محسوب نمی‌شود.'
+      : 'Performance unavailable است؛ جمع‌آوری آمار Client در تنظیمات غیرفعال است.',
+    'Revenue فقط از داده Provider API نمایش داده می‌شود؛ داده AADS/Adivery فعلا در دسترس نیست.',
+    '', ...details,
+  ].join('\n'), [
+    [b('✅ امروز', 'adstats:today'), b('7 روز', 'adstats:7d'), b('30 روز', 'adstats:30d')],
+    [b('همه', `adstats:${period}`), ...(['aads', 'adivery', 'direct'] as Provider[]).map(provider => b(providerName[provider], `adstats:${period}:${provider}`))],
+    [b('🔄 بروزرسانی', `adstats:${period}${selectedProvider ? `:${selectedProvider}` : ''}`)],
   ], 'ads');
 }
-
-function maintenance(draft: Draft) {
-  return page(`Maintenance: ${draft.maintenance.enabled}\n${draft.maintenance.message}\n/set maintenance.message "متن اطلاعیه"`,
-    [[button('تغییر وضعیت', 'toggle:maintenance')]], 'app');
+function sum(rows: { event_name: string; count: number }[], event: string) { return rows.filter(row => row.event_name === event).reduce((total, row) => total + row.count, 0); }
+function revenueText(rows: { provider: string; currency: string; amount_minor: number }[]) {
+  return rows.length ? rows.map(item => `${providerName[item.provider as Provider] || item.provider}: ${(item.amount_minor / 100).toFixed(2)} ${item.currency}`).join(' · ') : noData;
 }
 
-function monitoring(draft: Draft) {
-  return page(`Monitoring: ${draft.monitoring.enabled}\nSample rate: ${draft.monitoring.sampleRate}\n/set monitoring.sampleRate 0.25`,
-    [[button('تغییر وضعیت', 'toggle:monitoring')]], 'monitor');
+async function feedbackPage(env: Env, offset: number): Promise<Menu> {
+  const rows = await feedbackList(env, offset);
+  const buttons = rows.map(item => [b(`${item.read_at ? '⚪' : '🟢'} ${item.platform} · ${item.version} · ${dateText(item.created_at)}`,
+    `feedback:open:${item.id}`)]);
+  if (offset > 0) buttons.push([b('‹ قبلی', `feedback:page:${Math.max(0, offset - 8)}`)]);
+  if (rows.length === 8) buttons.push([b('بعدی ›', `feedback:page:${offset + 8}`)]);
+  buttons.push([inlineButton('🔎 جستجوی Feedback', 'feedback ')]);
+  return page(`💬 Feedback\nخوانده‌نشده: ${await feedbackUnread(env)}\n\nبرای جزئیات یک مورد را انتخاب کنید.`, buttons, 'monitor');
 }
 
-async function placement(env: Env, draft: Draft, name: PlacementName) {
-  const p = draft.ads.placements[name];
-  const prefix = `ads.placements.${name}`;
-  return page(`${labels[name]} · ${p.enabled ? 'فعال' : 'غیرفعال'}\nProvider: ${p.priority[0]}\nFallback: ${p.priority.slice(1).join(', ') || 'none'}\nCooldown: ${p.cooldownSeconds}s · Daily Limit: ${p.dailyLimit}\nCampaign: ${p.campaign || 'none'}\n${adsStats(await totals(env), name)}\n\n/set ${prefix}.priority ${JSON.stringify(p.priority)}\n/set ${prefix}.cooldownSeconds ${p.cooldownSeconds}\n/set ${prefix}.dailyLimit ${p.dailyLimit}\n/set ${prefix}.campaign "${p.campaign}"`, [
-    [button('تغییر وضعیت', `toggle:${name}`), button('تغییر Provider', `rotate:${name}`)],
-  ], name.startsWith('android') ? 'ads:android' : 'ads:desktop');
+async function crashPage(env: Env, offset: number): Promise<Menu> {
+  const rows = await crashList(env, offset);
+  const buttons = rows.map(item => [b(`${item.read_at ? '⚪' : '🟠'} ${item.platform} · ${item.version} · ${item.error_type} ×${item.occurrences}`,
+    `crashes:open:${item.id}`)]);
+  if (offset > 0) buttons.push([b('‹ قبلی', `crashes:page:${Math.max(0, offset - 8)}`)]);
+  if (rows.length === 8) buttons.push([b('بعدی ›', `crashes:page:${offset + 8}`)]);
+  buttons.push([inlineButton('🔎 جستجوی Crash', 'crash ')]);
+  return page(`🐞 Crash Reports\nخوانده‌نشده: ${await newCrashCount(env)}\n\nStack traceها پیش از ذخیره پاکسازی می‌شوند.`, buttons, 'monitor');
+}
+
+async function monitorPage(env: Env): Promise<Menu> {
+  const [unread, crashes] = await Promise.all([feedbackUnread(env), newCrashCount(env)]);
+  return page(`💬 بازخورد و گزارش خطا\n\nبازخورد خوانده‌نشده: ${unread}\nCrash خوانده‌نشده: ${crashes}`,
+    [[b('💬 Feedbackها', 'feedback'), b('🐞 Crash Reports', 'crashes')], [b('🔄 بروزرسانی', 'monitor')]], 'home');
+}
+
+async function revisionsPage(env: Env): Promise<Menu> {
+  const revisions = await revisionList(env, 12);
+  return page('↩️ تاریخچه تنظیمات\n\nRollback یک Snapshot را با Revision جدید منتشر می‌کند.',
+    [...revisions.map(item => [b(`Revision ${item.revision} · ${dateText(item.created_at)} · ${item.changed_by}`, `revision:restore:${item.revision}`)]),
+      [inlineButton('🔎 جستجوی Revision', 'revision ')]], 'settings');
+}
+
+async function releasePage(env: Env): Promise<Menu> {
+  const [releases, { manifest }] = await Promise.all([getReleases(env), controlState(env)]);
+  const stable = releases.filter(item => !item.draft && !item.prerelease);
+  const items = releases.slice(0, 8);
+  return page([
+    '🚀 نسخه و انتشار', '', `آخرین نسخه پایدار: ${stable[0]?.tag_name || noData}`,
+    `نسخه پیشنهادی: ${manifest.update.recommended || noData}`,
+    `حداقل نسخه: ${manifest.update.minimum || noData}`,
+    '', ...items.map(item => `${item.draft ? 'Draft' : item.prerelease ? 'Prerelease' : 'Stable'} · ${item.tag_name} · ${dateText(item.published_at)}`),
+  ].join('\n'), [
+    [b('🔎 Releaseهای GitHub', 'release:list'), b('نسخه پیشنهادی', 'release:recommended')],
+    [b('حداقل نسخه', 'release:minimum')],
+    [b('🚀 اجرای Build', 'workflow:confirm')], [b('📋 تاریخچه Workflow', 'workflow')],
+    [inlineButton('🔎 جستجوی Release', 'release ')],
+  ], 'home');
+}
+
+async function releasePicker(env: Env, field: string): Promise<Menu> {
+  if (field !== 'recommended' && field !== 'minimum') throw new Error('Invalid version selector');
+  const releases = await getReleases(env);
+  const stable = releases.filter(item => !item.draft && !item.prerelease).slice(0, 12);
+  return page(`انتخاب ${field === 'recommended' ? 'نسخه پیشنهادی' : 'حداقل نسخه'} از Stable Releaseها:`,
+    stable.map(item => [b(item.tag_name, `release:set:${field}:${encodeURIComponent(item.tag_name)}`)]), 'releases');
+}
+
+async function getReleases(env: Env) {
+  if (releaseCache.expires > Date.now()) return releaseCache.value;
+  const data = await ensure<Release[]>(github(env, '/releases?per_page=30'));
+  releaseCache = { expires: Date.now() + 5 * 60_000, value: data };
+  return data;
+}
+let releaseCache: { expires: number; value: Release[] } = { expires: 0, value: [] };
+
+async function workflowPage(env: Env, notice = ''): Promise<Menu> {
+  const { workflows, workflow_runs } = await workflowData(env);
+  const rows: Button[][] = workflow_runs.slice(0, 8).map(run => [urlButton(`${run.name} · ${run.conclusion || run.status} · #${run.run_number}`, run.html_url)]);
+  rows.push(...workflows.filter(flow => flow.state === 'active').map(flow => [urlButton(flow.name, `https://github.com/${env.GITHUB_REPOSITORY}/actions/workflows/${encodeURIComponent(flow.path)}`)]));
+  return page([
+    '🐙 GitHub Actions', '', notice,
+    ...workflows.filter(flow => flow.state === 'active').map(flow => `Workflow فعال: ${flow.name}`),
+    '', 'برای Build فقط Workflow release.yml با یک Tag موجود اجرا می‌شود؛ Publish، Tag و Release جدید ساخته نمی‌شوند.',
+    '', 'آخرین اجراها:', ...workflow_runs.slice(0, 8).map(run => `${run.name} · ${run.conclusion || run.status} · #${run.run_number}`),
+  ].filter(Boolean).join('\n'), rows, 'releases');
+}
+
+let workflowCache: { expires: number; value: WorkflowData } = { expires: 0, value: { workflows: [], workflow_runs: [] } };
+async function workflowData(env: Env): Promise<WorkflowData> {
+  if (workflowCache.expires > Date.now()) return workflowCache.value;
+  const [workflows, runs] = await Promise.all([
+    ensure<{ workflows: WorkflowData['workflows'] }>(github(env, '/actions/workflows?per_page=20')),
+    ensure<{ workflow_runs: WorkflowRun[] }>(github(env, '/actions/runs?per_page=30')),
+  ]);
+  workflowCache = { expires: Date.now() + 60_000, value: { workflows: workflows.workflows, workflow_runs: runs.workflow_runs } };
+  return workflowCache.value;
+}
+
+async function buildConfirm(env: Env): Promise<Menu> {
+  const latest = (await getReleases(env)).find(item => !item.draft && !item.prerelease);
+  if (!latest) return page('Stable Release موجودی برای Build پیدا نشد. ابتدا یک تگ/Release معتبر لازم است.', [], 'releases');
+  return page(`🚀 تایید اجرای Build\n\nWorkflow: release.yml\nRef: master\nTag موجود: ${latest.tag_name}\nPublish Release: خاموش\n\nپس از تایید فقط Artifactهای همین Tag ساخته می‌شوند.`,
+    [[b('✅ اجرای Build', `workflow:run:${encodeURIComponent(latest.tag_name)}`)]], 'releases');
+}
+
+async function healthPage(env: Env): Promise<Menu> {
+  const state = await controlState(env);
+  return page(`🟢 Worker و D1 پاسخ‌گو هستند.\nRevision ${state.manifest.revision}\nآخرین تغییر: ${dateText(state.manifest.publishedAt)}`,
+    [[b('🔄 بروزرسانی', 'health')]], 'home');
+}
+
+async function handleInput(env: Env, admin: number, chat: number, state: AdminState, rawText: string) {
+  const text = rawText.trim();
+  if (!text || text.length > 2000) throw new Error('Input must contain 1..2000 characters');
+  if (state.chat_id !== String(chat) || state.expires_at <= Date.now()) throw new Error('Conversation expired');
+  const messageId = state.menu_message_id;
+  const data = draftFrom(state);
+  const integer = (value: string) => {
+    const normalized = value.replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+    const parsed = Number(normalized);
+    if (!Number.isSafeInteger(parsed)) throw new Error('Expected integer');
+    return parsed;
+  };
+  const optionalText = (value: string) => value.toLowerCase() === 'خالی' ? '' : value;
+  const isoUtc = (value: string) => {
+    if (!value.endsWith('Z') || !Number.isFinite(Date.parse(value))) throw new Error('Expected ISO UTC date');
+    return new Date(value).toISOString();
+  };
+
+  if (state.action === 'placement:open') {
+    const [placementName, field] = state.entity_id.split(':');
+    const placement = validPlacement(placementName);
+    const value = integer(text);
+    await updateManifest(env, d => {
+      if (field === 'cooldown' && placement.endsWith('Interstitial') && value >= 60 && value <= 86400)
+        d.ads.placements[placement].cooldownSeconds = value;
+      else if (field === 'daily' && placement.endsWith('Interstitial') && value >= 1 && value <= 100)
+        d.ads.placements[placement].dailyLimit = value;
+      else throw new Error('Value is outside the allowed range');
+      return d;
+    }, String(admin));
+    await clearState(env, admin);
+    await show(env, admin, chat, await placementPage(env, placement), messageId);
+    return;
+  }
+  if (state.action === 'campaign:open') {
+    const [id, field] = state.entity_id.split(':');
+    const placement = validPlacement(String(data.placement));
+    const campaign = data.campaign as Campaign | undefined;
+    if (!campaign || id !== campaignId(placement)) throw new Error('Direct campaign draft is invalid');
+    const value = field === 'imageUrl' || field === 'targetUrl' ? optionalText(text) : text;
+    if (field === 'title') campaign.title = value;
+    else if (field === 'description') campaign.description = value;
+    else if (field === 'buttonText') campaign.buttonText = value;
+    else if (field === 'imageUrl' || field === 'targetUrl') {
+      if (value) validHttps(value);
+      if (field === 'imageUrl') campaign.imageUrl = value; else campaign.targetUrl = value;
+    } else if (field === 'startAt' || field === 'endAt') {
+      const parsed = isoUtc(text);
+      if (field === 'startAt') campaign.startAt = parsed; else campaign.endAt = parsed;
+    } else throw new Error('Invalid Direct campaign field');
+    await saveState(env, { ...state, temporary_data: JSON.stringify({ ...data, campaign }), expected_input: '', expires_at: Date.now() + stateTtl });
+    await show(env, admin, chat, campaignDraftPage(campaign), messageId);
+    return;
+  }
+  if (state.action === 'notice:title') {
+    if (!text) throw new Error('Title cannot be empty');
+    await showInput(env, admin, chat, messageId, 'notice:message', state.entity_id, 'message',
+      'متن اطلاعیه را ارسال کنید.', { title: text });
+    return;
+  }
+  if (state.action === 'notice:message') {
+    if (!text) throw new Error('Message cannot be empty');
+    const announcement: AnnouncementDraft = {
+      id: state.entity_id, title: String(data.title || ''), message: text, endsAt: '', enabled: true,
+      display: 'both', restrictClose: true, waitSeconds: 8, audience: 'all',
+      minimumVersion: '', maximumVersion: '', frequency: 'once', link: '', createdAt: new Date().toISOString(),
+    };
+    await saveState(env, { ...state, action: 'notice-draft', expected_input: '', temporary_data: JSON.stringify({ announcement }), expires_at: Date.now() + stateTtl });
+    await show(env, admin, chat, noticeDraftPage(announcement), messageId);
+    return;
+  }
+  if (state.action === 'notice-edit') {
+    const [id, field] = state.entity_id.split(':');
+    if (field === 'wait') {
+      const waitSeconds = integer(text);
+      if (!Number.isInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 60) throw new Error('Wait must be 0..60');
+      await updateManifest(env, d => { findNotice(d, id).waitSeconds = waitSeconds; return d; }, String(admin));
+    } else {
+      await updateManifest(env, d => {
+        const item = findNotice(d, id);
+        if (field === 'title') item.title = text;
+        else if (field === 'message') item.message = text;
+        else if (field === 'link') { item.link = text.toLowerCase() === 'خالی' ? '' : text; if (item.link) validHttps(item.link); }
+        else if (field === 'endsAt') {
+          item.endsAt = optionalText(text);
+          if (item.endsAt) item.endsAt = isoUtc(item.endsAt);
+        } else if (field === 'minimumVersion' || field === 'maximumVersion') {
+          const version = optionalText(text);
+          if (version && !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid version');
+          item[field] = version;
+        } else throw new Error('Invalid announcement field');
+        return d;
+      }, String(admin));
+    }
+    await clearState(env, admin);
+    await show(env, admin, chat, await noticePage(env, id), messageId);
+    return;
+  }
+  if (state.action === 'notice-draft') {
+    const item = data.announcement as AnnouncementDraft;
+    const field = state.expected_input.replace('notice-draft-', '');
+    if (field === 'wait') {
+      const value = integer(text);
+      if (!Number.isInteger(value) || value < 0 || value > 60) throw new Error('Wait must be 0..60');
+      item.waitSeconds = value;
+    } else if (field === 'title') item.title = text;
+    else if (field === 'message') item.message = text;
+    else if (field === 'link') { item.link = text.toLowerCase() === 'خالی' ? '' : text; if (item.link) validHttps(item.link); }
+    else if (field === 'endsAt') {
+      item.endsAt = optionalText(text);
+      if (item.endsAt) item.endsAt = isoUtc(item.endsAt);
+    } else if (field === 'minimumVersion' || field === 'maximumVersion') {
+      item[field] = optionalText(text);
+      if (item[field] && !/^\d+\.\d+\.\d+$/.test(item[field]!)) throw new Error('Invalid version');
+    } else throw new Error('Invalid announcement field');
+    await saveState(env, { ...state, expected_input: '', temporary_data: JSON.stringify({ ...data, announcement: item }), expires_at: Date.now() + stateTtl });
+    await show(env, admin, chat, noticeDraftPage(item), messageId);
+    return;
+  }
+  if (state.action === 'subscription:name') {
+    if (!text) throw new Error('Name cannot be empty');
+    await showInput(env, admin, chat, messageId, 'subscription:url', state.entity_id, 'url',
+      'Subscription URL با HTTPS را ارسال کنید.', { name: text });
+    return;
+  }
+  if (state.action === 'subscription:url') {
+    validHttps(text);
+    const item: ManagedSubscription = {
+      id: state.entity_id, name: String(data.name || ''), url: text, enabled: true,
+      mode: 'optional', audience: 'all',
+    };
+    await saveState(env, { ...state, action: 'subscription-draft', expected_input: '', temporary_data: JSON.stringify({ subscription: item }), expires_at: Date.now() + stateTtl });
+    await show(env, admin, chat, subscriptionDraftPage(item), messageId);
+    return;
+  }
+  if (state.action === 'subscription:edit') {
+    const [id, field] = state.entity_id.split(':');
+    await updateManifest(env, d => {
+      const item = findSubscription(d, id);
+      if (field === 'name') item.name = text;
+      else if (field === 'url') { validHttps(text); item.url = text; }
+      return d;
+    }, String(admin));
+    await clearState(env, admin);
+    await show(env, admin, chat, await subscriptionPage(env, id), messageId);
+    return;
+  }
+  if (state.action === 'subscription-draft') {
+    const item = data.subscription as ManagedSubscription;
+    const field = state.expected_input.replace('subscription-draft-', '');
+    if (field === 'name') item.name = text;
+    else if (field === 'url') { validHttps(text); item.url = text; }
+    await saveState(env, { ...state, expected_input: '', temporary_data: JSON.stringify({ ...data, subscription: item }), expires_at: Date.now() + stateTtl });
+    await show(env, admin, chat, subscriptionDraftPage(item), messageId);
+    return;
+  }
+  if (state.action === 'settings') {
+    const field = state.entity_id;
+    await updateManifest(env, d => {
+      if (field === 'syncIntervalMinutes') {
+      const value = integer(text);
+        if (!Number.isInteger(value) || value < 5 || value > 360) throw new Error('Sync interval must be 5..360');
+        d.syncIntervalMinutes = value;
+      } else if (field === 'supportUrl') { validHttps(text); d.supportLinks.GitHub = text; }
+      else if (field === 'maintenanceMessage') d.maintenance.message = text;
+      else throw new Error('Invalid setting field');
+      return d;
+    }, String(admin));
+    await clearState(env, admin);
+    await show(env, admin, chat, await settingsPage(env), messageId);
+    return;
+  }
+  throw new Error('Conversation expired or input is not expected');
+}
+
+function validHttps(value: string) {
+  if (value.length > 2000) throw new Error('URL too long');
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw new Error('HTTPS URL required');
+}
+
+
+async function answerInline(env: Env, admin: number, query: InlineQuery) {
+  const [prefix, ...searchParts] = query.query.trim().split(/\s+/);
+  const search = searchParts.join(' ').toLowerCase();
+  const offset = Math.max(0, Number(query.offset || 0) || 0);
+  const results: Record<string, unknown>[] = [];
+  if (['release', 'recommended', 'minimum'].includes(prefix)) {
+    const releases = (await getReleases(env)).filter(item => !item.draft && !item.prerelease &&
+      `${item.tag_name} ${item.name} ${item.body}`.toLowerCase().includes(search)).slice(offset, offset + 20);
+    const kind = prefix === 'release' ? 'release' : prefix;
+    for (const [index, item] of releases.entries()) results.push(await inlineResult(env, admin, kind,
+      prefix === 'release' ? item.tag_name : `${prefix}:${item.tag_name}`,
+      item.tag_name, item.name || item.tag_name, `Stable Release · ${dateText(item.published_at)}`, index + offset));
+  } else if (['subscription', 'notice'].includes(prefix)) {
+    const { manifest } = await controlState(env);
+    const items = prefix === 'subscription' ? manifest.subscriptions : manifest.announcements;
+    for (const [index, item] of items.filter(value => `${value.id} ${'name' in value ? value.name : value.title}`.toLowerCase().includes(search))
+      .slice(offset, offset + 20).entries()) {
+      const title = 'name' in item ? item.name : item.title;
+      results.push(await inlineResult(env, admin, prefix, item.id, title, prefix === 'notice' ? 'اطلاعیه' : 'Subscription',
+        'جزئیات فقط در پنل خصوصی مدیر نمایش داده می‌شود.', index + offset));
+    }
+  } else if (['feedback', 'crash'].includes(prefix)) {
+    const items = prefix === 'feedback'
+      ? await feedbackList(env, offset, search)
+      : await crashList(env, offset, search);
+    for (const [index, item] of items.entries()) {
+      const id = item.id;
+      const title = 'message' in item ? `Feedback ${id.slice(0, 8)}` : `Crash ${item.error_type} ${id.slice(0, 8)}`;
+      results.push(await inlineResult(env, admin, prefix, id, title, 'گزارش خصوصی', 'برای مشاهده جزئیات، مورد را باز کنید.', index + offset));
+    }
+  } else if (prefix === 'revision') {
+    const items = await revisionList(env, 50);
+    for (const [index, item] of items.filter(value => String(value.revision).includes(search)).slice(offset, offset + 20).entries())
+      results.push(await inlineResult(env, admin, 'revision', String(item.revision), `Revision ${item.revision}`, dateText(item.created_at),
+        'برای Rollback به تایید در پنل خصوصی نیاز است.', index + offset));
+  } else if (prefix === 'workflow') {
+    const data = await workflowData(env);
+    for (const [index, item] of data.workflow_runs.filter(value => `${value.name} ${value.run_number} ${value.conclusion || value.status}`.toLowerCase().includes(search)).slice(offset, offset + 20).entries())
+      results.push(await inlineResult(env, admin, 'workflow', String(item.id), `${item.name} · #${item.run_number}`,
+        item.conclusion || item.status, item.html_url, index + offset));
+  }
+  await telegram(env, 'answerInlineQuery', {
+    inline_query_id: query.id, results, is_personal: true, cache_time: 15,
+    next_offset: results.length === 20 ? String(offset + 20) : '',
+  });
+}
+
+async function inlineResult(env: Env, admin: number, kind: string, id: string, title: string,
+  description: string, extra: string, suffix: number) {
+  const token = crypto.randomUUID().replaceAll('-', '').slice(0, 20);
+  await env.DB.prepare('INSERT INTO inline_actions (token, admin_id, item_type, item_id, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(token, String(admin), kind, id, Date.now() + 180_000).run();
+  return {
+    type: 'article', id: `${kind}-${suffix}-${token}`, title: title.slice(0, 128), description: description.slice(0, 180),
+    input_message_content: { message_text: `${title}\n${extra}`.slice(0, 900) },
+    reply_markup: { inline_keyboard: [[b('بازکردن در پنل خصوصی', `open:${token}`)]] },
+  };
+}
+
+async function inlineAction(env: Env, admin: number, callback: Callback) {
+  const token = (callback.data || '').startsWith('open:') ? callback.data!.slice(5) : '';
+  const action = await env.DB.prepare('SELECT item_type, item_id FROM inline_actions WHERE token = ? AND admin_id = ? AND expires_at > ?')
+    .bind(token, String(admin), Date.now()).first<{ item_type: string; item_id: string }>();
+  if (!action) {
+    await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id, text: 'پیوند منقضی شده است.' }).catch(() => undefined);
+    return;
+  }
+  let menu: Menu;
+  if (action.item_type === 'release') {
+    const release = (await getReleases(env)).find(item => item.tag_name === action.item_id);
+    menu = release ? page(`${release.tag_name}\n${release.name}\n\n${release.body.slice(0, 2400)}`,
+      [[urlButton('باز کردن Release', release.html_url)]], 'releases') : page('Release پیدا نشد.', [], 'releases');
+  } else if (action.item_type === 'recommended' || action.item_type === 'minimum') {
+    const [field, tag] = action.item_id.split(':', 2);
+    const release = (await getReleases(env)).find(item => item.tag_name === tag && !item.draft && !item.prerelease);
+    menu = release ? page(`نسخه ${tag} را به‌عنوان ${field === 'recommended' ? 'نسخه پیشنهادی' : 'حداقل نسخه'} ثبت کنید؟`,
+      [[b('✅ تایید', `release:confirm-set:${field}:${encodeURIComponent(tag)}`), urlButton('مشاهده Release', release.html_url)]], 'releases')
+      : page('Release پیدا نشد.', [], 'releases');
+  } else if (action.item_type === 'subscription') menu = await subscriptionPage(env, action.item_id);
+  else if (action.item_type === 'notice') menu = await noticePage(env, action.item_id);
+  else if (action.item_type === 'feedback') {
+    const item = await feedbackItem(env, action.item_id);
+    menu = item ? page(`Feedback · ${item.platform} · ${item.version}\n${dateText(item.created_at)}\n\n${item.message}`,
+      [[b('علامت‌گذاری خوانده‌شده', `feedback:read:${item.id}`), b('حذف', `feedback:delete:${item.id}`)]], 'feedback') : page('Feedback پیدا نشد.', [], 'feedback');
+  } else if (action.item_type === 'crash') {
+    const item = await crashItem(env, action.item_id);
+    menu = item ? page(`Crash · ${item.platform} · ${item.version} · ×${item.occurrences}\n${dateText(item.first_seen)} — ${dateText(item.last_seen)}\n${item.error_type}\n\n${item.stack}`,
+      [[b('علامت‌گذاری خوانده‌شده', `crashes:read:${item.id}`)]], 'crashes') : page('Crash پیدا نشد.', [], 'crashes');
+  } else if (action.item_type === 'revision') menu = page(`بازگردانی Revision ${action.item_id} را تایید کنید.`,
+    [[b('ادامه', `revision:restore:${action.item_id}`)]], 'revisions');
+  else if (action.item_type === 'workflow') {
+    const response = await github(env, `/actions/runs/${encodeURIComponent(action.item_id)}`);
+    const run = await ensure<{ html_url: string; name: string; status: string; conclusion: string | null; run_number: number }>(Promise.resolve(response));
+    menu = page(`${run.name} · #${run.run_number}\n${run.conclusion || run.status}`,
+      [[urlButton('بازکردن اجرا', run.html_url)]], 'workflow');
+  } else menu = page('مورد پشتیبانی نمی‌شود.', [], 'home');
+  await show(env, admin, admin, menu);
 }
