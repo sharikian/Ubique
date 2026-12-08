@@ -465,7 +465,7 @@ class _BannerSlotState extends State<_BannerSlot> {
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
           ModalRoute.of(context)?.isCurrent != true)
         return;
-      if (provider == AdProvider.direct) {
+      if (provider != AdProvider.aads) {
         unawaited(controlAds.impression(_placement, provider));
       } else {
         unawaited(controlAds.account(_placement).catchError((Object _) {}));

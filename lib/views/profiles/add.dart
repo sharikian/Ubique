@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/features/form/form.dart';
 import 'package:ubique/pages/scan.dart';
 import 'package:ubique/plugins/app.dart';
@@ -135,6 +136,69 @@ class AddProfileMenu extends ConsumerWidget {
     }
   }
 
+  Future<void> _addManagedSubscription(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final sources = control.availableManagedSubscriptions;
+    if (sources.isEmpty) {
+      dialogs.showBanner(
+        Localizations.localeOf(context).languageCode == 'fa'
+            ? 'Subscription مدیریتی فعالی در دسترس نیست.'
+            : 'No managed subscriptions are available.',
+      );
+      return;
+    }
+    final source = await dialogs.showCommonDialog<ManagedSubscription>(
+      child: _ManagedSubscriptionPicker(sources: sources),
+    );
+    if (source == null || !context.mounted) return;
+    final profiles = ref.read(profilesProvider);
+    final mappedId = control.managedProfileId(source.id);
+    final mapped = mappedId == null ? null : profiles.getProfile(mappedId);
+    if (mapped != null) {
+      try {
+        await ref.read(profilesActionProvider.notifier).updateProfile(
+          mapped.copyWith(url: source.url.toString(), label: source.name),
+        );
+        dialogs.showBanner(
+          Localizations.localeOf(context).languageCode == 'fa'
+              ? 'Subscription به‌روز شد.'
+              : 'Subscription updated.',
+        );
+      } on Object {
+        ref.read(profilesProvider.notifier).put(mapped);
+        dialogs.showBanner(
+          Localizations.localeOf(context).languageCode == 'fa'
+              ? 'به‌روزرسانی Subscription انجام نشد؛ نسخهٔ قبلی حفظ شد.'
+              : 'Subscription update failed; the previous profile was kept.',
+          level: BannerLevel.error,
+        );
+      }
+      return;
+    }
+    final oldIds = profiles.map((profile) => profile.id).toSet();
+    try {
+      await ref.read(profilesActionProvider.notifier).addProfileFromLink(
+        source.url.toString(),
+        label: source.name,
+      );
+      final added = ref.read(profilesProvider).where(
+        (profile) =>
+            !oldIds.contains(profile.id) &&
+            profile.url == source.url.toString(),
+      ).firstOrNull;
+      if (added != null) await control.setManagedProfileId(source.id, added.id);
+    } on Object {
+      dialogs.showBanner(
+        Localizations.localeOf(context).languageCode == 'fa'
+            ? 'افزودن Subscription انجام نشد.'
+            : 'Subscription could not be added.',
+        level: BannerLevel.error,
+      );
+    }
+  }
+
   void _toAddCustom(BuildContext context, WidgetRef ref) {
     final profileId = ref
         .read(profilesActionProvider.notifier)
@@ -174,6 +238,14 @@ class AddProfileMenu extends ConsumerWidget {
             label: appLocalizations.link,
             onPressed: () => _toAdd(context, ref),
           ),
+          if (control.availableManagedSubscriptions.isNotEmpty)
+            PopupMenuItem(
+              glyph: AppGlyphs.cloudDownload,
+              label: Localizations.localeOf(context).languageCode == 'fa'
+                  ? 'Subscriptionهای مدیریتی'
+                  : 'Managed subscriptions',
+              onPressed: () => unawaited(_addManagedSubscription(context, ref)),
+            ),
           if (system.isTV)
             PopupMenuItem(
               glyph: AppGlyphs.devices,
@@ -188,6 +260,46 @@ class AddProfileMenu extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ManagedSubscriptionPicker extends StatelessWidget {
+  const _ManagedSubscriptionPicker({required this.sources});
+
+  final List<ManagedSubscription> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final persian = Localizations.localeOf(context).languageCode == 'fa';
+    return AlertDialog(
+      title: persian ? 'Managed Subscription' : 'Managed subscriptions',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final source in sources)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(source),
+                    child: Text(
+                      '${source.name} · ${source.mode == 'automatic' ? 'Automatic' : 'Optional'}',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(persian ? 'بستن' : 'Close'),
+        ),
+      ],
     );
   }
 }

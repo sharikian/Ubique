@@ -27,10 +27,13 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
+  bool _syncingManagedSources = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    control.addListener(_scheduleManagedSubscriptionSync);
     // A desktop build started to the tray mounts while hidden, and a paused
     // render never runs a post-frame callback.
     scheduleMicrotask(() {
@@ -68,11 +71,70 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     if (system.isMacOS && !safeModeBuild) {
       unawaited(restoreLegacySystemDns());
     }
+    _scheduleManagedSubscriptionSync();
+  }
+
+  void _scheduleManagedSubscriptionSync() {
+    scheduleMicrotask(() => unawaited(_syncManagedSubscriptions()));
+  }
+
+  Future<void> _syncManagedSubscriptions() async {
+    if (_syncingManagedSources || !mounted || !control.managedConsent) return;
+    final subscriptions = control.manifest?.subscriptions.where(
+      (item) => item.enabled && item.mode == 'automatic' &&
+          (item.audience == 'all' || item.audience == Platform.operatingSystem),
+    ).toList(growable: false);
+    if (subscriptions == null || subscriptions.isEmpty) return;
+    _syncingManagedSources = true;
+    try {
+      for (final item in subscriptions) {
+        if (!mounted || !control.managedConsent) return;
+        final url = item.url.toString();
+        final profileId = control.managedProfileId(item.id);
+        final profiles = ref.read(profilesProvider);
+        if (profileId != null) {
+          final profile = profiles.getProfile(profileId);
+          if (profile != null && profile.url != url) {
+            try {
+              await ref.read(profilesActionProvider.notifier).updateProfile(
+                profile.copyWith(url: url, label: item.name),
+              );
+            } on Object {
+              ref.read(profilesProvider.notifier).put(profile);
+              commonPrint.log('Managed Subscription update failed', logLevel: LogLevel.warning);
+            }
+          } else if (profile != null && profile.label != item.name) {
+            ref.read(profilesProvider.notifier).put(profile.copyWith(label: item.name));
+          }
+          continue;
+        }
+        final oldIds = profiles.map((profile) => profile.id).toSet();
+        final currentId = ref.read(currentProfileIdProvider);
+        try {
+          await ref.read(profilesActionProvider.notifier).addProfileFromLink(
+            url,
+            label: item.name,
+          );
+          final added = ref.read(profilesProvider).where(
+            (profile) => !oldIds.contains(profile.id) && profile.url == url,
+          ).firstOrNull;
+          if (added != null) await control.setManagedProfileId(item.id, added.id);
+          if (currentId == null) {
+            ref.read(currentProfileIdProvider.notifier).value = null;
+          }
+        } on Object {
+          commonPrint.log('Managed Subscription sync failed', logLevel: LogLevel.warning);
+        }
+      }
+    } finally {
+      _syncingManagedSources = false;
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    control.removeListener(_scheduleManagedSubscriptionSync);
     super.dispose();
   }
 
@@ -89,6 +151,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     _updateVisible(state);
     if (state == AppLifecycleState.resumed) {
+      unawaited(control.onForeground());
+      _scheduleManagedSubscriptionSync();
       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());
       // A certificate removed meanwhile stops decryption before the next start.
       if (rsFeature && ref.read(patchClashConfigProvider).mitm.enable) {

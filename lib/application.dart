@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ubique/bootstrap.dart';
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/common/window.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/l10n/l10n.dart';
@@ -17,7 +18,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:rust_api/rust_api.dart' show NetworkState;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'pages/pages.dart';
 
@@ -58,9 +61,14 @@ class Application extends ConsumerStatefulWidget {
   ConsumerState<Application> createState() => ApplicationState();
 }
 
-class ApplicationState extends ConsumerState<Application> {
+class ApplicationState extends ConsumerState<Application>
+    with WidgetsBindingObserver {
   Timer? _autoUpdateProfilesTaskTimer;
   bool _preHasVpn = false;
+  bool _presentingAnnouncements = false;
+  String? _lastMaintenanceMessage;
+  Future<void>? _notificationInitialization;
+  final _notifications = FlutterLocalNotificationsPlugin();
   // Windows can only watch SIGINT and SIGHUP.
   final _terminateSignals = system.isDesktop && !system.isWindows
       ? ProcessSignal.sigterm.watch()
@@ -69,7 +77,11 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    control.addListener(_scheduleControlNotices);
     SystemNavigator.setFrameworkHandlesBack(true);
+    unawaited(_initializeNotifications());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleControlNotices());
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (globalState.navigatorKey.currentContext != null) {
         await bootstrap.attach();
@@ -82,6 +94,152 @@ class ApplicationState extends ConsumerState<Application> {
         unawaited(app?.initShortcuts());
       }
     });
+  }
+
+  void _scheduleControlNotices() {
+    scheduleMicrotask(() => unawaited(_presentControlNotices()));
+  }
+
+  Future<void> _presentControlNotices() async {
+    if (!mounted ||
+        _presentingAnnouncements ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
+      return;
+    }
+    final manifest = control.manifest;
+    if (manifest == null) return;
+    _presentingAnnouncements = true;
+    try {
+      final maintenance = manifest.maintenance;
+      if (maintenance.isEmpty) {
+        _lastMaintenanceMessage = null;
+      } else if (_lastMaintenanceMessage != maintenance) {
+        _lastMaintenanceMessage = maintenance;
+        dialogs.showBanner(maintenance);
+      }
+      for (final notice in manifest.notices) {
+        if (control.shouldShowNotice(notice, 'notification')) {
+          if (!await _showNativeNotification(notice)) {
+            dialogs.showBanner('${notice.title}: ${notice.message}');
+          }
+          await control.markNoticeShown(notice, 'notification');
+        }
+        if (!mounted || !control.shouldShowNotice(notice, 'popup')) continue;
+        await dialogs.showCommonDialog<void>(
+          dismissible: true,
+          child: _ControlAnnouncementDialog(notice: notice),
+        );
+        await control.markNoticeShown(notice, 'popup');
+      }
+    } on Object {
+      // Control Plane failures must never interrupt the VPN application.
+    } finally {
+      _presentingAnnouncements = false;
+    }
+  }
+
+  Future<bool> _showNativeNotification(ControlNotice notice) async {
+    try {
+      await _initializeNotifications();
+      if (system.isAndroid) {
+        final granted = await _notifications
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.requestNotificationsPermission();
+        if (granted == false) return false;
+      } else if (system.isMacOS) {
+        final granted = await _notifications
+            .resolvePlatformSpecificImplementation<
+              MacOSFlutterLocalNotificationsPlugin
+            >()
+            ?.requestPermissions(alert: true, badge: false, sound: false);
+        if (granted == false) return false;
+      }
+      await _notifications.show(
+        id: _noticeNotificationId(notice.id),
+        title: notice.title,
+        body: notice.message,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'ubique_announcements',
+            'Ubique announcements',
+            channelDescription: 'Announcements from Ubique',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(),
+          macOS: DarwinNotificationDetails(),
+          linux: LinuxNotificationDetails(),
+          windows: WindowsNotificationDetails(),
+        ),
+        payload: notice.link?.toString(),
+      );
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _initializeNotifications() {
+    return _notificationInitialization ??= () async {
+      try {
+        await _notifications.initialize(
+          settings: const InitializationSettings(
+            android: AndroidInitializationSettings('ic_notification'),
+            iOS: DarwinInitializationSettings(
+              requestAlertPermission: false,
+              requestBadgePermission: false,
+              requestSoundPermission: false,
+            ),
+            macOS: DarwinInitializationSettings(
+              requestAlertPermission: false,
+              requestBadgePermission: false,
+              requestSoundPermission: false,
+            ),
+            linux: LinuxInitializationSettings(defaultActionName: 'Open Ubique'),
+            windows: WindowsInitializationSettings(
+              appName: 'Ubique',
+              appUserModelId: 'dev.sharik.ubique',
+              guid: '8d7ddbea-375f-4f60-ae63-25d40acb4561',
+            ),
+          ),
+          onDidReceiveNotificationResponse: (response) {
+            unawaited(_openNotificationLink(response.payload));
+          },
+        );
+        final launch = await _notifications.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp == true) {
+          await _openNotificationLink(launch?.notificationResponse?.payload);
+        }
+      } on Object {
+        // Local notification support is optional for VPN operation.
+      }
+    }();
+  }
+
+  Future<void> _openNotificationLink(String? payload) async {
+    try {
+      final link = controlHttps(payload);
+      if (link != null) await launchUrl(link, mode: LaunchMode.externalApplication);
+    } on Object {
+      // The app remains usable when the external link handler is unavailable.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(control.onForeground().then((_) => _presentControlNotices()));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    control.removeListener(_scheduleControlNotices);
+    super.dispose();
   }
 
   void _initLink() {
@@ -247,5 +405,105 @@ class ApplicationState extends ConsumerState<Application> {
     linkManager.destroy();
     _autoUpdateProfilesTaskTimer?.cancel();
     super.dispose();
+  }
+}
+
+int _noticeNotificationId(String value) {
+  var hash = 0x811c9dc5;
+  for (final unit in value.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0x7fffffff;
+  }
+  return hash;
+}
+
+class _ControlAnnouncementDialog extends StatefulWidget {
+  const _ControlAnnouncementDialog({required this.notice});
+
+  final ControlNotice notice;
+
+  @override
+  State<_ControlAnnouncementDialog> createState() =>
+      _ControlAnnouncementDialogState();
+}
+
+class _ControlAnnouncementDialogState
+    extends State<_ControlAnnouncementDialog> {
+  Timer? _timer;
+  DateTime? _closeAt;
+
+  bool get _locked =>
+      _closeAt != null && DateTime.now().isBefore(_closeAt!);
+
+  int get _secondsLeft => _locked
+      ? (_closeAt!.difference(DateTime.now()).inMilliseconds / 1000).ceil()
+      : 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.notice.restrictClose && widget.notice.waitSeconds > 0) {
+      _closeAt = DateTime.now().add(
+        Duration(seconds: widget.notice.waitSeconds),
+      );
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!_locked) _timer?.cancel();
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final persian = Localizations.localeOf(context).languageCode == 'fa';
+    final close = persian ? 'بستن' : 'Close';
+    final remaining = _secondsLeft;
+    return PopScope(
+      canPop: !_locked,
+      child: AlertDialog(
+        title: Row(
+          children: [
+            Expanded(child: Text(widget.notice.title)),
+            TextButton(
+              onPressed: _locked ? null : () => Navigator.of(context).pop(),
+              child: const Text('×'),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(widget.notice.message),
+            if (_locked) ...[
+              const SizedBox(height: 12),
+              Text(
+                persian
+                    ? '$remaining ثانیه تا فعال‌شدن بستن'
+                    : 'Close available in $remaining seconds',
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (widget.notice.link != null)
+            TextButton(
+              onPressed: () => unawaited(
+                dialogs.openUrl(widget.notice.link.toString()),
+              ),
+              child: Text(persian ? 'باز کردن لینک' : 'Open link'),
+            ),
+          TextButton(
+            onPressed: _locked ? null : () => Navigator.of(context).pop(),
+            child: Text(_locked ? '$close ($remaining)' : close),
+          ),
+        ],
+      ),
+    );
   }
 }
