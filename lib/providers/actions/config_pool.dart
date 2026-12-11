@@ -150,7 +150,7 @@ extension ConfigPoolAction on ProfilesAction {
     int timeout = 2500,
     int parallel = 10,
   }) async {
-    final url = _configRef.read(realTestUrlProvider());
+    final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
     final queue = nodes.iterator;
     final results = <Delay>[];
     Future<void> worker() async {
@@ -187,7 +187,7 @@ extension ConfigPoolAction on ProfilesAction {
     final selection = _configRef.read(configSelectionProvider);
     final profile = await _ensurePoolProfile();
     final pool = nodes ?? (await readConfigPool()).nodes;
-    final url = _configRef.read(realTestUrlProvider());
+    final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
     final sorted = pool.toList()
@@ -507,7 +507,7 @@ extension ConfigPoolAction on ProfilesAction {
         .getGroup(configAppGroup(package));
     if (group == null) return;
     final allowed = group.all.map((node) => node.name).toSet();
-    final url = _configRef.read(realTestUrlProvider());
+    final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
     final candidates =

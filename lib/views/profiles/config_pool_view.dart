@@ -44,7 +44,7 @@ Future<void> showDefaultConfigRoute(
   final pool = await action.readConfigPool();
   if (!context.mounted) return;
   final l10n = context.appLocalizations;
-  final url = ref.read(realTestUrlProvider());
+  final url = configProbeUrlOf(ref.read(realTestUrlProvider()));
   final delays =
       ref.read(delayDataSourceProvider)[url] ?? const <String, int>{};
   final chosen = ref.read(configSelectionProvider).node;
@@ -219,7 +219,7 @@ Future<void> showAppConfigRoute(
     return;
   }
   final l10n = context.appLocalizations;
-  final url = ref.read(realTestUrlProvider());
+  final url = configProbeUrlOf(ref.read(realTestUrlProvider()));
   final delays =
       ref.read(delayDataSourceProvider)[url] ?? const <String, int>{};
   final healthy =
@@ -322,7 +322,7 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     final l10n = context.appLocalizations;
     final selection = ref.watch(configSelectionProvider);
     final activeId = ref.watch(currentProfileIdProvider);
-    final url = ref.watch(realTestUrlProvider());
+    final url = configProbeUrlOf(ref.watch(realTestUrlProvider()));
     final delays =
         ref.watch(delayDataSourceProvider)[url] ?? const <String, int>{};
     final failed = nodes.where((node) => (delays[node.id] ?? 0) < 0).toList();
