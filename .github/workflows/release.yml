@@ -169,6 +169,11 @@ jobs:
             echo "::error::Android SDK apksigner is missing"
             exit 1
           fi
+          keystore_digest=$(keytool -exportcert -alias "$UBQ_ANDROID_KEY_ALIAS" -keystore android/app/keystore.jks -storepass "$UBQ_ANDROID_STORE_PASSWORD" | sha256sum | awk '{print tolower($1)}')
+          if [[ ! "$keystore_digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "::error::Could not derive the Android release certificate fingerprint"
+            exit 1
+          fi
           for apk in artifacts/*.apk; do
             apk_name=$(basename "$apk")
             echo "Validating Android package: $apk_name"
