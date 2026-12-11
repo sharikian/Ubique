@@ -41,6 +41,11 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (!splitPerAbi) {
+            ndk {
+                abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
+            }
+        }
     }
 
     signingConfigs {
@@ -67,12 +72,6 @@ android {
         }
 
         release {
-            if (!splitPerAbi) {
-                ndk {
-                    abiFilters.clear()
-                    abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
-                }
-            }
             isMinifyEnabled = true
             isShrinkResources = true
             if (hasReleaseSigning) {
