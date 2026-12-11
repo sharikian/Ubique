@@ -169,8 +169,8 @@ jobs:
             echo "::error::Android SDK apksigner is missing"
             exit 1
           fi
-          keystore_digest=$(keytool -exportcert -alias "$UBQ_ANDROID_KEY_ALIAS" -keystore android/app/keystore.jks -storepass "$UBQ_ANDROID_STORE_PASSWORD" | sha256sum | awk '{print tolower($1)}')
-          if [[ ! "$keystore_digest" =~ ^[[:xdigit:]]{64}$ ]]; then
+          release_digest=$(keytool -exportcert -alias "$UBQ_ANDROID_KEY_ALIAS" -keystore android/app/keystore.jks -storepass "$UBQ_ANDROID_STORE_PASSWORD" | sha256sum | awk '{print tolower($1)}')
+          if [[ ! "$release_digest" =~ ^[[:xdigit:]]{64}$ ]]; then
             echo "::error::Could not derive the Android release certificate fingerprint"
             exit 1
           fi
@@ -206,14 +206,9 @@ jobs:
               echo "::error::APK is signed with the Android debug key: $apk_name"
               exit 1
             fi
-            digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signature")
-            if [[ -z "$digest" ]]; then
-              echo "::error::APK signer digest is missing: $apk_name"
-              exit 1
-            fi
-            if [[ -z "${release_digest:-}" ]]; then release_digest="$digest"; fi
-            if [[ "$digest" != "$release_digest" ]]; then
-              echo "::error::APK signing certificate differs: $apk_name"
+            signature_hex=$(tr -cd '[:xdigit:]' < "$RUNNER_TEMP/signature" | tr '[:upper:]' '[:lower:]')
+            if [[ "$signature_hex" != *"$release_digest"* ]]; then
+              echo "::error::APK signing certificate differs from the configured Android keystore: $apk_name"
               exit 1
             fi
           done
