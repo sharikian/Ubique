@@ -69,7 +69,8 @@ android {
         release {
             if (!splitPerAbi) {
                 ndk {
-                    abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+                    abiFilters.clear()
+                    abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
                 }
             }
             isMinifyEnabled = true
