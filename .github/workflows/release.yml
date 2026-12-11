@@ -144,30 +144,67 @@ jobs:
           UBQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           : "${UBQ_ANDROID_STORE_PASSWORD:?}" "${UBQ_ANDROID_KEY_PASSWORD:?}" "${UBQ_ANDROID_KEY_ALIAS:?}"
-          build_log="$RUNNER_TEMP/android-build.log"
-          retry_delay=60
-          for attempt in 1 2 3 4; do
-            if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 2>&1 | tee "$build_log"; then
-              break
-            fi
-            if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
-              exit 1
-            fi
-            echo "Maven or Gradle returned HTTP 429. Retrying in ${retry_delay}s."
-            sleep "$retry_delay"
-            retry_delay=$((retry_delay * 2))
-          done
+          build_apk() {
+            local build_log="$RUNNER_TEMP/android-build.log" retry_delay=60
+            for attempt in 1 2 3 4; do
+              if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 "$@" 2>&1 | tee "$build_log"; then
+                return 0
+              fi
+              if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
+                return 1
+              fi
+              echo "Maven or Gradle returned HTTP 429. Retrying in ${retry_delay}s."
+              sleep "$retry_delay"
+              retry_delay=$((retry_delay * 2))
+            done
+          }
           mkdir -p artifacts
+          build_apk
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/ubique-android-arm-universal.apk
-          unzip -Z1 artifacts/ubique-android-arm-universal.apk > "$RUNNER_TEMP/apk-files"
-          for abi in armeabi-v7a arm64-v8a; do
-            for lib in libapp.so libflutter.so libclash.so; do grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-files"; done
-          done
-          ! grep -Eq '^lib/(x86|x86_64)/' "$RUNNER_TEMP/apk-files"
+          build_apk --split-per-abi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk artifacts/ubique-android-arm64-v8a-recommended.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk artifacts/ubique-android-armeabi-v7a.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           test -n "$signer"
-          "$signer" verify --verbose --print-certs artifacts/ubique-android-arm-universal.apk | tee "$RUNNER_TEMP/signature"
-          ! grep -qi 'CN=Android Debug' "$RUNNER_TEMP/signature"
+          for apk in artifacts/*.apk; do
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
+            case "$apk" in
+              *universal*) abis=(armeabi-v7a arm64-v8a) ;;
+              *arm64-v8a*) abis=(arm64-v8a) ;;
+              *) abis=(armeabi-v7a) ;;
+            esac
+            for abi in "${abis[@]}"; do
+              for lib in libapp.so libflutter.so libclash.so librust_api.so; do
+                grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-files"
+              done
+            done
+            actual_abis=$(sed -n 's|^lib/\([^/]*\)/.*|\1|p' "$RUNNER_TEMP/apk-files" | sort -u)
+            expected_abis=$(printf '%s\n' "${abis[@]}" | sort -u)
+            test "$actual_abis" = "$expected_abis"
+            "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature"
+            ! grep -qi 'CN=Android Debug' "$RUNNER_TEMP/signature"
+            digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signature")
+            test -n "$digest"
+            if [[ -z "${release_digest:-}" ]]; then release_digest="$digest"; fi
+            test "$digest" = "$release_digest"
+          done
+          python3 - <<'PYREPORT' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          print('## Android APK sizes and components')
+          print('| APK | File size | Native libraries | Flutter assets | Other contents |')
+          print('| --- | ---: | ---: | ---: | ---: |')
+          for apk in sorted(Path('artifacts').glob('*.apk')):
+              with ZipFile(apk) as archive:
+                  groups = {'native': 0, 'assets': 0, 'other': 0}
+                  for entry in archive.infolist():
+                      category = ('native' if entry.filename.startswith('lib/') else
+                                  'assets' if entry.filename.startswith('assets/flutter_assets/') else 'other')
+                      groups[category] += entry.compress_size
+              print(f'| {apk.name} | {apk.stat().st_size:,} B | {groups["native"]:,} B | {groups["assets"]:,} B | {groups["other"]:,} B |')
+          print('Component sizes are compressed ZIP entry sizes; APK size includes ZIP metadata.')
+          PYREPORT
       - name: Package Linux and Windows
         if: matrix.platform == 'linux' || matrix.platform == 'windows'
         env:
@@ -230,13 +267,13 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish four verified assets
+      - name: Publish six verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           SHA: ${{ github.sha }}
         run: |
-          files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-x86_64.dmg)
+          files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-android-arm64-v8a-recommended.apk release-assets/ubique-android-armeabi-v7a.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-x86_64.dmg)
           for f in "${files[@]}"; do test -s "$f"; done
           test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
           gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes --prerelease --notes 'The macOS DMG targets Intel x86_64 only. It is ad-hoc signed and is not notarized.'
