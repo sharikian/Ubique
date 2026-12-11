@@ -42,7 +42,7 @@ export async function telegram(env: Env, method: string, body: unknown) {
     body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
   });
   const result = await response.json() as { ok: boolean; description?: string; result?: unknown };
-  if (!response.ok || (!result.ok && !result.description?.includes('message is not modified')))
+  if ((!response.ok || !result.ok) && !result.description?.includes('message is not modified'))
     throw new Error(`Telegram ${method} failed (${response.status})`);
   return result.result;
 }
@@ -128,6 +128,7 @@ export default {
         return new Response('Update processing failed', { status: 503, headers: { 'cache-control': 'no-store' } });
       }
     }
+    if (url.pathname === '/api/join' && request.method === 'POST') return metrics(request, env, false, true);
     if (url.pathname === '/api/events' && request.method === 'POST') return metrics(request, env, false);
     if (url.pathname === '/api/feedback' && request.method === 'POST') return metrics(request, env, true);
     if (env.ASSETS && ['GET', 'HEAD'].includes(request.method)) return env.ASSETS.fetch(request);

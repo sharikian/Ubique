@@ -14,6 +14,8 @@ const _cache = 'control.manifest';
 const _nextFetch = 'control.nextFetch';
 const _consent = 'control.telemetryConsent';
 const _managedConsent = 'control.managedSubscriptionsConsent';
+const _joined = 'control.joinAcknowledged';
+const _lastSync = 'control.lastSync';
 const _installIdKey = 'control.installId';
 const _etagKey = 'control.manifestEtag';
 const _eventsKey = 'control.pendingEvents';
@@ -43,8 +45,11 @@ enum AdPlacement {
 Map<String, dynamic> _map(Object? value) => value as Map<String, dynamic>;
 
 int _compareVersion(String left, String right) {
-  List<int> parts(String value) => value.split(RegExp(r'[.+-]')).take(3)
-      .map((part) => int.tryParse(part) ?? 0).toList(growable: false);
+  List<int> parts(String value) => value
+      .split(RegExp(r'[.+-]'))
+      .take(3)
+      .map((part) => int.tryParse(part) ?? 0)
+      .toList(growable: false);
   final a = parts(left);
   final b = parts(right);
   for (var index = 0; index < 3; index++) {
@@ -275,6 +280,7 @@ class ControlPlane extends ChangeNotifier {
   bool _appOpenReported = false;
   bool _sending = false;
   bool _refreshing = false;
+  bool _registering = false;
   String? _installId;
   String? _pendingBatchId;
   int _pendingBatchCount = 0;
@@ -287,9 +293,22 @@ class ControlPlane extends ChangeNotifier {
 
   ControlManifest? get manifest => _manifest;
   bool get consent => _preferences?.getBool(_consent) ?? false;
+  bool get refreshing => _refreshing;
+  DateTime? get lastSync {
+    final value = _preferences?.getInt(_lastSync);
+    return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
+  }
+
+  Future<bool> refresh() async {
+    if (_preferences == null || _refreshing) return false;
+    await _refresh();
+    return _failedRefreshes == 0;
+  }
+
   bool get managedConsent => _preferences?.getBool(_managedConsent) ?? false;
   bool get _enabled => _publicKey.isNotEmpty && _aesKey.isNotEmpty;
-  bool get _canSend => consent && _manifest?.monitoring == true && _installId != null;
+  bool get _canSend =>
+      consent && _manifest?.monitoring == true && _installId != null;
 
   Future<void> start(String version) async {
     if (_started ||
@@ -314,7 +333,9 @@ class ControlPlane extends ChangeNotifier {
       if (pending != null) {
         try {
           final decoded = jsonDecode(pending) as List<dynamic>;
-          _events.addAll(decoded.map((event) => Map<String, Object?>.from(event as Map)));
+          _events.addAll(
+            decoded.map((event) => Map<String, Object?>.from(event as Map)),
+          );
         } on Object {
           await preferences.remove(_eventsKey);
           await preferences.remove(_batchKey);
@@ -329,16 +350,18 @@ class ControlPlane extends ChangeNotifier {
           _manifest = await _decode(cached);
         } on Object {
           await preferences.remove(_cache);
+          await preferences.remove(_etagKey);
           await preferences.remove(_nextFetch);
         }
       }
       _scheduleCampaigns();
       notifyListeners();
       _reportAppOpen();
-      _eventsTimer = Timer.periodic(
-        const Duration(minutes: 5),
-        (_) => unawaited(_flush()),
-      );
+      unawaited(_registerJoin());
+      _eventsTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+        unawaited(_flush());
+        unawaited(_registerJoin());
+      });
       final now = DateTime.now().millisecondsSinceEpoch;
       final next = _manifest == null
           ? 0
@@ -362,12 +385,13 @@ class ControlPlane extends ChangeNotifier {
     final preferences = _preferences;
     if (preferences == null || _refreshing) return;
     _refreshing = true;
+    notifyListeners();
     final syncMinutes = _manifest?.syncIntervalMinutes ?? 30;
     var delay = _syncDelay(syncMinutes);
     try {
       final response = await _request(
         '/manifest.json',
-        ifNoneMatch: preferences.getString(_etagKey),
+        ifNoneMatch: _manifest == null ? null : preferences.getString(_etagKey),
         allowNotModified: true,
       );
       if (response.statusCode == HttpStatus.notModified) {
@@ -396,11 +420,16 @@ class ControlPlane extends ChangeNotifier {
         _failedRefreshes = 0;
         delay = _syncDelay(next.syncIntervalMinutes);
       }
+      await preferences.setInt(
+        _lastSync,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     } on Object {
       _failedRefreshes++;
       delay = _syncDelay(syncMinutes, backoff: _failedRefreshes);
     } finally {
       _refreshing = false;
+      notifyListeners();
     }
     _schedule(delay);
     try {
@@ -505,7 +534,8 @@ class ControlPlane extends ChangeNotifier {
           .openUrl(data == null ? 'GET' : 'POST', uri)
           .timeout(const Duration(seconds: 8));
       request.followRedirects = false;
-      if (ifNoneMatch != null) request.headers.set(HttpHeaders.ifNoneMatchHeader, ifNoneMatch);
+      if (ifNoneMatch != null)
+        request.headers.set(HttpHeaders.ifNoneMatchHeader, ifNoneMatch);
       if (data != null) {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(data));
@@ -514,7 +544,11 @@ class ControlPlane extends ChangeNotifier {
         const Duration(seconds: 8),
       );
       if (response.statusCode == HttpStatus.notModified && allowNotModified) {
-        return _ControlResponse(response.statusCode, '', response.headers.value(HttpHeaders.etagHeader));
+        return _ControlResponse(
+          response.statusCode,
+          '',
+          response.headers.value(HttpHeaders.etagHeader),
+        );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw const HttpException('Control request failed');
@@ -528,7 +562,11 @@ class ControlPlane extends ChangeNotifier {
         }
         return utf8.decode(bytes.takeBytes());
       })().timeout(const Duration(seconds: 8));
-      return _ControlResponse(response.statusCode, body, response.headers.value(HttpHeaders.etagHeader));
+      return _ControlResponse(
+        response.statusCode,
+        body,
+        response.headers.value(HttpHeaders.etagHeader),
+      );
     } finally {
       client.close(force: true);
     }
@@ -542,6 +580,40 @@ class ControlPlane extends ChangeNotifier {
     }
     notifyListeners();
     _reportAppOpen();
+    if (value) unawaited(_registerJoin());
+  }
+
+  Future<void> _registerJoin() async {
+    final preferences = _preferences;
+    final now = DateTime.now().toUtc();
+    final stamp = '$_version:${now.year}-${now.month}-${now.day}';
+    if (!consent ||
+        _installId == null ||
+        preferences == null ||
+        _registering ||
+        preferences.getString(_joined) == stamp)
+      return;
+    _registering = true;
+    try {
+      await _request(
+        '/api/join',
+        data: {
+          'consent': true,
+          'batch': _uuid().replaceAll('-', ''),
+          'installId': _installId,
+          'version': _version,
+          'platform': Platform.operatingSystem,
+          'events': [
+            {'name': 'appOpen'},
+          ],
+        },
+      );
+      await preferences.setString(_joined, stamp);
+    } on Object {
+      // Retry on the next timer or app launch.
+    } finally {
+      _registering = false;
+    }
   }
 
   Future<void> setManagedConsent(bool value) async {
@@ -629,7 +701,9 @@ class ControlPlane extends ChangeNotifier {
       await _queueWrite;
       if (_events.isEmpty) return;
       if (_pendingBatchCount <= 0) _pendingBatchCount = _events.length;
-      final events = List<Map<String, Object?>>.of(_events.take(_pendingBatchCount));
+      final events = List<Map<String, Object?>>.of(
+        _events.take(_pendingBatchCount),
+      );
       final batch = _pendingBatchId ?? _uuid().replaceAll('-', '');
       _pendingBatchId = batch;
       await _persistQueue();
@@ -646,7 +720,8 @@ class ControlPlane extends ChangeNotifier {
       );
       if (!_canSend) {
         await _discardQueuedEvents();
-      } else if (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.ok) {
+      } else if (response.statusCode == HttpStatus.noContent ||
+          response.statusCode == HttpStatus.ok) {
         _events.removeRange(0, _pendingBatchCount);
         _pendingBatchCount = _events.length;
         _pendingBatchId = _events.isEmpty ? null : _uuid().replaceAll('-', '');
@@ -670,19 +745,31 @@ class ControlPlane extends ChangeNotifier {
           'message': text.trim(),
         },
       );
-      return response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.ok;
+      return response.statusCode == HttpStatus.noContent ||
+          response.statusCode == HttpStatus.ok;
     } on Object {
       return false;
     }
   }
 
   List<ManagedSubscription> get availableManagedSubscriptions => [
-    for (final item in _manifest?.subscriptions ?? const <ManagedSubscription>[])
+    for (final item
+        in _manifest?.subscriptions ?? const <ManagedSubscription>[])
       if (item.enabled && _matchesAudience(item.audience)) item,
   ];
 
   int? managedProfileId(String sourceId) =>
       _preferences?.getInt('control.managedProfile.$sourceId');
+
+  Set<int> get knownManagedProfileIds {
+    final preferences = _preferences;
+    if (preferences == null) return const {};
+    return {
+      for (final key in preferences.getKeys())
+        if (key.startsWith('control.managedProfile.'))
+          if (preferences.getInt(key) case final id?) id,
+    };
+  }
 
   Future<void> setManagedProfileId(String sourceId, int profileId) async {
     await _preferences?.setInt('control.managedProfile.$sourceId', profileId);
@@ -691,13 +778,16 @@ class ControlPlane extends ChangeNotifier {
   bool shouldShowNotice(ControlNotice notice, String channel) {
     if (!notice.enabled ||
         _manifest?.flags['announcements'] == false ||
-        !_matchesAudience(notice.audience)) return false;
+        !_matchesAudience(notice.audience))
+      return false;
     final expiry = notice.expires;
     if (expiry != null && !expiry.isAfter(DateTime.now())) return false;
     if (notice.minimumVersion.isNotEmpty &&
-        _compareVersion(_version, notice.minimumVersion) < 0) return false;
+        _compareVersion(_version, notice.minimumVersion) < 0)
+      return false;
     if (notice.maximumVersion.isNotEmpty &&
-        _compareVersion(_version, notice.maximumVersion) > 0) return false;
+        _compareVersion(_version, notice.maximumVersion) > 0)
+      return false;
     if (channel == 'popup' && notice.display == 'notification') return false;
     if (channel == 'notification' && notice.display == 'popup') return false;
     final key = '${notice.id}:$channel';
@@ -720,7 +810,9 @@ class ControlPlane extends ChangeNotifier {
     final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 

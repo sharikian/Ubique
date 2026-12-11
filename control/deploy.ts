@@ -160,13 +160,16 @@ async function prepareWranglerConfig() {
 }
 
 async function deploy() {
+  const workerOnly = process.argv.includes('--worker-only');
   await rm(directory, { recursive: true, force: true });
   await validateEnvironment();
   try {
     const databaseName = await prepareWranglerConfig();
     const configPath = resolve(directory, 'wrangler.json');
-    wrangler(['d1', 'execute', databaseName, '--remote', '--file', resolve('control/migrations/0001_control_plane.sql'), '--config', configPath], 'D1 migration');
-    wrangler(['secret', 'bulk', resolve(directory, 'secrets.json'), '--config', configPath], 'secret configuration');
+    if (!workerOnly) {
+      wrangler(['d1', 'execute', databaseName, '--remote', '--file', resolve('control/migrations/0001_control_plane.sql'), '--config', configPath], 'D1 migration');
+      wrangler(['secret', 'bulk', resolve(directory, 'secrets.json'), '--config', configPath], 'secret configuration');
+    }
     wrangler(['deploy', '--config', configPath], 'deployment');
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -199,6 +202,10 @@ async function deploy() {
     body: '{}', signal: AbortSignal.timeout(12000),
   });
   if (!probe.ok) throw new Error(`Telegram webhook route returned HTTP ${probe.status}`);
+  if (workerOnly) {
+    console.log(`Worker deployed. Signed Manifest revision ${verified.revision} and webhook route verified.`);
+    return;
+  }
   await telegram('setWebhook', {
     url: webhook, secret_token: getEnv('TELEGRAM_WEBHOOK_SECRET'),
     allowed_updates: ['message', 'callback_query', 'inline_query'],
