@@ -147,7 +147,7 @@ jobs:
           build_apk() {
             local build_log="$RUNNER_TEMP/android-build.log" retry_delay=60
             for attempt in 1 2 3 4; do
-              if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 "$@" 2>&1 | tee "$build_log"; then
+              if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 -Pdisable-abi-filtering=true "$@" 2>&1 | tee "$build_log"; then
                 return 0
               fi
               if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
