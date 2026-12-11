@@ -1,4 +1,5 @@
 import 'package:ubique/common/common.dart';
+import 'package:ubique/models/common.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/outbound_ip.dart';
