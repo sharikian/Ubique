@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'add.dart';
+import 'config_pool_view.dart';
 import 'edit.dart';
 import 'preview.dart';
 
@@ -100,11 +101,26 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final state = ref.watch(profilesStateProvider);
         final spacing = cardSpacingOf(context, ref.watch(viewModeProvider));
         final picker = widget.picker;
+        final hidden = picker
+            ? const <int>{}
+            : ref.watch(poolHiddenProfilesProvider);
+        final profiles = state.profiles
+            .where((profile) => !hidden.contains(profile.id))
+            .toList();
         return Scaffold(
           isLoading: isLoading,
-          title: appLocalizations.profiles,
-          iconActions: picker ? const [] : _buildActions(state.profiles),
-          actions: state.profiles.isEmpty || picker
+          title: picker ? appLocalizations.profiles : appLocalizations.configs,
+          iconActions: picker
+              ? const []
+              : [
+                  IconButtonData(
+                    glyph: AppGlyphs.listAdd,
+                    onPressed: () => showConfigSources(context, ref),
+                    tooltip: appLocalizations.configSources,
+                  ),
+                  ..._buildActions(profiles),
+                ],
+          actions: picker
               ? null
               : [
                   AddProfileMenu(
@@ -116,7 +132,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                   ),
                 ],
           body: NullStatusSwitcher(
-            isEmpty: state.profiles.isEmpty,
+            isEmpty: picker && state.profiles.isEmpty,
             nullStatus: NullStatus(
               label: appLocalizations.nullTip(appLocalizations.profiles),
               description: appLocalizations.nullProfileDesc,
@@ -130,11 +146,40 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                 ),
               ),
             ),
-            child: _ProfilesGrid(
-              profiles: state.profiles,
-              currentProfileId: state.currentProfileId,
-              spacing: spacing,
-              revealsSelected: !picker,
+            child: Column(
+              children: [
+                if (!picker)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      context.listInsets.margin,
+                      context.contentTopPadding,
+                      context.listInsets.margin,
+                      8,
+                    ),
+                    child: const ConfigPoolPanel(),
+                  ),
+                if (!picker && profiles.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.listInsets.margin,
+                    ),
+                    child: SizedBox(
+                      height: 1,
+                      width: double.infinity,
+                      child: ColoredBox(
+                        color: context.colorScheme.onSurface.opacity15,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: _ProfilesGrid(
+                    profiles: profiles,
+                    currentProfileId: state.currentProfileId,
+                    spacing: spacing,
+                    revealsSelected: !picker,
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -277,6 +322,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
             return ProfileItem(
               key: ValueKey(profile.id),
               profile: profile,
+              showsDetails: widget.revealsSelected,
               groupValue: widget.currentProfileId,
               onChanged: (profileId) {
                 ref.read(currentProfileIdProvider.notifier).value = profileId;
@@ -302,12 +348,14 @@ class ProfileItem extends ConsumerWidget {
   final Profile profile;
   final int? groupValue;
   final void Function(int? value) onChanged;
+  final bool showsDetails;
 
   const ProfileItem({
     super.key,
     required this.profile,
     required this.groupValue,
     required this.onChanged,
+    this.showsDetails = false,
   });
 
   Future<void> _handleDeleteProfile(BuildContext context, WidgetRef ref) async {
@@ -540,7 +588,20 @@ class ProfileItem extends ConsumerWidget {
         radius: AppCorner.xl,
         isSelected: isSelected,
         onPressed: () {
-          onChanged(profile.id);
+          if (showsDetails && profile.type != ProfileType.custom) {
+            unawaited(
+              showProfileContents(
+                context,
+                ref,
+                profile,
+                onSelect: () {
+                  onChanged(profile.id);
+                },
+              ),
+            );
+          } else {
+            onChanged(profile.id);
+          }
         },
         child: ListItem(
           key: Key(profile.id.toString()),

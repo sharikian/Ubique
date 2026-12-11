@@ -24,7 +24,7 @@ class Navigation implements NavigationPort {
         label: PageLabel.proxies,
         builder: (_) => const ProxiesView(),
         modes: hasProxies
-            ? [NavigationItemMode.mobile, NavigationItemMode.desktop]
+            ? [NavigationItemMode.desktop, NavigationItemMode.more]
             : [],
       ),
       NavigationItem(
@@ -32,7 +32,7 @@ class Navigation implements NavigationPort {
         label: PageLabel.requests,
         builder: (_) => const RequestsView(),
         modes: capturing
-            ? [NavigationItemMode.desktop, NavigationItemMode.mobile]
+            ? [NavigationItemMode.desktop, NavigationItemMode.moreFull]
             : [NavigationItemMode.desktop, NavigationItemMode.moreFull],
       ),
       NavigationItem(

@@ -12,7 +12,6 @@ import 'package:ubique/state.dart';
 import 'package:ubique/ui/ui.dart';
 import 'package:ubique/widgets/control_ads.dart';
 import 'package:ubique/widgets/icon.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +27,7 @@ class AppStateManager extends ConsumerStatefulWidget {
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
   bool _syncingManagedSources = false;
+  Set<String> _activeManagedSources = const {};
 
   @override
   void initState() {
@@ -79,12 +79,16 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   }
 
   Future<void> _syncManagedSubscriptions() async {
-    if (_syncingManagedSources || !mounted || !control.managedConsent) return;
-    final subscriptions = control.manifest?.subscriptions.where(
-      (item) => item.enabled && item.mode == 'automatic' &&
-          (item.audience == 'all' || item.audience == Platform.operatingSystem),
-    ).toList(growable: false);
-    if (subscriptions == null || subscriptions.isEmpty) return;
+    if (_syncingManagedSources || !mounted) return;
+    final subscriptions = control.managedConsent
+        ? control.availableManagedSubscriptions
+        : const <ManagedSubscription>[];
+    final active = subscriptions.map((item) => item.id).toSet();
+    var changed =
+        active.length != _activeManagedSources.length ||
+        !active.containsAll(_activeManagedSources);
+    _activeManagedSources = active;
+    final action = ref.read(profilesActionProvider.notifier);
     _syncingManagedSources = true;
     try {
       for (final item in subscriptions) {
@@ -96,35 +100,42 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
           final profile = profiles.getProfile(profileId);
           if (profile != null && profile.url != url) {
             try {
-              await ref.read(profilesActionProvider.notifier).updateProfile(
+              await action.updateProfile(
                 profile.copyWith(url: url, label: item.name),
               );
+              changed = true;
             } on Object {
               ref.read(profilesProvider.notifier).put(profile);
-              commonPrint.log('Managed Subscription update failed', logLevel: LogLevel.warning);
+              commonPrint.log(
+                'Managed Subscription update failed',
+                logLevel: LogLevel.warning,
+              );
             }
           } else if (profile != null && profile.label != item.name) {
-            ref.read(profilesProvider.notifier).put(profile.copyWith(label: item.name));
+            changed = true;
+            ref
+                .read(profilesProvider.notifier)
+                .put(profile.copyWith(label: item.name));
           }
-          continue;
+          if (profile != null) continue;
         }
-        final oldIds = profiles.map((profile) => profile.id).toSet();
-        final currentId = ref.read(currentProfileIdProvider);
+        if (item.mode != 'automatic') continue;
         try {
-          await ref.read(profilesActionProvider.notifier).addProfileFromLink(
-            url,
-            label: item.name,
-          );
-          final added = ref.read(profilesProvider).where(
-            (profile) => !oldIds.contains(profile.id) && profile.url == url,
-          ).firstOrNull;
-          if (added != null) await control.setManagedProfileId(item.id, added.id);
-          if (currentId == null) {
-            ref.read(currentProfileIdProvider.notifier).value = null;
-          }
+          final added = await action.addManagedSource(item.name, url);
+          await control.setManagedProfileId(item.id, added);
+          changed = true;
         } on Object {
-          commonPrint.log('Managed Subscription sync failed', logLevel: LogLevel.warning);
+          commonPrint.log(
+            'Managed Subscription sync failed',
+            logLevel: LogLevel.warning,
+          );
         }
+      }
+      if (changed && mounted) {
+        await globalState.safeRun(
+          action.refreshActiveConfigPool,
+          silence: true,
+        );
       }
     } finally {
       _syncingManagedSources = false;
@@ -187,10 +198,7 @@ class AppEnvManager extends ConsumerWidget {
     if (safeMode) {
       return 'SAFE MODE';
     }
-    if (!globalState.isPre) {
-      return null;
-    }
-    return kDebugMode ? 'DEBUG' : globalState.appEnv.toUpperCase();
+    return null;
   }
 
   @override

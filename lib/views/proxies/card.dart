@@ -96,12 +96,32 @@ class ProxyCard extends ConsumerWidget {
     globalState.safeRun(() => proxiesAction.addToLocalProxies(proxy.name));
   }
 
+  Future<void> _handleRemoveFailedProxy(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final appLocalizations = context.appLocalizations;
+    final confirmed = await dialogs.showMessage(
+      title: appLocalizations.tip,
+      message: TextSpan(text: appLocalizations.deleteTip(proxy.name)),
+      destructive: true,
+      confirmText: appLocalizations.delete,
+    );
+    if (confirmed != true) return;
+    await globalState.safeRun(
+      () => ref
+          .read(profilesActionProvider.notifier)
+          .removeImportedProxy(proxy.name),
+    );
+  }
+
   List<PopupMenuItem> _menuItems(
     BuildContext context,
     WidgetRef ref, {
     required bool inUse,
     required bool pinned,
     required bool addable,
+    required bool removable,
   }) {
     final appLocalizations = context.appLocalizations;
     return [
@@ -124,6 +144,13 @@ class ProxyCard extends ConsumerWidget {
           glyph: AppGlyphs.listAdd,
           label: appLocalizations.addToLocalProxies,
           onPressed: () => _handleAddToLocalProxies(ref),
+        ),
+      if (removable)
+        PopupMenuItem(
+          glyph: AppGlyphs.delete,
+          label: appLocalizations.delete,
+          danger: true,
+          onPressed: () => _handleRemoveFailedProxy(context, ref),
         ),
     ];
   }
@@ -191,6 +218,9 @@ class ProxyCard extends ConsumerWidget {
             (profile) => profile?.type == ProfileType.custom,
           ),
         );
+        final delay = ref.watch(
+          delayProvider(proxyName: proxy.name, testUrl: testUrl),
+        );
         return ContextMenuRegion(
           menuItems: _menuItems(
             context,
@@ -198,6 +228,11 @@ class ProxyCard extends ConsumerWidget {
             inUse: inUse,
             pinned: pinned,
             addable: _isAddableToLocal(proxy, isCustomProfile: isCustomProfile),
+            removable:
+                groupName.startsWith(defaultAutoProfileGroupName) &&
+                delay != null &&
+                delay < 0 &&
+                !isCustomProfile,
           ),
           child: Card(
             radius: AppCorner.lg,

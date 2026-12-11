@@ -10,21 +10,8 @@ import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-@immutable
-class Contributor {
-  final String avatar;
-  final String name;
-
-  const Contributor({required this.avatar, required this.name});
-}
-
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
-
-  static const _contributors = [
-    Contributor(avatar: 'assets/images/avatar/june2.jpg', name: 'June2'),
-    Contributor(avatar: 'assets/images/avatar/arue.jpg', name: 'Arue'),
-  ];
 
   Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
     if (ref.read(loadingProvider(LoadingTag.checkUpdate))) return;
@@ -94,17 +81,43 @@ class AboutView extends ConsumerWidget {
       listenable: control,
       builder: (context, _) {
         final manifest = control.manifest;
-        if (manifest == null) return const SizedBox.shrink();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (manifest.maintenance.isNotEmpty ||
-                (manifest.flags['announcements'] != false &&
-                    manifest.notices.any(
-                      (notice) => notice.enabled &&
-                          (notice.expires == null ||
-                              notice.expires!.isAfter(DateTime.now())),
-                    )))
+            generateSection(
+              items: [
+                ListItem(
+                  leading: const _GlyphBadge(glyph: AppGlyphs.sync),
+                  title: Text(context.appLocalizations.sync),
+                  subtitle: control.lastSync == null
+                      ? null
+                      : LastUpdateTimeText(lastUpdateDate: control.lastSync),
+                  onTap: control.refreshing
+                      ? null
+                      : () async {
+                          final success = await control.refresh();
+                          if (!context.mounted) return;
+                          dialogs.showBanner(
+                            success
+                                ? context.appLocalizations.syncComplete
+                                : context.appLocalizations.syncFailed,
+                            level: success
+                                ? BannerLevel.success
+                                : BannerLevel.warning,
+                          );
+                        },
+                ),
+              ],
+            ),
+            if (manifest != null &&
+                (manifest.maintenance.isNotEmpty ||
+                    (manifest.flags['announcements'] != false &&
+                        manifest.notices.any(
+                          (notice) =>
+                              notice.enabled &&
+                              (notice.expires == null ||
+                                  notice.expires!.isAfter(DateTime.now())),
+                        ))))
               generateSection(
                 title: _text(context, 'Announcements', 'اطلاعیه‌ها'),
                 items: [
@@ -124,7 +137,9 @@ class AboutView extends ConsumerWidget {
                       ),
                 ],
               ),
-            if (manifest.recommended.isNotEmpty || manifest.minimum.isNotEmpty)
+            if (manifest != null &&
+                (manifest.recommended.isNotEmpty ||
+                    manifest.minimum.isNotEmpty))
               generateSection(
                 title: _text(
                   context,
@@ -148,72 +163,74 @@ class AboutView extends ConsumerWidget {
                   ),
                 ],
               ),
-            generateSection(
-              title: _text(
-                context,
-                'Privacy & support',
-                'حریم خصوصی و پشتیبانی',
-              ),
-              items: [
-                ListItem(
-                  title: Text(
-                    _text(
-                      context,
-                      'Share anonymous diagnostics',
-                      'ارسال آمار ناشناس',
-                    ),
-                  ),
-                  subtitle: Text(
-                    _text(
-                      context,
-                      'Share anonymous install and ad events, plus sanitized crash reports, after consent.',
-                      'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
-                    ),
-                  ),
-                  trailing: Switch(
-                    value: control.consent,
-                    onChanged: (value) => unawaited(control.setConsent(value)),
-                  ),
+            if (manifest != null)
+              generateSection(
+                title: _text(
+                  context,
+                  'Privacy & support',
+                  'حریم خصوصی و پشتیبانی',
                 ),
-                ListItem(
-                  title: Text(
-                    _text(
-                      context,
-                      'Sync managed subscriptions',
-                      'همگام‌سازی Subscriptionهای مدیریتی',
-                    ),
-                  ),
-                  subtitle: Text(
-                    _text(
-                      context,
-                      'Allow enabled Automatic sources to be added and updated. Existing personal profiles are kept.',
-                      'اجازه می‌دهد منابع Automatic فعال اضافه و به‌روز شوند؛ پروفایل‌های شخصی حذف نمی‌شوند.',
-                    ),
-                  ),
-                  trailing: Switch(
-                    value: control.managedConsent,
-                    onChanged: (value) =>
-                        unawaited(control.setManagedConsent(value)),
-                  ),
-                ),
-                if (manifest.feedback)
+                items: [
                   ListItem(
                     title: Text(
-                      _text(context, 'Send feedback', 'ارسال بازخورد'),
+                      _text(
+                        context,
+                        'Share anonymous diagnostics',
+                        'ارسال آمار ناشناس',
+                      ),
                     ),
-                    onTap: () => unawaited(_sendFeedback(context)),
+                    subtitle: Text(
+                      _text(
+                        context,
+                        'Share anonymous install and ad events, plus sanitized crash reports, after consent.',
+                        'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
+                      ),
+                    ),
+                    trailing: Switch(
+                      value: control.consent,
+                      onChanged: (value) =>
+                          unawaited(control.setConsent(value)),
+                    ),
                   ),
-                for (final entry in manifest.support.entries)
-                  if (entry.value.toString() !=
-                      'https://github.com/sharikian/Ubique')
-                    _buildLinkItem(
-                      glyph: AppGlyphs.link,
-                      title: entry.key,
-                      url: entry.value.toString(),
-                      label: entry.value.host,
+                  ListItem(
+                    title: Text(
+                      _text(
+                        context,
+                        'Sync managed subscriptions',
+                        'همگام‌سازی Subscriptionهای مدیریتی',
+                      ),
                     ),
-              ],
-            ),
+                    subtitle: Text(
+                      _text(
+                        context,
+                        'Allow enabled Automatic sources to be added and updated. Existing personal profiles are kept.',
+                        'اجازه می‌دهد منابع Automatic فعال اضافه و به‌روز شوند؛ پروفایل‌های شخصی حذف نمی‌شوند.',
+                      ),
+                    ),
+                    trailing: Switch(
+                      value: control.managedConsent,
+                      onChanged: (value) =>
+                          unawaited(control.setManagedConsent(value)),
+                    ),
+                  ),
+                  if (manifest.feedback)
+                    ListItem(
+                      title: Text(
+                        _text(context, 'Send feedback', 'ارسال بازخورد'),
+                      ),
+                      onTap: () => unawaited(_sendFeedback(context)),
+                    ),
+                  for (final entry in manifest.support.entries)
+                    if (entry.value.toString() !=
+                        'https://github.com/sharikian/Ubique')
+                      _buildLinkItem(
+                        glyph: AppGlyphs.link,
+                        title: entry.key,
+                        url: entry.value.toString(),
+                        label: entry.value.host,
+                      ),
+                ],
+              ),
           ],
         );
       },
@@ -294,26 +311,12 @@ class AboutView extends ConsumerWidget {
           generateSection(
             title: appLocalizations.otherContributors,
             items: [
-              for (final contributor in _contributors)
-                ListItem(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    foregroundDecoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      image: DecorationImage(
-                        image: AssetImage(contributor.avatar),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: context.colorScheme.primaryContainer,
-                    ),
-                  ),
-                  title: Text(contributor.name),
-                  subtitle: Text(appLocalizations.appIconDesign),
-                ),
+              _buildLinkItem(
+                glyph: AppGlyphs.code,
+                title: appLocalizations.otherContributors,
+                url: 'https://github.com/sharikian/Ubique/graphs/contributors',
+                label: 'github.com/sharikian/Ubique',
+              ),
             ],
           ),
         ],

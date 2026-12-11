@@ -7,6 +7,7 @@ import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/action.dart';
 import 'package:ubique/providers/app.dart';
 import 'package:ubique/providers/config.dart';
+import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/core.dart';
 import 'package:ubique/providers/database.dart';
 import 'package:ubique/providers/route_state.dart';
@@ -164,6 +165,11 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   @override
   void onRequestTraffic(Map<String, RequestTraffic> traffic) {
+    if (system.isAndroid && ref.read(isStartProvider)) {
+      ref
+          .read(appSessionTrafficProvider.notifier)
+          .add(ref.read(requestsProvider), traffic);
+    }
     ref.read(requestsProvider.notifier).updateTraffic(traffic);
     super.onRequestTraffic(traffic);
   }

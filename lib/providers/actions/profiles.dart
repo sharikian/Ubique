@@ -3,6 +3,7 @@ part of '../action.dart';
 @Riverpod(keepAlive: true)
 class ProfilesAction extends _$ProfilesAction {
   CoreController get _core => ref.read(coreHandlerProvider);
+  Ref get _configRef => ref;
 
   @override
   void build() {}
@@ -50,6 +51,51 @@ class ProfilesAction extends _$ProfilesAction {
         ref.read(currentProfileIdProvider.notifier).value = null;
         unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
       }
+    }
+  }
+
+  Future<void> removeImportedProxy(String proxyName) async {
+    final profile = ref.read(currentProfileProvider);
+    if (profile == null || profile.type != ProfileType.file) return;
+    final content = loadPlainYaml(await (await profile.file).readAsString());
+    if (content is! Map<String, Object?> ||
+        content['proxies'] is! List<Object?> ||
+        content['proxy-groups'] is! List<Object?>) {
+      throw MessageException(currentAppLocalizations.importConfigInvalid);
+    }
+    final proxies = content['proxies']! as List<Object?>;
+    final groups = content['proxy-groups']! as List<Object?>;
+    final group = groups.whereType<Map<String, Object?>>().firstWhereOrNull(
+      (item) =>
+          item['name'] is String &&
+          (item['name'] as String).startsWith(defaultAutoProfileGroupName) &&
+          item['type'] == GroupType.URLTest.value,
+    );
+    final index = proxies.indexWhere(
+      (item) => item is Map && item['name'] == proxyName,
+    );
+    final members = group?['proxies'];
+    if (group == null || members is! List<Object?> || index == -1) {
+      throw MessageException(currentAppLocalizations.importConfigInvalid);
+    }
+    if (proxies.length == 1) {
+      await deleteProfile(profile.id);
+      return;
+    }
+    proxies.removeAt(index);
+    members.remove(proxyName);
+    final updated = await profile.saveFile(
+      Uint8List.fromList(utf8.encode(await encodeYamlTask(content))),
+      validate: (path, key) => _core.validateProfile(path, key),
+    );
+    final selectedMap = Map<String, String>.from(updated.selectedMap)
+      ..remove(group['name']);
+    ref
+        .read(profilesProvider.notifier)
+        .put(updated.copyWith(selectedMap: selectedMap));
+    if (ref.read(currentProfileIdProvider) == profile.id &&
+        ref.read(isStartProvider)) {
+      await ref.read(setupActionProvider.notifier).applyProfile(force: true);
     }
   }
 
@@ -236,12 +282,15 @@ class ProfilesAction extends _$ProfilesAction {
       ];
       final details = [
         for (final definition in definitions)
-          [definition['type'], definition['server']]
-              .where((value) => value is String && value.isNotEmpty)
-              .join(' · '),
+          [
+            definition['type'],
+            definition['server'],
+          ].where((value) => value is String && value.isNotEmpty).join(' · '),
       ].where((value) => value.isNotEmpty).toSet().join(', ');
       items.add((
-        name: names.isEmpty ? currentAppLocalizations.profile : names.join(', '),
+        name: names.isEmpty
+            ? currentAppLocalizations.profile
+            : names.join(', '),
         detail: details,
         proxies: definitions,
       ));
@@ -285,7 +334,7 @@ class ProfilesAction extends _$ProfilesAction {
       tag: LoadingTag.profiles,
       () async {
         final taken = {...reservedCustomProxyNames};
-        final proxies = [
+        final definitions = [
           for (final item in selected)
             for (final definition in item.proxies)
               {
@@ -293,19 +342,29 @@ class ProfilesAction extends _$ProfilesAction {
                 'name': freeProxyName(linkProxyName(definition), taken),
               },
         ];
+        final invalid = await _core.validateProxies(definitions);
+        final proxies = [
+          for (final (index, definition) in definitions.indexed)
+            if (!invalid.containsKey(index)) definition,
+        ];
         if (proxies.isEmpty) {
           throw MessageException(currentAppLocalizations.npvImportNoProfiles);
         }
-        final config = await encodeYamlTask({'proxies': proxies});
-        return Profile.normal(label: label).saveFile(
+        final groupName = _automaticGroupName(proxies);
+        final config = await encodeYamlTask(
+          _automaticProfileConfig(proxies, groupName),
+        );
+        final saved = await Profile.normal(label: label).saveFile(
           Uint8List.fromList(utf8.encode(config)),
           validate: (path, _) => _core.validateConfig(path),
         );
+        return _selectAutomaticProfileGroup(saved, groupName);
       },
       title: currentAppLocalizations.addProfile,
     );
     if (profile != null) {
       putProfile(profile);
+      await selectPoolForNewImport();
     }
   }
 
@@ -472,6 +531,7 @@ class ProfilesAction extends _$ProfilesAction {
     );
     if (profile != null) {
       putProfile(profile);
+      if (link.isShareLink) await selectPoolForNewImport();
     }
   }
 
@@ -508,6 +568,12 @@ class ProfilesAction extends _$ProfilesAction {
     );
   }
 
+  Future<int> addManagedSource(String label, String url) async {
+    final profile = await _download(Profile.normal(label: label, url: url));
+    ref.read(profilesProvider.notifier).put(profile);
+    return profile.id;
+  }
+
   Future<Profile> _withAgeSecretKey(
     Profile profile,
     Future<Profile> Function(Profile profile) save,
@@ -530,11 +596,7 @@ class ProfilesAction extends _$ProfilesAction {
     final proxies = <Map<String, dynamic>>[];
     for (final (index, definitions) in decoded.indexed) {
       if (definitions.isEmpty) {
-        throw MessageException(
-          links.length == 1
-              ? appLocalizations.shareLinksInvalid
-              : appLocalizations.shareLinkUnreadable(links[index]),
-        );
+        throw MessageException(appLocalizations.shareLinksInvalid);
       }
       for (final definition in definitions) {
         final name = freeProxyName(linkProxyName(definition), taken);
@@ -545,13 +607,17 @@ class ProfilesAction extends _$ProfilesAction {
     final label = proxies.length == 1
         ? first
         : appLocalizations.proxiesProfileLabel(first, proxies.length);
-    final config = await encodeYamlTask({'proxies': proxies});
-    return profile
+    final groupName = _automaticGroupName(proxies);
+    final config = await encodeYamlTask(
+      _automaticProfileConfig(proxies, groupName),
+    );
+    final saved = await profile
         .copyWith(label: profile.label.takeFirstValid([label]))
         .saveFile(
           utf8.encode(config),
           validate: (path, _) => _core.validateConfig(path),
         );
+    return _selectAutomaticProfileGroup(saved, groupName);
   }
 
   Future<void> addProfileFormQrCode() async {
@@ -576,4 +642,48 @@ class ProfilesAction extends _$ProfilesAction {
       );
     }
   }
+}
+
+String _automaticGroupName(List<Map<String, dynamic>> proxies) {
+  final names = {
+    for (final proxy in proxies)
+      if (proxy['name'] is String) proxy['name'] as String,
+  };
+  var name = defaultAutoProfileGroupName;
+  var suffix = 2;
+  while (names.contains(name)) {
+    name = '$defaultAutoProfileGroupName $suffix';
+    suffix++;
+  }
+  return name;
+}
+
+Map<String, Object?> _automaticProfileConfig(
+  List<Map<String, dynamic>> proxies,
+  String groupName,
+) {
+  return {
+    configPoolMarker: 'import',
+    'proxies': proxies,
+    'proxy-groups': [
+      {
+        'name': groupName,
+        'type': GroupType.URLTest.value,
+        'proxies': [for (final proxy in proxies) proxy['name']],
+        'url': 'https://www.gstatic.com/generate_204',
+        'interval': 300,
+        'timeout': 5000,
+        'lazy': false,
+      },
+    ],
+    'rules': ['MATCH,$groupName'],
+  };
+}
+
+Profile _selectAutomaticProfileGroup(Profile profile, String groupName) {
+  return profile.copyWith(
+    currentGroupName: groupName,
+    selectedMap: {...profile.selectedMap, 'GLOBAL': groupName},
+    unfoldSet: {...profile.unfoldSet, groupName},
+  );
 }

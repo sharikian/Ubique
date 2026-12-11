@@ -12,10 +12,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import 'edit.dart';
 import 'layout.dart';
 import 'style.dart';
-import 'widget_registry.dart';
 import 'widgets/widgets.dart';
 
 // Narrower columns leave a pair of service cells too tight for a status, so
@@ -35,8 +33,6 @@ class DashboardView extends ConsumerStatefulWidget {
 }
 
 class _DashboardViewState extends ConsumerState<DashboardView> {
-  var _editing = false;
-  final _cardKeys = <DashboardWidget, GlobalKey>{};
   late final ScrollController _controller;
 
   @override
@@ -51,50 +47,16 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     super.dispose();
   }
 
-  void _setEditing(bool editing) {
-    setState(() => _editing = editing);
-  }
-
-  GlobalKey _cardKeyOf(DashboardWidget widget) =>
-      _cardKeys.putIfAbsent(widget, GlobalKey.new);
-
   @override
   Widget build(BuildContext context) {
     final platform = widget.platform ?? SupportPlatform.currentPlatform;
-    final viewSize = ref.watch(viewSizeProvider);
-    final sideWidth = ref.watch(sideWidthProvider);
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final size = Size(viewSize.width - sideWidth, viewSize.height) / scale;
-    final editable = !DashboardDensity.of(size).isDesktop;
-    if (!editable) {
-      _editing = false;
-    }
-    final editing = _editing;
     final gap = cardSpacingOf(context, ref.watch(viewModeProvider));
     final appLocalizations = context.appLocalizations;
     return Scaffold(
       backgroundColor: DashboardColors.of(context).page,
-      title: editing
-          ? appLocalizations.editDashboard
-          : appLocalizations.dashboard,
-      actions: [
-        if (!editing) const LiveStatusButton(),
-        if (editable && !editing)
-          AppBarActionButton(
-            data: IconButtonData(
-              glyph: AppGlyphs.edit,
-              tooltip: appLocalizations.editDashboard,
-              onPressed: () => _setEditing(true),
-            ),
-          ),
-      ],
-      confirmationAction: editing
-          ? IconButtonData(
-              glyph: AppGlyphs.check,
-              tooltip: appLocalizations.done,
-              onPressed: () => _setEditing(false),
-            )
-          : null,
+      title: appLocalizations.dashboard,
+      actions: const [LiveStatusButton()],
       // The providers learn a resize a frame late, too late for the cards.
       body: Column(
         children: [
@@ -112,19 +74,12 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                           columns: dashboardColumnsOf(room.width),
                           gap: gap,
                         )
-                      : _MobileDashboard(
-                          controller: _controller,
-                          platform: platform,
-                          gap: gap,
-                          editing: editing,
-                          cardKeyOf: _cardKeyOf,
-                          onDone: () => _setEditing(false),
-                        ),
+                      : _MobileDashboard(controller: _controller, gap: gap),
                 );
               },
             ),
           ),
-          if (!editing) const ControlBanner(AdPlacement.desktopDashboard),
+          const ControlBanner(AdPlacement.desktopDashboard),
         ],
       ),
     );
@@ -312,70 +267,41 @@ class _DesktopDashboard extends StatelessWidget {
   }
 }
 
-class _MobileDashboard extends ConsumerWidget {
-  const _MobileDashboard({
-    required this.controller,
-    required this.platform,
-    required this.gap,
-    required this.editing,
-    required this.cardKeyOf,
-    required this.onDone,
-  });
+class _MobileDashboard extends StatelessWidget {
+  const _MobileDashboard({required this.controller, required this.gap});
 
   final ScrollController controller;
-  final SupportPlatform platform;
   final double gap;
-  final bool editing;
-  final GlobalKey Function(DashboardWidget widget) cardKeyOf;
-  final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final saved = ref.watch(
-      dashboardStateProvider.select((state) => state.dashboardWidgets),
-    );
-    final top = context.contentTopPadding;
-    final bottom = 16 + context.bottomInset;
+  Widget build(BuildContext context) {
     return CustomScrollView(
       controller: controller,
-      // A viewport per card lays them all out and holds the scroll end still.
-      scrollCacheExtent: editing
-          ? ScrollCacheExtent.viewport(DashboardWidget.values.length.toDouble())
-          : null,
       slivers: [
         SliverLayoutBuilder(
           builder: (context, constraints) {
             final side = dashboardMobileSideOf(constraints.crossAxisExtent);
-            final widgets = [
-              for (final widget in saved)
-                if (widget.platforms.contains(platform)) widget,
-            ];
-            if (editing) {
-              return DashboardEditor(
-                platform: platform,
-                widgets: widgets,
-                cardKeyOf: cardKeyOf,
-                padding: EdgeInsets.fromLTRB(side, top, side, bottom),
-                gap: gap,
-                onDone: onDone,
-              );
-            }
             return SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, top, side, bottom),
-              // A lazy list estimates the cards it has not laid out from the
-              // ones it has; cards this uneven move the scroll end as it goes.
+              padding: EdgeInsets.fromLTRB(
+                side,
+                context.contentTopPadding,
+                side,
+                16 + context.bottomInset,
+              ),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: gap,
-                  children: [
-                    for (final widget in widgets)
-                      _OnScreen(
-                        child: RepaintBoundary(
-                          key: cardKeyOf(widget),
-                          child: widget.card,
-                        ),
-                      ),
+                  children: const [
+                    _OnScreen(
+                      child: RepaintBoundary(child: CurrentOutboundCard()),
+                    ),
+                    _OnScreen(
+                      child: RepaintBoundary(child: NetworkSpeedCard()),
+                    ),
+                    _OnScreen(
+                      child: RepaintBoundary(child: MobileConnectionsCard()),
+                    ),
                   ],
                 ),
               ),

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 const appName = 'Ubique';
 const appDisplayName = 'Ubique';
+const defaultAutoProfileGroupName = 'Default Profile';
 const appHelperService = 'FlClashHelperService';
 const coreManifestName = 'manifest.json';
 const browserUa =

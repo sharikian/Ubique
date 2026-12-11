@@ -9,6 +9,42 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get configs => '構成';
+
+  @override
+  String get manual => '手動';
+
+  @override
+  String get configSources => 'ソースを選択';
+
+  @override
+  String get configDeleteImports => '読み込んだ構成を削除';
+
+  @override
+  String get configAppRoute => 'アプリの経路を管理';
+
+  @override
+  String get configAppLimit => '個別の経路は最大3アプリまで設定できます。';
+
+  @override
+  String get configNoWorking => '使える構成がありません';
+
+  @override
+  String get configShowAll => 'すべて表示';
+
+  @override
+  String get configUseDefault => '既定の経路を使用';
+
+  @override
+  String get configTestDelay => '遅延測定';
+
+  @override
+  String get syncComplete => '同期完了';
+
+  @override
+  String get syncFailed => '同期失敗';
+
+  @override
   String get rule => 'ルール';
 
   @override
@@ -145,6 +181,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get zhCN => '簡体字中国語';
+
+  @override
+  String get fa => 'ペルシア語';
 
   @override
   String get theme => 'テーマ';
@@ -1181,6 +1220,13 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get disclaimerThirdPartyContent =>
       'サブスクリプションリンク、設定ファイル、ルールセット、スクリプト、外部リソース、外部リンクはすべて第三者が提供するものであり、開発者はその適法性、正確性、安全性、可用性を審査または保証することはできず、また行いません。\n\nサードパーティのコンテンツの使用に起因する情報漏えい、財産上の損失、アカウント停止その他の損失は、利用者と第三者の間で解決するものとし、開発者は一切責任を負いません。';
+
+  @override
+  String get disclaimerAdvertisingTitle => '広告';
+
+  @override
+  String get disclaimerAdvertisingContent =>
+      'Ubique は、広告の受信や表示、またはその内容について責任を負いません。広告やその提供元とのやり取りは、利用者の責任で行ってください。';
 
   @override
   String get disclaimerWarrantyTitle => '無保証';
@@ -3006,6 +3052,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get importConfigInvalid => 'このファイルはインポートできる設定ではありません';
+
+  @override
+  String get npvImportNoProfiles => 'このファイルにインポート可能なプロファイルがありません';
+
+  @override
+  String get npvImportInvalidPassword => 'このパスワードではファイルを開けませんでした。もう一度お試しください。';
+
+  @override
+  String get npvImportSelectProfiles => 'インポートするプロファイルを選択';
+
+  @override
+  String npvImportSkippedProfiles(int count) {
+    return 'Mihomoで変換できずスキップされたプロファイル: $count';
+  }
 
   @override
   String get importConfigReplaceTip =>
