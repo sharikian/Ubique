@@ -213,7 +213,6 @@ Future<void> showAppConfigRoute(
   final selection = ref.read(configSelectionProvider);
   if (ref.read(currentProfileIdProvider) != selection.poolId) {
     await dialogs.showAlert(
-      context: context,
       message: TextSpan(text: context.appLocalizations.configUseDefault),
     );
     return;

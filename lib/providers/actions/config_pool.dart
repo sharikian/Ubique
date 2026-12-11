@@ -213,11 +213,13 @@ extension ConfigPoolAction on ProfilesAction {
         ? await probeConfigNodes(candidates, parallel: 3)
         : <Delay>[];
     if (stillCurrent?.call() == false) return false;
-    measured.sort((a, b) => a.value.compareTo(b.value));
+    measured.sort(
+      (a, b) => (a.value ?? 2147483647).compareTo(b.value ?? 2147483647),
+    );
     final winner = measured
         .where(
           (item) =>
-              item.value > 0 &&
+              (item.value ?? 0) > 0 &&
               (!selection.manual || item.name == selection.node),
         )
         .firstOrNull
@@ -241,7 +243,7 @@ extension ConfigPoolAction on ProfilesAction {
       ...measured
           .where(
             (item) =>
-                item.value > 0 &&
+                (item.value ?? 0) > 0 &&
                 item.name != fallback &&
                 validNames.contains(item.name),
           )
@@ -396,7 +398,7 @@ extension ConfigPoolAction on ProfilesAction {
             .where((entry) => entry.id == target)
             .toList();
         final measured = await probeConfigNodes(candidate);
-        if (!measured.any((delay) => delay.value > 0)) {
+        if (!measured.any((delay) => (delay.value ?? 0) > 0)) {
           await notifier.setNode(previous.node);
           await notifier.setManual(previous.manual);
           throw MessageException(currentAppLocalizations.configNoWorking);
@@ -522,8 +524,12 @@ extension ConfigPoolAction on ProfilesAction {
       candidates.take(3).toList(),
       parallel: 3,
     );
-    results.sort((a, b) => a.value.compareTo(b.value));
-    final winner = results.where((result) => result.value > 0).firstOrNull;
+    results.sort(
+      (a, b) => (a.value ?? 2147483647).compareTo(b.value ?? 2147483647),
+    );
+    final winner = results
+        .where((result) => (result.value ?? 0) > 0)
+        .firstOrNull;
     if (winner == null ||
         !_configRef.read(isStartProvider) ||
         _configRef.read(currentProfileIdProvider) != profileId ||
