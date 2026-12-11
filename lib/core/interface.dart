@@ -35,7 +35,7 @@ abstract class CoreHandlerInterface {
     return await handleWatch(
       onStart: () {
         final safeArguments = switch (method) {
-          CoreMethod.proxyTestDefinition => const '[redacted]',
+          CoreMethod.proxyTestDefinition => '[redacted]',
           CoreMethod.npvImport => _npvImportLogArguments(arguments),
           CoreMethod.shareLinkDecode => _shareLinkLogArguments(arguments),
           _ => arguments,

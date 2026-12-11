@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:dio/dio.dart' show CancelToken, DioException;
 import 'package:ubique/common/app_data.dart';
 import 'package:ubique/common/boot_guard.dart';
