@@ -22,6 +22,7 @@ val hasReleaseSigning = releaseStoreFile.exists() &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+val splitPerAbi = project.findProperty("split-per-abi")?.toString()?.toBoolean() == true
 
 android {
     namespace = "dev.sharik.ubique"
@@ -66,8 +67,10 @@ android {
         }
 
         release {
-            ndk {
-                abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+            if (!splitPerAbi) {
+                ndk {
+                    abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+                }
             }
             isMinifyEnabled = true
             isShrinkResources = true
