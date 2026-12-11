@@ -1,0 +1,553 @@
+part of '../action.dart';
+
+typedef ConfigNode = ({
+  String id,
+  String name,
+  Profile source,
+  bool local,
+  Map<String, dynamic> definition,
+});
+
+String _configNodeId(Map<String, dynamic> definition) {
+  final keys = definition.keys.where((key) => key != 'name').toList()..sort();
+  return 'ubq-${jsonEncode({for (final key in keys) key: definition[key]}).toMd5()}';
+}
+
+bool _standaloneConfig(Map<String, dynamic> definition) =>
+    !const {
+      'direct',
+      'reject',
+      'reject-drop',
+      'pass',
+      'dns',
+      'compatible',
+      'rematch',
+    }.contains(definition['type']?.toString().toLowerCase()) &&
+    !definition.entries.any(
+      (item) =>
+          item.key.toLowerCase().replaceAll('_', '-') == 'dialer-proxy' &&
+          item.value != null &&
+          item.value != '',
+    );
+
+extension ConfigPoolAction on ProfilesAction {
+  Future<({List<ConfigNode> nodes, Set<int> local, Set<int> managed})>
+  readConfigPool() async {
+    final notifier = _configRef.read(configSelectionProvider.notifier);
+    await notifier.ensureLoaded();
+    final selection = _configRef.read(configSelectionProvider);
+    final managed = control.knownManagedProfileIds;
+    final liveManaged = {
+      if (control.managedConsent)
+        for (final item in control.availableManagedSubscriptions)
+          if (control.managedProfileId(item.id) case final id?) id,
+    };
+    final local = <int>{};
+    final nodes = <String, ConfigNode>{};
+    for (final profile in _configRef.read(profilesProvider)) {
+      if (profile.id == selection.poolId ||
+          profile.type == ProfileType.custom) {
+        continue;
+      }
+      final selected = managed.contains(profile.id)
+          ? liveManaged.contains(profile.id)
+          : selection.sources.contains(profile.id);
+      if (!selected &&
+          (profile.type != ProfileType.file || profile.scriptId != null)) {
+        continue;
+      }
+      final file = await profile.file;
+      final Object? raw;
+      try {
+        raw = await compute(loadPlainYaml, await file.readAsString());
+      } on Exception {
+        continue;
+      }
+      if (raw is! Map<String, Object?> || raw['proxies'] is! List) continue;
+      final groupName = profile.currentGroupName;
+      final imported =
+          profile.type == ProfileType.file &&
+          profile.scriptId == null &&
+          (raw[configPoolMarker] == 'import' ||
+              raw.keys.every((key) => key == 'proxies') ||
+              (groupName?.startsWith(defaultAutoProfileGroupName) == true &&
+                  raw.keys.every(
+                    (key) => const {
+                      'proxies',
+                      'proxy-groups',
+                      'rules',
+                    }.contains(key),
+                  )));
+      if (imported) local.add(profile.id);
+      if (!selected && !imported) continue;
+      for (final item in (raw['proxies']! as List).whereType<Map>()) {
+        final definition = Map<String, dynamic>.from(item);
+        final name = definition.remove('name');
+        if (name is! String || name.isEmpty || !_standaloneConfig(definition)) {
+          continue;
+        }
+        final id = _configNodeId(definition);
+        nodes.putIfAbsent(
+          id,
+          () => (
+            id: id,
+            name: name,
+            source: profile,
+            local: imported,
+            definition: {...definition, 'name': id},
+          ),
+        );
+      }
+    }
+    return (nodes: nodes.values.toList(), local: local, managed: managed);
+  }
+
+  Future<Profile> _ensurePoolProfile() async {
+    final selection = _configRef.read(configSelectionProvider);
+    final existing = _configRef
+        .read(profilesProvider)
+        .getProfile(selection.poolId);
+    if (existing != null) return existing;
+    final profile = Profile.normal(label: 'Ubique');
+    final content = utf8.encode(
+      await encodeYamlTask({
+        configPoolMarker: true,
+        'rules': ['MATCH,REJECT'],
+      }),
+    );
+    final saved = await profile.saveFile(
+      content,
+      validate: (path, _) => _core.validateConfig(path),
+    );
+    await _configRef.read(configSelectionProvider.notifier).setPoolId(saved.id);
+    _configRef.read(profilesProvider.notifier).put(saved);
+    return saved;
+  }
+
+  Future<bool> selectConfigPool() async {
+    final nodes = (await readConfigPool()).nodes;
+    if (nodes.isEmpty) return false;
+    final profile = await _ensurePoolProfile();
+    final current = _configRef.read(currentProfileIdProvider);
+    if (current != profile.id) {
+      await buildConfigPool(nodes: nodes, test: false);
+      _configRef.read(currentProfileIdProvider.notifier).value = profile.id;
+    }
+    return true;
+  }
+
+  Future<void> selectPoolForNewImport() async {
+    if (_configRef.read(isStartProvider)) return;
+    final current = _configRef.read(currentProfileIdProvider);
+    final pool = await readConfigPool();
+    if (current == null || pool.local.contains(current)) {
+      await selectConfigPool();
+    }
+  }
+
+  Future<List<Delay>> probeConfigNodes(
+    List<ConfigNode> nodes, {
+    int timeout = 2500,
+    int parallel = 10,
+  }) async {
+    final url = _configRef.read(realTestUrlProvider());
+    final queue = nodes.iterator;
+    final results = <Delay>[];
+    Future<void> worker() async {
+      while (queue.moveNext()) {
+        final node = queue.current;
+        try {
+          final result = await _core.testProxyDefinition(
+            node.definition,
+            url,
+            timeout,
+          );
+          _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
+          results.add(result);
+        } on Exception {
+          // A disconnected Core cannot measure a timeout for the node.
+          return;
+        }
+      }
+    }
+
+    await Future.wait([
+      for (var index = 0; index < parallel && index < nodes.length; index++)
+        worker(),
+    ]);
+    return results;
+  }
+
+  Future<bool> buildConfigPool({
+    List<ConfigNode>? nodes,
+    required bool test,
+    bool Function()? stillCurrent,
+  }) async {
+    await _configRef.read(configSelectionProvider.notifier).ensureLoaded();
+    final selection = _configRef.read(configSelectionProvider);
+    final profile = await _ensurePoolProfile();
+    final pool = nodes ?? (await readConfigPool()).nodes;
+    final url = _configRef.read(realTestUrlProvider());
+    final delays =
+        _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
+    final sorted = pool.toList()
+      ..sort((a, b) {
+        int rank(int? value) => value == null
+            ? 100000
+            : value > 0
+            ? value
+            : 200000;
+        return rank(delays[a.id]).compareTo(rank(delays[b.id]));
+      });
+    final candidates = selection.manual
+        ? [
+            ...sorted.where((node) => node.id == selection.node),
+            ...sorted.where((node) => node.id != selection.node).take(4),
+          ]
+        : sorted.take(5).toList();
+    if (test &&
+        selection.manual &&
+        !candidates.any((node) => node.id == selection.node))
+      return false;
+    final measured = test
+        ? await probeConfigNodes(candidates, parallel: 3)
+        : <Delay>[];
+    if (stillCurrent?.call() == false) return false;
+    measured.sort((a, b) => a.value.compareTo(b.value));
+    final winner = measured
+        .where(
+          (item) =>
+              item.value > 0 &&
+              (!selection.manual || item.name == selection.node),
+        )
+        .firstOrNull
+        ?.name;
+    if (test && winner == null) return false;
+
+    final definitions = [for (final node in pool) node.definition];
+    final invalid = await _core.validateProxies(definitions);
+    if (stillCurrent?.call() == false) return false;
+    final validNames = {
+      for (final (index, node) in pool.indexed)
+        if (!invalid.containsKey(index)) node.id,
+    };
+    final allowed = [
+      for (final node in sorted)
+        if (validNames.contains(node.id)) node.id,
+    ];
+    final fallback = test ? winner! : 'REJECT';
+    final autoCandidates = [
+      if (fallback != 'REJECT' && validNames.contains(fallback)) fallback,
+      ...measured
+          .where(
+            (item) =>
+                item.value > 0 &&
+                item.name != fallback &&
+                validNames.contains(item.name),
+          )
+          .map((item) => item.name),
+    ];
+    final main = selection.manual
+        ? (validNames.contains(selection.node) ? selection.node : 'REJECT')
+        : configPoolAutoGroup;
+    String appTarget(String node) => node.isEmpty
+        ? configPoolAutoGroup
+        : validNames.contains(node)
+        ? node
+        : 'REJECT';
+    final apps = system.isAndroid
+        ? selection.appChoices.entries
+              .where(
+                (app) => RegExp(
+                  r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$',
+                ).hasMatch(app.key),
+              )
+              .toList()
+        : const <MapEntry<String, String>>[];
+    Map<String, Object?> selector(String name, String target) => {
+      'name': name,
+      'type': 'select',
+      'proxies': {target, 'REJECT', ...allowed}.toList(),
+    };
+    final config = {
+      configPoolMarker: true,
+      'find-process-mode': 'always',
+      'proxies': [
+        for (final node in pool)
+          if (validNames.contains(node.id)) node.definition,
+      ],
+      'proxy-groups': [
+        if (autoCandidates.isEmpty)
+          selector(configPoolAutoGroup, 'REJECT')
+        else
+          {
+            'name': configPoolAutoGroup,
+            'type': 'url-test',
+            'url': url,
+            'interval': 300,
+            'timeout': 2500,
+            'expected-status': '200-299',
+            'empty-fallback': 'REJECT',
+            'proxies': autoCandidates,
+          },
+        {
+          'name': configPoolGroup,
+          'type': 'select',
+          'proxies': {main, configPoolAutoGroup, 'REJECT', ...allowed}.toList(),
+        },
+        for (final app in apps)
+          {
+            'name': configAppGroup(app.key),
+            'type': 'select',
+            'proxies': {
+              appTarget(app.value),
+              configPoolAutoGroup,
+              'REJECT',
+              ...allowed,
+            }.toList(),
+          },
+      ],
+      'rules': [
+        for (final app in apps)
+          'PROCESS-NAME,${app.key},${configAppGroup(app.key)}',
+        'MATCH,$configPoolGroup',
+      ],
+    };
+    if (test && !validNames.contains(winner)) return false;
+    final data = utf8.encode(await encodeYamlTask(config));
+    if (stillCurrent?.call() == false) return false;
+    final saved = await profile.saveFile(
+      data,
+      validate: (path, _) => _core.validateConfig(path),
+    );
+    _configRef
+        .read(profilesProvider.notifier)
+        .put(
+          saved.copyWith(
+            currentGroupName: configPoolGroup,
+            selectedMap: {
+              'GLOBAL': configPoolGroup,
+              configPoolGroup: main,
+              for (final app in apps)
+                configAppGroup(app.key): appTarget(app.value),
+            },
+          ),
+        );
+    return stillCurrent?.call() != false;
+  }
+
+  Future<void> setConfigApp(String package, String? node) async {
+    final notifier = _configRef.read(configSelectionProvider.notifier);
+    await notifier.ensureLoaded();
+    final previous = _configRef.read(configSelectionProvider);
+    if (!previous.appChoices.containsKey(package) &&
+        previous.appChoices.length >= 3 &&
+        node != null) {
+      throw MessageException(currentAppLocalizations.configAppLimit);
+    }
+    await notifier.setApp(package, node);
+    if (_configRef.read(currentProfileIdProvider) != previous.poolId ||
+        !_configRef.read(isStartProvider)) {
+      return;
+    }
+    if (previous.appChoices.containsKey(package) && node != null) {
+      final group = configAppGroup(package);
+      final target = node.isEmpty ? configPoolAutoGroup : node;
+      final result = await _core.changeProxy(
+        ChangeProxyParams(groupName: group, proxyName: target),
+      );
+      if (result.message.isNotEmpty) {
+        await notifier.setApp(package, previous.appChoices[package]);
+        throw MessageException(currentAppLocalizations.serviceFailed);
+      }
+      updateCurrentSelectedMap(group, target);
+      _configRef.read(routeTrackerProvider.notifier).markPicked();
+      return;
+    }
+    if (await buildConfigPool(test: true)) {
+      await _configRef
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true);
+    } else {
+      await notifier.setApp(package, previous.appChoices[package]);
+      throw MessageException(currentAppLocalizations.serviceFailed);
+    }
+  }
+
+  Future<void> setConfigMode(bool manual, {String? node}) async {
+    final notifier = _configRef.read(configSelectionProvider.notifier);
+    await notifier.ensureLoaded();
+    final previous = _configRef.read(configSelectionProvider);
+    if (node != null) {
+      await notifier.setNode(node);
+    } else {
+      await notifier.setManual(manual);
+    }
+    if (_configRef.read(currentProfileIdProvider) != previous.poolId ||
+        !_configRef.read(isStartProvider)) {
+      return;
+    }
+    final current = _configRef.read(configSelectionProvider);
+    final target = current.manual ? current.node : configPoolAutoGroup;
+    if (target.isNotEmpty) {
+      if (current.manual) {
+        final pool = await readConfigPool();
+        final candidate = pool.nodes
+            .where((entry) => entry.id == target)
+            .toList();
+        final measured = await probeConfigNodes(candidate);
+        if (!measured.any((delay) => delay.value > 0)) {
+          await notifier.setNode(previous.node);
+          await notifier.setManual(previous.manual);
+          throw MessageException(currentAppLocalizations.configNoWorking);
+        }
+      }
+      final result = await _core.changeProxy(
+        ChangeProxyParams(groupName: configPoolGroup, proxyName: target),
+      );
+      if (result.message.isEmpty) {
+        updateCurrentSelectedMap(configPoolGroup, target);
+        _configRef.read(routeTrackerProvider.notifier).markPicked();
+        return;
+      }
+    }
+    await notifier.setNode(previous.node);
+    await notifier.setManual(previous.manual);
+    throw MessageException(currentAppLocalizations.configNoWorking);
+  }
+
+  Future<void> removePoolNodes(Set<String> ids, {bool all = false}) async {
+    final pool = await readConfigPool();
+    for (final sourceId in pool.local) {
+      final source = _configRef.read(profilesProvider).getProfile(sourceId);
+      if (source == null) continue;
+      if (all) {
+        await deleteProfile(sourceId);
+        continue;
+      }
+      final definitions = await _localDefinitions(source);
+      if (definitions == null) continue;
+      final keep = definitions
+          .where((item) => !ids.contains(_configNodeId(item)))
+          .toList();
+      if (keep.length == definitions.length) continue;
+      if (keep.isEmpty) {
+        await deleteProfile(sourceId);
+      } else {
+        await _savePoolImport(source, keep);
+      }
+    }
+    await refreshActiveConfigPool();
+  }
+
+  Future<List<Map<String, dynamic>>?> _localDefinitions(Profile profile) async {
+    final yaml = loadPlainYaml(await (await profile.file).readAsString());
+    if (yaml is! Map || yaml['proxies'] is! List) return null;
+    return (yaml['proxies'] as List)
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .toList();
+  }
+
+  Future<void> _savePoolImport(
+    Profile source,
+    List<Map<String, dynamic>> definitions,
+  ) async {
+    final taken = {...reservedCustomProxyNames};
+    final group = _automaticGroupName(definitions);
+    final content = _automaticProfileConfig([
+      for (final definition in definitions)
+        {
+          ...definition,
+          'name': freeProxyName(linkProxyName(definition), taken),
+        },
+    ], group);
+    final saved = await source.saveFile(
+      utf8.encode(await encodeYamlTask(content)),
+      validate: (path, _) => _core.validateConfig(path),
+    );
+    _configRef
+        .read(profilesProvider.notifier)
+        .put(_selectAutomaticProfileGroup(saved, group));
+  }
+
+  Future<void> editConfigNode(
+    ConfigNode node,
+    Map<String, dynamic> definition,
+  ) async {
+    if (!node.local) return;
+    final source = _configRef.read(profilesProvider).getProfile(node.source.id);
+    if (source == null) return;
+    final definitions = await _localDefinitions(source);
+    if (definitions == null) return;
+    final index = definitions.indexWhere(
+      (item) => _configNodeId(item) == node.id,
+    );
+    if (index < 0) return;
+    if ((await _core.validateProxies([definition])).isNotEmpty) {
+      throw MessageException(currentAppLocalizations.importConfigInvalid);
+    }
+    definitions[index] = definition;
+    await _savePoolImport(source, definitions);
+    await refreshActiveConfigPool();
+  }
+
+  Future<void> retryConfigApp(String package, String previous) async {
+    final selection = _configRef.read(configSelectionProvider);
+    final profileId = _configRef.read(currentProfileIdProvider);
+    if (profileId == null ||
+        profileId != selection.poolId ||
+        selection.appChoices[package] != '' ||
+        !_configRef.read(isStartProvider)) {
+      return;
+    }
+    final pool = await readConfigPool();
+    final group = _configRef
+        .read(groupsProvider)
+        .getGroup(configAppGroup(package));
+    if (group == null) return;
+    final allowed = group.all.map((node) => node.name).toSet();
+    final url = _configRef.read(realTestUrlProvider());
+    final delays =
+        _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
+    final candidates =
+        pool.nodes
+            .where((node) => node.id != previous && allowed.contains(node.id))
+            .toList()
+          ..sort(
+            (a, b) =>
+                (delays[a.id] ?? 100000).compareTo(delays[b.id] ?? 100000),
+          );
+    final results = await probeConfigNodes(
+      candidates.take(3).toList(),
+      parallel: 3,
+    );
+    results.sort((a, b) => a.value.compareTo(b.value));
+    final winner = results.where((result) => result.value > 0).firstOrNull;
+    if (winner == null ||
+        !_configRef.read(isStartProvider) ||
+        _configRef.read(currentProfileIdProvider) != profileId ||
+        _configRef.read(configSelectionProvider).appChoices[package] != '') {
+      return;
+    }
+    final result = await _core.changeProxy(
+      ChangeProxyParams(groupName: group.name, proxyName: winner.name),
+    );
+    if (result.message.isEmpty) {
+      updateCurrentSelectedMap(group.name, winner.name);
+      _configRef.read(routeTrackerProvider.notifier).markPicked();
+    }
+  }
+
+  Future<void> refreshActiveConfigPool() async {
+    final id = _configRef.read(configSelectionProvider).poolId;
+    if (id == null || _configRef.read(currentProfileIdProvider) != id) return;
+    final setup = _configRef.read(setupActionProvider.notifier);
+    final running = _configRef.read(isStartProvider);
+    if (running && !await buildConfigPool(test: true)) {
+      await setup.setRunning(false);
+    }
+    if (!_configRef.read(isStartProvider)) await buildConfigPool(test: false);
+    await setup.applyProfile(force: true);
+  }
+}

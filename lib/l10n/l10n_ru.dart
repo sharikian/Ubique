@@ -9,6 +9,43 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get configs => 'Конфигурации';
+
+  @override
+  String get manual => 'Вручную';
+
+  @override
+  String get configSources => 'Выбрать источники';
+
+  @override
+  String get configDeleteImports => 'Удалить импортированные конфигурации';
+
+  @override
+  String get configAppRoute => 'Маршрут приложения';
+
+  @override
+  String get configAppLimit =>
+      'Отдельный маршрут доступен для трёх приложений.';
+
+  @override
+  String get configNoWorking => 'Нет рабочих конфигураций';
+
+  @override
+  String get configShowAll => 'Показать все';
+
+  @override
+  String get configUseDefault => 'Маршрут по умолчанию';
+
+  @override
+  String get configTestDelay => 'Проверить задержку';
+
+  @override
+  String get syncComplete => 'Синхронизация завершена';
+
+  @override
+  String get syncFailed => 'Ошибка синхронизации';
+
+  @override
   String get rule => 'Правило';
 
   @override
@@ -145,6 +182,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get zhCN => 'Упрощённый китайский';
+
+  @override
+  String get fa => 'персидский';
 
   @override
   String get theme => 'Тема';
@@ -1216,6 +1256,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get disclaimerThirdPartyContent =>
       'Ссылки на подписки, файлы конфигурации, наборы правил, скрипты, внешние ресурсы и внешние ссылки предоставляются третьими лицами. Разработчики не могут проверять и не проверяют их законность, точность, безопасность и доступность и не дают на них никаких гарантий.\n\nУтечка данных, финансовые потери, блокировка аккаунта или иной ущерб, вызванные сторонним контентом, урегулируются между вами и третьим лицом; разработчики не несут за это никакой ответственности.';
+
+  @override
+  String get disclaimerAdvertisingTitle => 'Реклама';
+
+  @override
+  String get disclaimerAdvertisingContent =>
+      'Ubique не несёт ответственности за получение или показ рекламы и её содержание. Любое взаимодействие с рекламой или её поставщиками — ваша ответственность.';
 
   @override
   String get disclaimerWarrantyTitle => 'Отсутствие гарантий';
@@ -3164,6 +3211,21 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get importConfigInvalid =>
       'Этот файл не является конфигурацией, которую можно импортировать';
+
+  @override
+  String get npvImportNoProfiles => 'В файле не найдено профилей для импорта';
+
+  @override
+  String get npvImportInvalidPassword =>
+      'Не удалось открыть файл с этим паролем. Попробуйте ещё раз.';
+
+  @override
+  String get npvImportSelectProfiles => 'Выберите профили для импорта';
+
+  @override
+  String npvImportSkippedProfiles(int count) {
+    return 'Профили, пропущенные из-за ошибки преобразования Mihomo: $count';
+  }
 
   @override
   String get importConfigReplaceTip =>

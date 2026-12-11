@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:ubique/common/common.dart';
 import 'package:ubique/core/method.dart';
 import 'package:ubique/providers/action.dart';
 import 'package:ubique/providers/providers.dart';
+import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart';
@@ -128,11 +130,16 @@ Future<void> importClipboardProfiles(
 @visibleForTesting
 List<String> shareLinksFromClipboard(String text) {
   return RegExp(
-    '(?:${shareLinkSchemes.map(RegExp.escape).join('|')})://[^\\s"<>]+',
-    caseSensitive: false,
-  ).allMatches(text).map((match) {
-    return match.group(0)!.replaceFirst(RegExp(r'[,;.)\]}]+$'), '');
-  }).where((link) => link.isNotEmpty).toSet().toList();
+        '(?:${shareLinkSchemes.map(RegExp.escape).join('|')})://[^\\s"<>]+',
+        caseSensitive: false,
+      )
+      .allMatches(text)
+      .map((match) {
+        return match.group(0)!.replaceFirst(RegExp(r'[,;.)\]}]+$'), '');
+      })
+      .where((link) => link.isNotEmpty)
+      .toSet()
+      .toList();
 }
 
 Future<void> showImportableProfiles(
@@ -144,9 +151,7 @@ Future<void> showImportableProfiles(
   if (result.items.isEmpty) {
     await dialogs.showMessage(
       context: context,
-      message: TextSpan(
-        text: context.appLocalizations.npvImportNoProfiles,
-      ),
+      message: TextSpan(text: context.appLocalizations.npvImportNoProfiles),
     );
     return;
   }
@@ -155,10 +160,12 @@ Future<void> showImportableProfiles(
     child: _NpvImportDialog(result: result),
   );
   if (selected == null || selected.isEmpty || !context.mounted) return;
-  await ref.read(profilesActionProvider.notifier).addNpvProfile(
-    fileName: fileName,
-    selected: [for (final index in selected) result.items[index]],
-  );
+  await ref
+      .read(profilesActionProvider.notifier)
+      .addNpvProfile(
+        fileName: fileName,
+        selected: [for (final index in selected) result.items[index]],
+      );
 }
 
 class _NpvImportDialog extends StatefulWidget {
@@ -196,6 +203,7 @@ class _NpvImportDialogState extends State<_NpvImportDialog> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final size = MediaQuery.sizeOf(context);
     return AlertDialog(
       title: appLocalizations.npvImportSelectProfiles,
       actions: [
@@ -211,30 +219,50 @@ class _NpvImportDialogState extends State<_NpvImportDialog> {
         ),
       ],
       child: SizedBox(
-        width: 520,
+        width: math.min(520.0, size.width - 40).toDouble(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 8,
           children: [
             DecorationListItem(
               onPressed: _toggleAll,
               title: Text(appLocalizations.selectAll),
-              trailing: Checkbox(
-                value: _selected.length == widget.result.items.length,
-                isCircle: true,
-                onChanged: (_) => _toggleAll(),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Text('${_selected.length}/${widget.result.items.length}'),
+                  Checkbox(
+                    value: _selected.length == widget.result.items.length,
+                    isCircle: true,
+                    onChanged: (_) => _toggleAll(),
+                  ),
+                ],
               ),
             ),
             if (widget.result.skippedCount > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  appLocalizations.npvImportSkippedProfiles(
-                    widget.result.skippedCount,
+              Row(
+                spacing: 8,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GlyphIcon(
+                    AppGlyphs.warning,
+                    size: 18,
+                    color: context.colorScheme.error,
                   ),
-                ),
+                  Expanded(
+                    child: Text(
+                      appLocalizations.npvImportSkippedProfiles(
+                        widget.result.skippedCount,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.48,
+              height: math.min(size.height * 0.48, 420.0).toDouble(),
               child: ListView.builder(
                 itemCount: widget.result.items.length,
                 itemBuilder: (context, index) {

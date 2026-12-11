@@ -35,6 +35,7 @@ abstract class CoreHandlerInterface {
     return await handleWatch(
       onStart: () {
         final safeArguments = switch (method) {
+          CoreMethod.proxyTestDefinition => const '[redacted]',
           CoreMethod.npvImport => _npvImportLogArguments(arguments),
           CoreMethod.shareLinkDecode => _shareLinkLogArguments(arguments),
           _ => arguments,
@@ -222,6 +223,23 @@ abstract class CoreHandlerInterface {
       _model(Delay.fromJson),
       arguments: params.toJson(),
       timeout: delayTestGuardDuration,
+    );
+  }
+
+  Future<Delay> testProxyDefinition(
+    Map<String, dynamic> definition,
+    String testUrl,
+    int timeout,
+  ) {
+    return _query(
+      CoreMethod.proxyTestDefinition,
+      _model(Delay.fromJson),
+      arguments: {
+        'definition': definition,
+        'test-url': testUrl,
+        'timeout': timeout,
+      },
+      timeout: coreGuardFor(timeout <= 0 ? 5000 : timeout.clamp(1, 30000)),
     );
   }
 

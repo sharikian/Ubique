@@ -34,15 +34,16 @@ const (
 	profileBuildMethod       CoreMethod = "profile.build"
 	profileClearEffectMethod CoreMethod = "profile.clearEffect"
 
-	proxyListMethod       CoreMethod = "proxy.list"
-	proxySelectMethod     CoreMethod = "proxy.select"
-	proxyDefinitionMethod CoreMethod = "proxy.definition"
-	proxyTestDelayMethod  CoreMethod = "proxy.testDelay"
-	proxyValidateMethod   CoreMethod = "proxy.validate"
-	proxyConvertMethod    CoreMethod = "proxy.convert"
-	shareLinkEncodeMethod CoreMethod = "shareLink.encode"
-	shareLinkDecodeMethod CoreMethod = "shareLink.decode"
-	filterValidateMethod  CoreMethod = "filter.validate"
+	proxyListMethod           CoreMethod = "proxy.list"
+	proxySelectMethod         CoreMethod = "proxy.select"
+	proxyDefinitionMethod     CoreMethod = "proxy.definition"
+	proxyTestDelayMethod      CoreMethod = "proxy.testDelay"
+	proxyTestDefinitionMethod CoreMethod = "proxy.testDefinition"
+	proxyValidateMethod       CoreMethod = "proxy.validate"
+	proxyConvertMethod        CoreMethod = "proxy.convert"
+	shareLinkEncodeMethod     CoreMethod = "shareLink.encode"
+	shareLinkDecodeMethod     CoreMethod = "shareLink.decode"
+	filterValidateMethod      CoreMethod = "filter.validate"
 
 	providerListMethod     CoreMethod = "provider.list"
 	providerGetMethod      CoreMethod = "provider.get"
@@ -270,6 +271,12 @@ type TestDelayParams struct {
 	ProxyName string `json:"proxy-name"`
 	TestUrl   string `json:"test-url"`
 	Timeout   int64  `json:"timeout"`
+}
+
+type TestProxyDefinitionParams struct {
+	Definition map[string]any `json:"definition"`
+	TestURL    string         `json:"test-url"`
+	Timeout    int64          `json:"timeout"`
 }
 
 type Delay struct {

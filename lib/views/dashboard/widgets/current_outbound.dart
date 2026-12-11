@@ -6,13 +6,16 @@ import 'package:ubique/enum/enum.dart';
 import 'package:ubique/features/features.dart';
 import 'package:ubique/features/ip_quality/labels.dart';
 import 'package:ubique/models/models.dart';
+import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/ip_quality.dart';
 import 'package:ubique/providers/outbound_ip.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/providers/routed_probe.dart';
 import 'package:ubique/ui/icons/icons.dart';
+import 'package:ubique/views/access.dart';
 import 'package:ubique/views/dashboard/layout.dart';
 import 'package:ubique/views/dashboard/style.dart';
+import 'package:ubique/views/profiles/config_pool_view.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +72,7 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
       profilesProvider.select((state) => state.isNotEmpty),
     );
     final isStart = ref.watch(isStartProvider);
+    final connecting = ref.watch(configConnectingProvider);
     final suspended = isStart && ref.watch(suspendProvider);
     final rootAccess =
         rsFeature && (ref.watch(rootAccessProvider).value ?? false);
@@ -91,9 +95,63 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final colors = DashboardColors.of(context);
     final (chipLabel, chipTone) = suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
+        : connecting
+        ? (appLocalizations.configTestDelay, DashboardChipTone.idle)
         : isStart
         ? (appLocalizations.running, DashboardChipTone.ok)
         : (appLocalizations.notRunning, DashboardChipTone.idle);
+    final statusRow = Row(
+      spacing: metrics.gap,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DashboardCardHeader(
+                glyph: AppGlyphs.status,
+                title: appLocalizations.status,
+                leading: [
+                  DashboardChip(label: chipLabel, tone: chipTone, dot: isStart),
+                ],
+              ),
+              SizedBox(height: metrics.ipTop),
+              _ExitRow(
+                info: ipInfo,
+                failed: failed,
+                loading: loading,
+                checking: phase == ProbePhase.probing || qualityLoading,
+                onRefresh: () => _refresh(ipInfo?.ip),
+                quality: quality,
+                active: isStart,
+                metrics: metrics,
+                large: !density.isDesktop,
+              ),
+              if (density.isDesktop)
+                const Spacer()
+              else
+                const SizedBox(height: 16),
+              _Cells(
+                quality: quality,
+                loading: loading,
+                active: isStart && !suspended,
+                gap: metrics.cellGap,
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: metrics.buttonSlot,
+          child: Center(
+            child: _StartToggle(
+              size: metrics.buttonSize,
+              enabled: hasProfile,
+              running: isStart,
+              suspended: suspended,
+            ),
+          ),
+        ),
+      ],
+    );
     return TweenAnimationBuilder<double>(
       tween: Tween(end: rootAccess ? 1 : 0),
       duration: context.motionDuration(commonDuration),
@@ -154,65 +212,68 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
           ),
           Padding(
             padding: metrics.padding,
-            child: Row(
-              spacing: metrics.gap,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: density.isDesktop
+                ? statusRow
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      DashboardCardHeader(
-                        glyph: AppGlyphs.status,
-                        title: appLocalizations.status,
-                        leading: [
-                          DashboardChip(
-                            label: chipLabel,
-                            tone: chipTone,
-                            dot: isStart,
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: metrics.ipTop),
-                      _ExitRow(
-                        info: ipInfo,
-                        failed: failed,
-                        loading: loading,
-                        checking: phase == ProbePhase.probing || qualityLoading,
-                        onRefresh: () => _refresh(ipInfo?.ip),
-                        quality: quality,
-                        active: isStart,
-                        metrics: metrics,
-                        large: !density.isDesktop,
-                      ),
-                      if (density.isDesktop)
-                        const Spacer()
-                      else
-                        const SizedBox(height: 16),
-                      _Cells(
-                        quality: quality,
-                        loading: loading,
-                        active: isStart && !suspended,
-                        gap: metrics.cellGap,
-                      ),
+                      statusRow,
+                      const SizedBox(height: 16),
+                      const _MobileStatusControls(),
                     ],
                   ),
-                ),
-                SizedBox(
-                  width: metrics.buttonSlot,
-                  child: Center(
-                    child: _StartToggle(
-                      size: metrics.buttonSize,
-                      enabled: hasProfile,
-                      running: isStart,
-                      suspended: suspended,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MobileStatusControls extends ConsumerWidget {
+  const _MobileStatusControls();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowLan = ref.watch(
+      patchClashConfigProvider.select((state) => state.allowLan),
+    );
+    void change(bool value) => ref
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(allowLan: value));
+    final manual = ref.watch(
+      configSelectionProvider.select((state) => state.manual),
+    );
+    return Column(
+      children: [
+        DashboardSwitchRow(
+          glyph: AppGlyphs.shuffle,
+          title: context.appLocalizations.manual,
+          subtitle: manual ? null : context.appLocalizations.auto,
+          value: manual,
+          iconSize: 32,
+          padding: const EdgeInsets.all(8),
+          radius: AppCorner.md,
+          onTap: () => showDefaultConfigRoute(context, ref, !manual),
+          onChanged: (value) => showDefaultConfigRoute(context, ref, value),
+        ),
+        const SizedBox(height: 8),
+        DashboardSwitchRow(
+          glyph: AppGlyphs.wifi,
+          title: context.appLocalizations.allowLan,
+          value: allowLan,
+          iconSize: 32,
+          padding: const EdgeInsets.all(8),
+          radius: AppCorner.md,
+          onTap: () => change(!allowLan),
+          onChanged: change,
+        ),
+        if (system.isAndroid)
+          ListItem.open(
+            leading: const GlyphIcon(AppGlyphs.appsList),
+            title: Text(context.appLocalizations.accessControl),
+            widget: const AccessView(),
+          ),
+      ],
     );
   }
 }
@@ -422,39 +483,43 @@ class _IpChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final quality = this.quality;
     final height = _chipHeight(large);
-    // Chips that do not fit wrap onto a clipped second line; the details
-    // sheet still lists them all.
     return SizedBox(
       height: height,
-      child: ClipRect(
-        child: Wrap(
-          spacing: 6,
-          runSpacing: height,
-          children: switch (quality) {
-            final quality? => [
-              DashboardChip(label: quality.type.label(context), large: large),
-              DashboardChip(
-                label:
-                    '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
-                tone: switch (quality.level) {
-                  IpQualityLevel.good => DashboardChipTone.ok,
-                  IpQualityLevel.normal => DashboardChipTone.idle,
-                  IpQualityLevel.risky => DashboardChipTone.warn,
-                },
-                large: large,
-              ),
-            ],
-            null when loading => [
-              for (final width in _chipSkeletonWidths)
-                SkeletonPill(width: width, height: height),
-            ],
-            null => [
-              DashboardChip(
-                label: context.appLocalizations.ipTypeUnknown,
-                large: large,
-              ),
-            ],
-          },
+      width: double.infinity,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Row(
+            spacing: 6,
+            mainAxisSize: MainAxisSize.min,
+            children: switch (quality) {
+              final quality? => [
+                DashboardChip(label: quality.type.label(context), large: large),
+                DashboardChip(
+                  label:
+                      '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
+                  tone: switch (quality.level) {
+                    IpQualityLevel.good => DashboardChipTone.ok,
+                    IpQualityLevel.normal => DashboardChipTone.idle,
+                    IpQualityLevel.risky => DashboardChipTone.warn,
+                  },
+                  large: large,
+                ),
+              ],
+              null when loading => [
+                for (final width in _chipSkeletonWidths)
+                  SkeletonPill(width: width, height: height),
+              ],
+              null => [
+                DashboardChip(
+                  label: context.appLocalizations.ipTypeUnknown,
+                  large: large,
+                ),
+              ],
+            },
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart' as intl;
 
 import 'l10n_en.dart';
 import 'l10n_es.dart';
+import 'l10n_fa.dart';
 import 'l10n_fr.dart';
 import 'l10n_ja.dart';
 import 'l10n_ko.dart';
@@ -101,12 +102,85 @@ abstract class AppLocalizations {
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
     Locale('es'),
+    Locale('fa'),
     Locale('fr'),
     Locale('ja'),
     Locale('ko'),
     Locale('ru'),
     Locale('zh'),
   ];
+
+  /// No description provided for @configs.
+  ///
+  /// In en, this message translates to:
+  /// **'Configs'**
+  String get configs;
+
+  /// No description provided for @manual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get manual;
+
+  /// No description provided for @configSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Add sources'**
+  String get configSources;
+
+  /// No description provided for @configDeleteImports.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete imported configs'**
+  String get configDeleteImports;
+
+  /// No description provided for @configAppRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage app routing'**
+  String get configAppRoute;
+
+  /// No description provided for @configAppLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to three apps can have a separate route.'**
+  String get configAppLimit;
+
+  /// No description provided for @configNoWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'No working config found'**
+  String get configNoWorking;
+
+  /// No description provided for @configShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get configShowAll;
+
+  /// No description provided for @configUseDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Use default route'**
+  String get configUseDefault;
+
+  /// No description provided for @configTestDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Test delay'**
+  String get configTestDelay;
+
+  /// No description provided for @syncComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync complete'**
+  String get syncComplete;
+
+  /// No description provided for @syncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncFailed;
 
   /// No description provided for @rule.
   ///
@@ -383,6 +457,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Simplified Chinese'**
   String get zhCN;
+
+  /// No description provided for @fa.
+  ///
+  /// In en, this message translates to:
+  /// **'Persian'**
+  String get fa;
 
   /// No description provided for @theme.
   ///
@@ -2387,6 +2467,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Subscription links, configuration files, rule sets, scripts, external resources, and external links are all provided by third parties. The developers cannot and do not review or guarantee their legality, accuracy, security, or availability.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content is to be settled between you and the third party; the developers bear no responsibility for it.'**
   String get disclaimerThirdPartyContent;
+
+  /// No description provided for @disclaimerAdvertisingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advertising'**
+  String get disclaimerAdvertisingTitle;
+
+  /// No description provided for @disclaimerAdvertisingContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Ubique accepts no responsibility for receiving or viewing advertisements, or for their content. Any interaction with advertisements or their providers is your responsibility.'**
+  String get disclaimerAdvertisingContent;
 
   /// No description provided for @disclaimerWarrantyTitle.
   ///
@@ -5646,6 +5738,30 @@ abstract class AppLocalizations {
   /// **'This file is not a config that can be imported'**
   String get importConfigInvalid;
 
+  /// No description provided for @npvImportNoProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No importable profiles were found in this file'**
+  String get npvImportNoProfiles;
+
+  /// No description provided for @npvImportInvalidPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'That password could not unlock the file. Try again.'**
+  String get npvImportInvalidPassword;
+
+  /// No description provided for @npvImportSelectProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Select profiles to import'**
+  String get npvImportSelectProfiles;
+
+  /// No description provided for @npvImportSkippedProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles skipped because Mihomo could not convert them: {count}'**
+  String npvImportSkippedProfiles(int count);
+
   /// No description provided for @importConfigReplaceTip.
   ///
   /// In en, this message translates to:
@@ -7544,6 +7660,7 @@ class _AppLocalizationsDelegate
   bool isSupported(Locale locale) => <String>[
     'en',
     'es',
+    'fa',
     'fr',
     'ja',
     'ko',
@@ -7562,6 +7679,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
       return AppLocalizationsEn();
     case 'es':
       return AppLocalizationsEs();
+    case 'fa':
+      return AppLocalizationsFa();
     case 'fr':
       return AppLocalizationsFr();
     case 'ja':

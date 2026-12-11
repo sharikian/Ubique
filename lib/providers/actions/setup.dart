@@ -59,15 +59,70 @@ class SetupAction extends _$SetupAction {
   _SetupInputs? _appliedInputs;
   var _lastPushDuration = Duration.zero;
   var _pendingForceApply = false;
+  final _appRouteFailures = <String, (DateTime, int)>{};
+  final _appRouteProbeAt = <String, DateTime>{};
 
   @override
   void build() {
     ref.onDispose(_stopRuntimeTicker);
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(requestsProvider, _checkConfigAppHealth);
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
     );
+  }
+
+  void _checkConfigAppHealth(ConnectionLog? previous, ConnectionLog next) {
+    final config = ref.read(configSelectionProvider);
+    if (previous == null ||
+        !identical(previous.lineage, next.lineage) ||
+        !system.isAndroid ||
+        config.appChoices.isEmpty ||
+        config.poolId != ref.read(currentProfileIdProvider) ||
+        !ref.read(isStartProvider)) {
+      _appRouteFailures.clear();
+      _appRouteProbeAt.clear();
+      return;
+    }
+    final changes = next.changesSince(previous.revision);
+    if (changes == null || changes.isEmpty) return;
+    final now = DateTime.now();
+    const window = Duration(minutes: 1);
+    for (final change in changes) {
+      if (change.kind != ConnectionChangeKind.opened &&
+          change.kind != ConnectionChangeKind.closed)
+        continue;
+      final session = next[change.id];
+      if (session == null) continue;
+      final package = session.metadata.process;
+      if (config.appChoices[package] != '') continue;
+      final timing = session.timing;
+      final start = timing?.dialStart;
+      final end = timing?.dialEnd;
+      final slow = start != null && end != null && end - start >= 3000000;
+      if (session.failure == null && !slow) continue;
+      final last = _appRouteProbeAt[package];
+      if (last != null && now.difference(last) < window) continue;
+      final previous = _appRouteFailures[package];
+      final count = previous != null && now.difference(previous.$1) < window
+          ? previous.$2 + 1
+          : 1;
+      _appRouteFailures[package] = (now, count);
+      if (count < 3) continue;
+      _appRouteProbeAt[package] = now;
+      _appRouteFailures.remove(package);
+      final old = session.chains
+          .where((node) => node.startsWith('ubq-'))
+          .firstOrNull;
+      unawaited(
+        globalState.safeRun(
+          () => ref
+              .read(profilesActionProvider.notifier)
+              .retryConfigApp(package, old ?? ''),
+        ),
+      );
+    }
   }
 
   bool get _isTrafficShown =>
@@ -117,6 +172,8 @@ class SetupAction extends _$SetupAction {
       return;
     }
 
+    if (_startTime == null)
+      ref.read(appSessionTrafficProvider.notifier).clear();
     _startTime ??= DateTime.now();
     _updateRunTime();
     _syncRuntimeTicker();
@@ -239,7 +296,14 @@ class SetupAction extends _$SetupAction {
     );
     _latestRunRequest = request;
     _resumeOnRestart = false;
-    _setLocalRunning(running);
+    final poolId = ref.read(configSelectionProvider).poolId;
+    final checksPool =
+        running &&
+        !resume &&
+        poolId != null &&
+        ref.read(currentProfileIdProvider) == poolId;
+    ref.read(configConnectingProvider.notifier).active = checksPool;
+    _setLocalRunning(running && !checksPool);
     final task = running ? _start(request) : _stop(request);
     if (initialize || _initialRun != null && !ref.read(initProvider)) {
       // The caller reports the outcome. Bootstrap waits for the transition to settle.
@@ -249,6 +313,31 @@ class SetupAction extends _$SetupAction {
   }
 
   Future<bool> _start(_RunRequest request) async {
+    await ref.read(configSelectionProvider.notifier).ensureLoaded();
+    final active = ref.read(currentProfileProvider);
+    if (!request.resume &&
+        !ref.read(safeModeProvider) &&
+        active?.type == ProfileType.file &&
+        active?.id != ref.read(configSelectionProvider).poolId) {
+      final action = ref.read(profilesActionProvider.notifier);
+      final pool = await globalState.safeRun(
+        action.readConfigPool,
+        silence: true,
+      );
+      if (!_isCurrent(request)) return false;
+      if (pool?.local.contains(active!.id) == true) {
+        await globalState.safeRun(action.selectConfigPool, silence: true);
+      }
+    }
+    if (!_isCurrent(request)) return false;
+    final poolId = ref.read(configSelectionProvider).poolId;
+    if (poolId != null &&
+        ref.read(currentProfileIdProvider) == poolId &&
+        !request.resume &&
+        !ref.read(safeModeProvider)) {
+      return _startConfigPool(request);
+    }
+    if (!_isCurrent(request)) return false;
     if (request.initialize) {
       var applied = false;
       try {
@@ -280,6 +369,39 @@ class SetupAction extends _$SetupAction {
     if (_isCurrent(request) && !applied) {
       applyProfileDebounce(force: true, silence: true);
     }
+    return true;
+  }
+
+  Future<bool> _startConfigPool(_RunRequest request) async {
+    ref.read(configConnectingProvider.notifier).active = true;
+    _setLocalRunning(false);
+    final profiles = ref.read(profilesActionProvider.notifier);
+    final ready = await globalState.safeRun(() async {
+      if (!await profiles.buildConfigPool(
+            test: true,
+            stillCurrent: () => _isCurrent(request),
+          ) ||
+          !_isCurrent(request))
+        return false;
+      if (!await applyProfile(force: true) || !_isCurrent(request))
+        return false;
+      await _startCoreRunning(request);
+      if (!_isCurrent(request)) return false;
+      final result = await lookupOutboundIp(_core, routedOutbound);
+      return parseOutboundIp(result) != null &&
+          result.chains.any((name) => name.startsWith('ubq-'));
+    });
+    if (!_isCurrent(request)) return false;
+    ref.read(configConnectingProvider.notifier).active = false;
+    if (ready != true) {
+      await setRunning(false);
+      dialogs.showBanner(
+        currentAppLocalizations.configNoWorking,
+        level: BannerLevel.error,
+      );
+      return false;
+    }
+    _setLocalRunning(true);
     return true;
   }
 
@@ -746,8 +868,16 @@ class SetupAction extends _$SetupAction {
   }
 
   PatchClashConfig _effectivePatchConfig(PatchClashConfig patchConfig) {
+    final pool = ref.read(configSelectionProvider).poolId;
+    final isPool = pool != null && ref.read(currentProfileIdProvider) == pool;
+    final effective = isPool
+        ? patchConfig.copyWith(
+            mode: Mode.rule,
+            findProcessMode: FindProcessMode.always,
+          )
+        : patchConfig;
     if (ref.read(safeModeProvider)) {
-      return patchConfig.copyWith(
+      return effective.copyWith(
         tun: patchConfig.tun.copyWith(enable: false),
         externalController: ExternalControllerStatus.close,
       );
@@ -755,7 +885,7 @@ class SetupAction extends _$SetupAction {
     final authorized =
         ref.read(authorizedTunEnableProvider) ==
         TunAuthorizationState.authorized;
-    return patchConfig.copyWith(
+    return effective.copyWith(
       tun: patchConfig.tun.copyWith(
         enable: patchConfig.tun.enable && authorized,
       ),

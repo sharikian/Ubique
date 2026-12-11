@@ -9,6 +9,42 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get configs => '配置';
+
+  @override
+  String get manual => '手动';
+
+  @override
+  String get configSources => '选择来源';
+
+  @override
+  String get configDeleteImports => '删除已导入配置';
+
+  @override
+  String get configAppRoute => '管理应用路由';
+
+  @override
+  String get configAppLimit => '最多三个应用可使用独立路由。';
+
+  @override
+  String get configNoWorking => '未找到可用配置';
+
+  @override
+  String get configShowAll => '显示全部';
+
+  @override
+  String get configUseDefault => '使用默认路由';
+
+  @override
+  String get configTestDelay => '延迟测试';
+
+  @override
+  String get syncComplete => '同步完成';
+
+  @override
+  String get syncFailed => '同步失败';
+
+  @override
   String get rule => '规则';
 
   @override
@@ -145,6 +181,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get zhCN => '中文简体';
+
+  @override
+  String get fa => '波斯语';
 
   @override
   String get theme => '主题';
@@ -1177,6 +1216,13 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get disclaimerThirdPartyContent =>
       '订阅链接、配置文件、规则集、脚本、外部资源及外部链接均由第三方提供，开发者无法也不会对其合法性、准确性、安全性和可用性进行审查或担保。\n\n因使用第三方内容导致的数据泄露、财产损失、账号封禁或其他任何损失，由你与第三方自行解决，开发者不承担任何责任。';
+
+  @override
+  String get disclaimerAdvertisingTitle => '广告';
+
+  @override
+  String get disclaimerAdvertisingContent =>
+      'Ubique 不对广告的接收、展示或内容承担责任。您需自行承担与广告或其提供方互动所产生的责任。';
 
   @override
   String get disclaimerWarrantyTitle => '无担保声明';
@@ -2974,6 +3020,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importConfigInvalid => '此文件不是可导入的配置';
+
+  @override
+  String get npvImportNoProfiles => '此文件中没有可导入的配置';
+
+  @override
+  String get npvImportInvalidPassword => '密码无法解锁此文件，请重试。';
+
+  @override
+  String get npvImportSelectProfiles => '选择要导入的配置';
+
+  @override
+  String npvImportSkippedProfiles(int count) {
+    return 'Mihomo 无法转换而跳过的配置：$count';
+  }
 
   @override
   String get importConfigReplaceTip => '导入会替换此配置现有的策略组、规则和设置';

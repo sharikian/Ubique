@@ -6,7 +6,7 @@ import {
   controlState, restoreRevision, revisionList, updateManifest,
 } from './database.ts';
 import { adStats, crashItem, crashList, feedbackItem, feedbackList, feedbackUnread, newCrashCount, setCrashRead,
-  setFeedbackRead, deleteFeedback, userStats } from './metrics.ts';
+  setFeedbackRead, deleteFeedback, userStats, installationList } from './metrics.ts';
 import type { Period } from './metrics.ts';
 import { github, telegram } from './worker.ts';
 import type { Env } from './worker.ts';
@@ -515,6 +515,7 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
     return null;
   }
   if (action === 'flags') return flagsPage(env);
+  if (action.startsWith('joins:')) return joinsPage(env, Number(action.split(':')[1]));
   if (action === 'stats' || action.startsWith('stats:')) return statsPage(env, (action.split(':')[1] || 'today') as Period);
   if (action === 'adstats' || action.startsWith('adstats:')) return adStatsPage(env, (action.split(':')[1] || 'today') as Period,
     action.split(':')[2] as Provider | undefined);
@@ -971,8 +972,18 @@ async function statsPage(env: Env, period: Period): Promise<Menu> {
   ];
   return page(lines.join('\n'), [
     [b('✅ امروز', 'stats:today'), b('7 روز', 'stats:7d'), b('30 روز', 'stats:30d')],
-    [b('🔄 بروزرسانی', `stats:${period}`)],
+    [b('📋 فهرست نصب‌ها', 'joins:0'), b('🔄 بروزرسانی', `stats:${period}`)],
   ], 'home');
+}
+
+async function joinsPage(env: Env, pageNumber: number): Promise<Menu> {
+  const pageIndex = Number.isSafeInteger(pageNumber) && pageNumber >= 0 && pageNumber <= 10000 ? pageNumber : 0;
+  const rows = await installationList(env, pageIndex * 10);
+  const lines = rows.map(row => `${row.install_id} · ${row.platform} · ${row.version}\nعضویت: ${row.first_seen.slice(0, 10)} · آخرین فعالیت: ${row.last_seen.slice(0, 10)}`);
+  const navigation: Button[] = [];
+  if (pageIndex > 0) navigation.push(b('⬅️ قبلی', `joins:${pageIndex - 1}`));
+  if (rows.length === 10) navigation.push(b('بعدی ➡️', `joins:${pageIndex + 1}`));
+  return page(['📋 نصب‌های ناشناس', '', ...lines, ...(rows.length ? [] : ['موردی وجود ندارد.'])].join('\n'), [navigation], 'stats:today');
 }
 
 async function adStatsPage(env: Env, period: Period, selectedProvider?: Provider): Promise<Menu> {

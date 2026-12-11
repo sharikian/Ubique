@@ -1,0 +1,627 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ubique/common/common.dart';
+import 'package:ubique/enum/enum.dart';
+import 'package:ubique/features/form/form.dart';
+import 'package:ubique/models/models.dart';
+import 'package:ubique/providers/config_pool.dart';
+import 'package:ubique/providers/providers.dart';
+import 'package:ubique/state.dart';
+import 'package:ubique/ui/icons/icons.dart';
+import 'package:ubique/widgets/widgets.dart';
+
+import 'edit.dart';
+import 'preview.dart';
+
+final _catalog = FutureProvider.autoDispose((ref) {
+  ref.watch(profilesProvider);
+  ref.watch(configSelectionProvider.select((state) => state.sources));
+  return ref.read(profilesActionProvider.notifier).readConfigPool();
+});
+
+final poolHiddenProfilesProvider = Provider.autoDispose<Set<int>>((ref) {
+  final poolId = ref.watch(
+    configSelectionProvider.select((state) => state.poolId),
+  );
+  final catalog = ref.watch(_catalog).value;
+  return {?poolId, ...?catalog?.local, ...?catalog?.managed};
+});
+
+Future<void> showDefaultConfigRoute(
+  BuildContext context,
+  WidgetRef ref,
+  bool manual,
+) async {
+  final action = ref.read(profilesActionProvider.notifier);
+  if (!manual) {
+    await globalState.safeRun(() => action.setConfigMode(false));
+    return;
+  }
+  final pool = await action.readConfigPool();
+  if (!context.mounted) return;
+  final l10n = context.appLocalizations;
+  final url = ref.read(realTestUrlProvider());
+  final delays =
+      ref.read(delayDataSourceProvider)[url] ?? const <String, int>{};
+  final chosen = ref.read(configSelectionProvider).node;
+  final healthy =
+      pool.nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
+        ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
+  final nodes = healthy.isEmpty ? pool.nodes : healthy;
+  if (nodes.isEmpty) {
+    dialogs.showBanner(l10n.configNoWorking, level: BannerLevel.warning);
+    return;
+  }
+  final picked = await dialogs.showCommonDialog<String>(
+    context: context,
+    child: _ChoiceDialog<String>(
+      title: l10n.manual,
+      single: true,
+      selection: {chosen},
+      items: [
+        for (final node in nodes)
+          (
+            node.id,
+            node.name,
+            delays[node.id] == null || delays[node.id]! < 1
+                ? ''
+                : '${delays[node.id]} ms',
+          ),
+      ],
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  await globalState.safeRun(() async {
+    await action.setConfigMode(true, node: picked);
+    await action.selectConfigPool();
+  });
+}
+
+Future<void> showProfileContents(
+  BuildContext context,
+  WidgetRef ref,
+  Profile profile, {
+  required VoidCallback onSelect,
+}) async {
+  final outlines = await globalState.safeRun(
+    () => ref.read(coreHandlerProvider).getProfileOutbounds(profile.id),
+  );
+  if (!context.mounted || outlines == null) return;
+  final l10n = context.appLocalizations;
+  final proxies = outlines['proxies'] as List? ?? const [];
+  final picked = await dialogs.showCommonDialog<String>(
+    context: context,
+    child: Builder(
+      builder: (dialogContext) => AlertDialog(
+        title: profile.realLabel,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('code'),
+            child: const Text('YAML'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('form'),
+            child: Text(l10n.edit),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('use'),
+            child: Text(l10n.select),
+          ),
+        ],
+        child: Builder(
+          builder: (context) => SizedBox(
+            width: 460,
+            height: math.min(
+              MediaQuery.sizeOf(context).height * .42,
+              (proxies.length + (profile.url.isEmpty ? 0 : 1)) * 56.0,
+            ),
+            child: ListView(
+              children: [
+                if (profile.url.isNotEmpty)
+                  DecorationListItem(
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: profile.url)),
+                    title: Text(l10n.copyLink),
+                    subtitle: Text(
+                      profile.url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    trailing: const GlyphIcon(AppGlyphs.link),
+                  ),
+                for (final item in proxies.whereType<Map>())
+                  DecorationListItem(
+                    title: Text(
+                      '${item['name']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text('${item['type']}'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  switch (picked) {
+    case 'use':
+      onSelect();
+    case 'form':
+      showNestedExtend(
+        context,
+        builder: (_) => EditProfileView(profile: profile),
+      );
+    case 'code':
+      await pushNestedPage<void>(context, PreviewProfileView(profile: profile));
+    default:
+      break;
+  }
+}
+
+Future<void> showConfigSources(BuildContext context, WidgetRef ref) async {
+  final profileAction = ref.read(profilesActionProvider.notifier);
+  final notifier = ref.read(configSelectionProvider.notifier);
+  final catalog = await profileAction.readConfigPool();
+  if (!context.mounted) return;
+  final state = ref.read(configSelectionProvider);
+  final profiles = ref
+      .read(profilesProvider)
+      .where(
+        (profile) =>
+            profile.id != state.poolId &&
+            !catalog.local.contains(profile.id) &&
+            !catalog.managed.contains(profile.id) &&
+            profile.type != ProfileType.custom,
+      )
+      .toList();
+  final l10n = context.appLocalizations;
+  final selected = await dialogs.showCommonDialog<Set<int>>(
+    context: context,
+    child: _ChoiceDialog<int>(
+      title: l10n.configSources,
+      items: [
+        for (final profile in profiles) (profile.id, profile.realLabel, ''),
+      ],
+      selection: state.sources,
+    ),
+  );
+  if (selected == null || !context.mounted) return;
+  await globalState.safeRun(() async {
+    await notifier.setSources(selected);
+    await profileAction.refreshActiveConfigPool();
+  });
+  if (context.mounted) ref.invalidate(_catalog);
+}
+
+Future<void> showAppConfigRoute(
+  BuildContext context,
+  WidgetRef ref,
+  String package,
+  String label,
+) async {
+  final action = ref.read(profilesActionProvider.notifier);
+  final pool = await action.readConfigPool();
+  if (!context.mounted) return;
+  final selection = ref.read(configSelectionProvider);
+  if (ref.read(currentProfileIdProvider) != selection.poolId) {
+    await dialogs.showAlert(
+      context: context,
+      message: TextSpan(text: context.appLocalizations.configUseDefault),
+    );
+    return;
+  }
+  final l10n = context.appLocalizations;
+  final url = ref.read(realTestUrlProvider());
+  final delays =
+      ref.read(delayDataSourceProvider)[url] ?? const <String, int>{};
+  final healthy =
+      pool.nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
+        ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
+  final existing = selection.appChoices[package];
+  final picked = await dialogs.showCommonDialog<String>(
+    context: context,
+    child: _ChoiceDialog<String>(
+      title: label,
+      single: true,
+      selection: {existing ?? 'default'},
+      items: [
+        ('default', l10n.configUseDefault, ''),
+        ('', l10n.auto, ''),
+        if (existing != null &&
+            existing.isNotEmpty &&
+            !healthy.any((node) => node.id == existing))
+          (existing, l10n.configNoWorking, ''),
+        for (final node in healthy.take(12))
+          (node.id, node.name, '${delays[node.id]} ms'),
+      ],
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  await globalState.safeRun(
+    () => action.setConfigApp(package, picked == 'default' ? null : picked),
+  );
+}
+
+class ConfigPoolPanel extends ConsumerStatefulWidget {
+  const ConfigPoolPanel({super.key});
+
+  @override
+  ConsumerState<ConfigPoolPanel> createState() => _ConfigPoolPanelState();
+}
+
+class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
+  bool _expanded = true;
+  bool _showAll = false;
+  bool _testing = false;
+
+  Future<void> _test(List<ConfigNode> nodes) async {
+    setState(() => _testing = true);
+    try {
+      await ref.read(profilesActionProvider.notifier).probeConfigNodes(nodes);
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _remove(List<ConfigNode> nodes, {bool all = false}) async {
+    final l10n = context.appLocalizations;
+    final count = nodes.length;
+    final ok = await dialogs.showMessage(
+      context: context,
+      message: TextSpan(
+        text: all
+            ? l10n.configDeleteImports
+            : l10n.deleteMultipTip('$count ${l10n.configs}'),
+      ),
+      confirmText: l10n.delete,
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    await globalState.safeRun(
+      () => ref
+          .read(profilesActionProvider.notifier)
+          .removePoolNodes(nodes.map((node) => node.id).toSet(), all: all),
+    );
+    if (mounted) ref.invalidate(_catalog);
+  }
+
+  Future<void> _select(ConfigNode node) async {
+    final action = ref.read(profilesActionProvider.notifier);
+    await globalState.safeRun(() async {
+      await action.setConfigMode(true, node: node.id);
+      await action.selectConfigPool();
+    });
+  }
+
+  Future<void> _edit(ConfigNode node) async {
+    final definition = await dialogs.showCommonDialog<Map<String, dynamic>>(
+      context: context,
+      child: _ConfigNodeForm(node: node),
+    );
+    if (definition == null || !mounted) return;
+    await globalState.safeRun(
+      () => ref
+          .read(profilesActionProvider.notifier)
+          .editConfigNode(node, definition),
+    );
+    if (mounted) ref.invalidate(_catalog);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = ref.watch(_catalog).value;
+    final nodes = catalog?.nodes ?? const <ConfigNode>[];
+    final l10n = context.appLocalizations;
+    final selection = ref.watch(configSelectionProvider);
+    final activeId = ref.watch(currentProfileIdProvider);
+    final url = ref.watch(realTestUrlProvider());
+    final delays =
+        ref.watch(delayDataSourceProvider)[url] ?? const <String, int>{};
+    final failed = nodes.where((node) => (delays[node.id] ?? 0) < 0).toList();
+    final healthy = nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
+      ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
+    final shown = _showAll || healthy.isEmpty
+        ? nodes
+        : healthy.take(5).toList();
+    final imported = nodes.where((node) => node.local).toList();
+    return Card(
+      radius: AppCorner.xl,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DecorationListItem(
+            onPressed: () => setState(() => _expanded = !_expanded),
+            title: Text(l10n.defaultText),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (nodes.isNotEmpty && activeId != selection.poolId)
+                  IconButton(
+                    tooltip: l10n.select,
+                    icon: const GlyphIcon(AppGlyphs.checkCircle),
+                    onPressed: () => unawaited(
+                      globalState.safeRun(
+                        ref
+                            .read(profilesActionProvider.notifier)
+                            .selectConfigPool,
+                      ),
+                    ),
+                  ),
+                if (activeId != null && activeId == selection.poolId)
+                  const SelectionBadge(size: 24),
+                if (nodes.isNotEmpty)
+                  IconButton(
+                    tooltip: l10n.configTestDelay,
+                    onPressed: _testing ? null : () => _test(nodes),
+                    icon: _testing
+                        ? const ActivityIndicator(size: 20)
+                        : const GlyphIcon(AppGlyphs.bolt),
+                  ),
+                if (catalog?.local.isNotEmpty == true)
+                  IconButton(
+                    tooltip: l10n.configDeleteImports,
+                    onPressed: _testing
+                        ? null
+                        : () => _remove(imported, all: true),
+                    icon: GlyphIcon(
+                      AppGlyphs.delete,
+                      color: context.colorScheme.error,
+                    ),
+                  ),
+                GlyphIcon(
+                  _expanded ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                ),
+              ],
+            ),
+          ),
+          if (_expanded) ...[
+            if (failed.isNotEmpty)
+              DecorationListItem(
+                title: Text(
+                  '${l10n.serviceFailed} · ${failed.length}',
+                  style: TextStyle(color: context.colorScheme.error),
+                ),
+                trailing: failed.any((node) => node.local)
+                    ? IconButton(
+                        tooltip: l10n.delete,
+                        onPressed: _testing
+                            ? null
+                            : () => _remove(
+                                failed.where((node) => node.local).toList(),
+                              ),
+                        icon: GlyphIcon(
+                          AppGlyphs.delete,
+                          color: context.colorScheme.error,
+                        ),
+                      )
+                    : null,
+              ),
+            if (shown.isNotEmpty)
+              SizedBox(
+                height: math.min(
+                  MediaQuery.sizeOf(context).height * .34,
+                  shown.length * 52.0,
+                ),
+                child: ListView.builder(
+                  primary: false,
+                  itemCount: shown.length,
+                  itemBuilder: (_, index) {
+                    final node = shown[index];
+                    final delay = delays[node.id];
+                    return DecorationListItem(
+                      onPressed: () => _select(node),
+                      isSelected:
+                          activeId == selection.poolId &&
+                          selection.manual &&
+                          selection.node == node.id,
+                      title: Text(
+                        node.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: delay == null
+                          ? null
+                          : Text(
+                              delay > 0 ? '$delay ms' : l10n.serviceFailed,
+                              style: TextStyle(
+                                color: delay < 0
+                                    ? context.colorScheme.error
+                                    : null,
+                              ),
+                            ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (node.local)
+                            IconButton(
+                              tooltip: l10n.edit,
+                              onPressed: _testing ? null : () => _edit(node),
+                              icon: const GlyphIcon(AppGlyphs.edit),
+                            ),
+                          IconButton(
+                            tooltip: l10n.configTestDelay,
+                            onPressed: _testing ? null : () => _test([node]),
+                            icon: const GlyphIcon(AppGlyphs.bolt),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            if (shown.length < nodes.length || _showAll)
+              TextButton(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                child: Text(_showAll ? l10n.showLess : l10n.configShowAll),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ConfigNodeForm extends StatefulWidget {
+  const _ConfigNodeForm({required this.node});
+
+  final ConfigNode node;
+
+  @override
+  State<_ConfigNodeForm> createState() => _ConfigNodeFormState();
+}
+
+class _ConfigNodeFormState extends State<_ConfigNodeForm> {
+  late final _name = TextEditingController(text: widget.node.name);
+  late final _server = TextEditingController(
+    text: '${widget.node.definition['server'] ?? ''}',
+  );
+  late final _port = TextEditingController(
+    text: '${widget.node.definition['port'] ?? ''}',
+  );
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _server.dispose();
+    _port.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final port = int.tryParse(_port.text.trim());
+    if (port == null ||
+        port < 1 ||
+        port > 65535 ||
+        _server.text.trim().isEmpty ||
+        _name.text.trim().isEmpty) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.of(context).pop({
+      ...widget.node.definition,
+      'name': _name.text.trim(),
+      'server': _server.text.trim(),
+      'port': port,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    return AlertDialog(
+      title: '${l10n.edit} · ${widget.node.definition['type']}',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        TextButton(onPressed: _save, child: Text(l10n.save)),
+      ],
+      child: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FormRow(
+              title: l10n.name,
+              trailing: FormRowTextField(controller: _name),
+            ),
+            FormRow(
+              title: l10n.server,
+              trailing: FormRowTextField(
+                controller: _server,
+                autocorrect: false,
+                enableSuggestions: false,
+              ),
+            ),
+            FormRow(
+              title: l10n.port,
+              trailing: FormRowTextField(
+                controller: _port,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+            ),
+            if (_invalid)
+              Text(
+                l10n.importConfigInvalid,
+                style: TextStyle(color: context.colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChoiceDialog<T> extends StatefulWidget {
+  const _ChoiceDialog({
+    required this.title,
+    required this.items,
+    required this.selection,
+    this.single = false,
+  });
+
+  final String title;
+  final List<(T, String, String)> items;
+  final Set<T> selection;
+  final bool single;
+
+  @override
+  State<_ChoiceDialog<T>> createState() => _ChoiceDialogState<T>();
+}
+
+class _ChoiceDialogState<T> extends State<_ChoiceDialog<T>> {
+  late final _selected = widget.selection.toSet();
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: widget.title,
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(context.appLocalizations.cancel),
+      ),
+      if (!widget.single)
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_selected),
+          child: Text(context.appLocalizations.confirm),
+        ),
+    ],
+    child: SizedBox(
+      width: 440,
+      height: math.min(
+        MediaQuery.sizeOf(context).height * .45,
+        widget.items.length * 56.0,
+      ),
+      child: ListView.builder(
+        itemCount: widget.items.length,
+        itemBuilder: (_, index) {
+          final (id, label, detail) = widget.items[index];
+          return DecorationListItem(
+            isSelected: _selected.contains(id),
+            title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: detail.isEmpty ? null : Text(detail),
+            onPressed: widget.single
+                ? () => Navigator.of(context).pop(id)
+                : () => setState(() {
+                    if (!_selected.add(id)) _selected.remove(id);
+                  }),
+            trailing: _selected.contains(id)
+                ? const GlyphIcon(AppGlyphs.check)
+                : null,
+          );
+        },
+      ),
+    ),
+  );
+}

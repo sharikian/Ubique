@@ -40,15 +40,6 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     super.dispose();
   }
 
-  Widget _buildNavigationMenuItem(NavigationItem navigationItem) {
-    return ListItem.open(
-      leading: GlyphIcon(navigationItem.glyph),
-      title: Text(navigationItem.label.label),
-      widget: navigationItem.builder(context),
-      forceFull: navigationItem.modes.contains(NavigationItemMode.moreFull),
-    );
-  }
-
   Widget _getOtherList(bool enableDeveloperMode) {
     return generateSection(
       title: context.appLocalizations.other,
@@ -69,8 +60,9 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         if (system.isDesktop) const _HotkeyItem(),
         if (system.isAndroid) const _AccessItem(),
         const _BackupItem(),
-        const _AdvancedConfigItem(),
+        if (system.isDesktop) const _AdvancedConfigItem(),
         const _GeneralItem(),
+        if (!system.isDesktop) const _MoreToolsItem(),
       ],
     );
   }
@@ -81,22 +73,33 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       appSettingProvider.select((state) => state.developerMode),
     );
     final items = [
-      Consumer(
-        builder: (_, ref, _) {
-          final state = ref.watch(moreToolsSelectorStateProvider);
-          if (state.navigationItems.isEmpty) {
-            return Container();
-          }
-          return generateSection(
-            items: state.navigationItems.map(_buildNavigationMenuItem),
-          );
-        },
-      ),
+      if (system.isDesktop)
+        Consumer(
+          builder: (_, ref, _) {
+            final items = ref
+                .watch(moreToolsSelectorStateProvider)
+                .navigationItems;
+            if (items.isEmpty) return const SizedBox.shrink();
+            return generateSection(
+              items: [
+                for (final item in items)
+                  ListItem.open(
+                    leading: GlyphIcon(item.glyph),
+                    title: Text(item.label.label),
+                    widget: item.builder(context),
+                    forceFull: item.modes.contains(NavigationItemMode.moreFull),
+                  ),
+              ],
+            );
+          },
+        ),
       _getSettingList(),
       _getOtherList(developerMode),
     ];
     return Scaffold(
-      title: context.appLocalizations.tools,
+      title: system.isDesktop
+          ? context.appLocalizations.tools
+          : context.appLocalizations.settings,
       body: Builder(
         builder: (context) => PrismListView(
           key: toolsStoreKey,
@@ -111,6 +114,51 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       ),
     );
   }
+}
+
+class _MoreToolsItem extends ConsumerWidget {
+  const _MoreToolsItem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(moreToolsSelectorStateProvider).navigationItems;
+    return ListItem.open(
+      leading: const GlyphIcon(AppGlyphs.wrench),
+      title: Text(context.appLocalizations.advancedConfig),
+      widget: _MoreToolsView(items: items),
+    );
+  }
+}
+
+class _MoreToolsView extends StatelessWidget {
+  const _MoreToolsView({required this.items});
+
+  final List<NavigationItem> items;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    title: context.appLocalizations.advancedConfig,
+    body: ListView(
+      padding: context.listInsets.page(
+        top: context.sectionsTopPadding,
+        bottom: 20 + context.bottomInset,
+      ),
+      children: [
+        generateSection(
+          items: [
+            const _AdvancedConfigItem(),
+            for (final item in items)
+              ListItem.open(
+                leading: GlyphIcon(item.glyph),
+                title: Text(item.label.label),
+                widget: item.builder(context),
+                forceFull: item.modes.contains(NavigationItemMode.moreFull),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _LocaleItem extends ConsumerWidget {

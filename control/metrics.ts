@@ -71,16 +71,16 @@ function sanitizedCrash(event: Record<string, unknown>) {
   return errorType && stack ? { errorType, stack } : null;
 }
 
-export async function metrics(request: Request, env: Env, feedback: boolean) {
+export async function metrics(request: Request, env: Env, feedback: boolean, registration = false) {
   try {
     if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
     if (!limited(feedback ? 80 : 300)) return response(429);
     const data = record(await readLimited(request, feedback ? 4096 : 12288));
-    const platform = str(data.platform, 10);
-    const version = str(data.version, 30, 1);
-    if (!platforms.includes(platform) || !validVersion(version)) throw new Error('Invalid client metadata');
-    const state = await controlState(env);
+    const { platform, version } = data;
+    if (typeof platform !== 'string' || !platforms.includes(platform) ||
+        !validVersion(version)) throw new Error('Invalid client metadata');
     if (feedback) {
+      const state = await controlState(env);
       if (!state.manifest.feedback.enabled) return response(403);
       const message = str(data.message, 500, 3).trim();
       if (message.length < 3 || /(?:\b[a-z][a-z0-9+.-]*:\/\/|\b[\w.+-]+@[\w.-]+\.\w{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|[A-Za-z0-9+/=_-]{30,})/i.test(message))
@@ -91,10 +91,12 @@ export async function metrics(request: Request, env: Env, feedback: boolean) {
         .bind(id, message, platform, version, new Date().toISOString()).run();
       return response(204);
     }
-    if (!state.manifest.monitoring.enabled || data.consent !== true || !validInstallId(data.installId))
+    if (data.consent !== true || !validInstallId(data.installId) ||
+        (!registration && !(await controlState(env)).manifest.monitoring.enabled))
       return response(403);
-    const batchId = str(data.batch, 32, 32);
-    if (!/^[0-9a-f]{32}$/.test(batchId) || !Array.isArray(data.events) || data.events.length < 1 || data.events.length > 50)
+    const batchId = data.batch;
+    if (typeof batchId !== 'string' || !/^[0-9a-f]{32}$/.test(batchId) ||
+        !Array.isArray(data.events) || data.events.length < 1 || data.events.length > 50)
       throw new Error('Invalid event batch');
 
     const now = new Date();
@@ -150,7 +152,7 @@ export async function metrics(request: Request, env: Env, feedback: boolean) {
     ];
     const counts = new Map<string, number>();
     const crashRows = new Map<string, { id: string; errorType: string; stack: string }>();
-    for (const raw of data.events) {
+    for (const raw of registration ? [] : data.events) {
       const event = record(raw);
       const name = str(event.name, 24);
       if (!eventNames.has(name)) continue;
@@ -344,4 +346,10 @@ export async function pruneData(env: Env) {
     env.DB.prepare(`DELETE FROM inline_actions WHERE expires_at < ?`).bind(Date.now()),
     env.DB.prepare(`DELETE FROM admin_states WHERE expires_at < ?`).bind(Date.now()),
   ]);
+}
+
+export async function installationList(env: Env, offset: number) {
+  const rows = await env.DB.prepare(`SELECT install_id, first_seen, last_seen, platform, version FROM installations ORDER BY first_seen DESC, install_id DESC LIMIT 10 OFFSET ?`)
+    .bind(offset).all<{ install_id: string; first_seen: string; last_seen: string; platform: string; version: string }>();
+  return Promise.all(rows.results.map(async row => ({ ...row, install_id: (await digest(row.install_id)).slice(0, 10) })));
 }

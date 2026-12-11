@@ -2,7 +2,12 @@ package core
 
 import (
 	"context"
+	"github.com/metacubex/mihomo/adapter"
+	"maps"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -125,4 +130,62 @@ func configuredTestTimeout(name, url string) (time.Duration, bool) {
 		}
 	}
 	return longest, longest > 0
+}
+
+const temporaryProxyPrefix = "__ubique_definition_test_"
+
+var temporaryProxySequence atomic.Uint64
+
+func handleTestProxyDefinition(params *TestProxyDefinitionParams) *Delay {
+	name, _ := params.Definition["name"].(string)
+	result := &Delay{Name: name, Url: params.TestURL, Value: delayFailed}
+	target, err := url.Parse(params.TestURL)
+	if err != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil {
+		return result
+	}
+	proxyType, _ := params.Definition["type"].(string)
+	switch proxyType {
+	case "ss", "ssr", "socks5", "http", "vmess", "vless", "snell", "trojan", "hysteria", "hysteria2", "tuic", "shadowquic", "gost-relay", "ssh", "mieru", "anytls", "sudoku", "masque", "trusttunnel":
+	default:
+		return result
+	}
+	for key, dialer := range params.Definition {
+		if strings.EqualFold(strings.ReplaceAll(key, "_", "-"), "dialer-proxy") && dialer != nil {
+			value, isString := dialer.(string)
+			if !isString || value != "" {
+				return result
+			}
+		}
+	}
+	if params.Timeout > 30000 {
+		params.Timeout = 30000
+	}
+	if params.Timeout < 0 {
+		return result
+	}
+	timeout := timeoutFromMillis(params.Timeout, defaultDelayTestTimeout)
+	if timeout > 30*time.Second || timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if !delayTestSlots.acquire(ctx) {
+		result.Value = delayTimedOut
+		return result
+	}
+	defer delayTestSlots.release()
+	definition := maps.Clone(params.Definition)
+	definition["name"] = temporaryProxyPrefix + strconv.FormatUint(temporaryProxySequence.Add(1), 10)
+	proxy, err := adapter.ParseProxy(definition)
+	if err != nil {
+		return result
+	}
+	defer proxy.Close()
+	statuses := utils.IntRanges[uint16]{utils.NewRange[uint16](200, 299)}
+	delay, err := proxy.URLTest(ctx, params.TestURL, statuses)
+	if err != nil || !proxy.AliveForTestUrl(params.TestURL) {
+		delay = 0
+	}
+	result.Value = delayValue(delay, ctx.Err() != nil)
+	return result
 }

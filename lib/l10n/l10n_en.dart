@@ -9,6 +9,42 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get configs => 'Configs';
+
+  @override
+  String get manual => 'Manual';
+
+  @override
+  String get configSources => 'Add sources';
+
+  @override
+  String get configDeleteImports => 'Delete imported configs';
+
+  @override
+  String get configAppRoute => 'Manage app routing';
+
+  @override
+  String get configAppLimit => 'Up to three apps can have a separate route.';
+
+  @override
+  String get configNoWorking => 'No working config found';
+
+  @override
+  String get configShowAll => 'Show all';
+
+  @override
+  String get configUseDefault => 'Use default route';
+
+  @override
+  String get configTestDelay => 'Test delay';
+
+  @override
+  String get syncComplete => 'Sync complete';
+
+  @override
+  String get syncFailed => 'Sync failed';
+
+  @override
   String get rule => 'Rule';
 
   @override
@@ -145,6 +181,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get zhCN => 'Simplified Chinese';
+
+  @override
+  String get fa => 'Persian';
 
   @override
   String get theme => 'Theme';
@@ -1215,6 +1254,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get disclaimerThirdPartyContent =>
       'Subscription links, configuration files, rule sets, scripts, external resources, and external links are all provided by third parties. The developers cannot and do not review or guarantee their legality, accuracy, security, or availability.\n\nAny data leak, financial loss, account ban, or other loss caused by third-party content is to be settled between you and the third party; the developers bear no responsibility for it.';
+
+  @override
+  String get disclaimerAdvertisingTitle => 'Advertising';
+
+  @override
+  String get disclaimerAdvertisingContent =>
+      'Ubique accepts no responsibility for receiving or viewing advertisements, or for their content. Any interaction with advertisements or their providers is your responsibility.';
 
   @override
   String get disclaimerWarrantyTitle => 'No warranty';
@@ -3147,6 +3193,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importConfigInvalid =>
       'This file is not a config that can be imported';
+
+  @override
+  String get npvImportNoProfiles =>
+      'No importable profiles were found in this file';
+
+  @override
+  String get npvImportInvalidPassword =>
+      'That password could not unlock the file. Try again.';
+
+  @override
+  String get npvImportSelectProfiles => 'Select profiles to import';
+
+  @override
+  String npvImportSkippedProfiles(int count) {
+    return 'Profiles skipped because Mihomo could not convert them: $count';
+  }
 
   @override
   String get importConfigReplaceTip =>

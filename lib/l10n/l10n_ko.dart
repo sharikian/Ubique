@@ -9,6 +9,42 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get configs => '구성';
+
+  @override
+  String get manual => '수동';
+
+  @override
+  String get configSources => '소스 선택';
+
+  @override
+  String get configDeleteImports => '가져온 구성 삭제';
+
+  @override
+  String get configAppRoute => '앱 경로 관리';
+
+  @override
+  String get configAppLimit => '최대 세 개의 앱에 별도 경로를 지정할 수 있습니다.';
+
+  @override
+  String get configNoWorking => '정상 작동하는 구성이 없습니다';
+
+  @override
+  String get configShowAll => '모두 표시';
+
+  @override
+  String get configUseDefault => '기본 경로 사용';
+
+  @override
+  String get configTestDelay => '지연 테스트';
+
+  @override
+  String get syncComplete => '동기화 완료';
+
+  @override
+  String get syncFailed => '동기화 실패';
+
+  @override
   String get rule => '규칙';
 
   @override
@@ -145,6 +181,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get zhCN => '중국어 간체';
+
+  @override
+  String get fa => '페르시아어';
 
   @override
   String get theme => '테마';
@@ -1181,6 +1220,13 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get disclaimerThirdPartyContent =>
       '구독 링크, 구성 파일, 규칙 세트, 스크립트, 외부 리소스, 외부 링크는 모두 제3자가 제공합니다. 개발자는 이들의 적법성, 정확성, 안전성, 가용성을 심사하거나 보증할 수 없으며 보증하지 않습니다.\n\n제3자 콘텐츠로 인한 데이터 유출, 금전적 손실, 계정 정지 및 기타 손해는 사용자와 해당 제3자 사이에서 해결해야 하며, 개발자는 이에 대해 책임을 지지 않습니다.';
+
+  @override
+  String get disclaimerAdvertisingTitle => '광고';
+
+  @override
+  String get disclaimerAdvertisingContent =>
+      'Ubique는 광고의 수신이나 표시 또는 광고 내용에 대해 책임을 지지 않습니다. 광고나 광고 제공자와의 모든 상호작용은 사용자의 책임입니다.';
 
   @override
   String get disclaimerWarrantyTitle => '보증 부인';
@@ -3063,6 +3109,20 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get importConfigInvalid => '가져올 수 있는 구성 파일이 아닙니다';
+
+  @override
+  String get npvImportNoProfiles => '이 파일에서 가져올 수 있는 프로필을 찾지 못했습니다';
+
+  @override
+  String get npvImportInvalidPassword => '이 비밀번호로 파일을 열 수 없습니다. 다시 시도하세요.';
+
+  @override
+  String get npvImportSelectProfiles => '가져올 프로필 선택';
+
+  @override
+  String npvImportSkippedProfiles(int count) {
+    return 'Mihomo가 변환하지 못해 건너뛴 프로필: $count';
+  }
 
   @override
   String get importConfigReplaceTip => '가져오면 이 프로필의 현재 프록시 그룹, 규칙, 설정이 대체됩니다';
