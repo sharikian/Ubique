@@ -165,8 +165,13 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk artifacts/ubique-android-arm64-v8a-recommended.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk artifacts/ubique-android-armeabi-v7a.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          test -n "$signer"
+          if [[ -z "$signer" ]]; then
+            echo "::error::Android SDK apksigner is missing"
+            exit 1
+          fi
           for apk in artifacts/*.apk; do
+            apk_name=$(basename "$apk")
+            echo "Validating Android package: $apk_name"
             unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
             case "$apk" in
               *universal*) abis=(armeabi-v7a arm64-v8a) ;;
@@ -175,18 +180,37 @@ jobs:
             esac
             for abi in "${abis[@]}"; do
               for lib in libapp.so libflutter.so libclash.so librust_api.so; do
-                grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-files"
+                if ! grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-files"; then
+                  echo "::error::APK $apk_name is missing lib/$abi/$lib"
+                  exit 1
+                fi
               done
             done
             actual_abis=$(sed -n 's|^lib/\([^/]*\)/.*|\1|p' "$RUNNER_TEMP/apk-files" | sort -u)
             expected_abis=$(printf '%s\n' "${abis[@]}" | sort -u)
-            test "$actual_abis" = "$expected_abis"
-            "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature"
-            ! grep -qi 'CN=Android Debug' "$RUNNER_TEMP/signature"
+            if [[ "$actual_abis" != "$expected_abis" ]]; then
+              echo "::error::APK $apk_name contains ABI(s) [$actual_abis], expected [$expected_abis]"
+              exit 1
+            fi
+            if ! "$signer" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature" 2>&1; then
+              echo "::error::APK signature verification failed: $apk_name"
+              cat "$RUNNER_TEMP/signature"
+              exit 1
+            fi
+            if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/signature"; then
+              echo "::error::APK is signed with the Android debug key: $apk_name"
+              exit 1
+            fi
             digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signature")
-            test -n "$digest"
+            if [[ -z "$digest" ]]; then
+              echo "::error::APK signer digest is missing: $apk_name"
+              exit 1
+            fi
             if [[ -z "${release_digest:-}" ]]; then release_digest="$digest"; fi
-            test "$digest" = "$release_digest"
+            if [[ "$digest" != "$release_digest" ]]; then
+              echo "::error::APK signing certificate differs: $apk_name"
+              exit 1
+            fi
           done
           python3 - <<'PYREPORT' >> "$GITHUB_STEP_SUMMARY"
           from pathlib import Path
