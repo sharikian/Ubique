@@ -80,13 +80,15 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   Future<void> _syncManagedSubscriptions() async {
     if (_syncingManagedSources || !mounted) return;
-    final subscriptions = control.managedConsent
+    final revision = control.manifest?.revision;
+    final consent = control.managedConsent;
+    final subscriptions = consent
         ? control.availableManagedSubscriptions
         : const <ManagedSubscription>[];
     final active = subscriptions.map((item) => item.id).toSet();
+    final retiredSource = !_activeManagedSources.every(active.contains);
     var changed =
-        active.length != _activeManagedSources.length ||
-        !active.containsAll(_activeManagedSources);
+        retiredSource || active.length != _activeManagedSources.length;
     _activeManagedSources = active;
     final action = ref.read(profilesActionProvider.notifier);
     _syncingManagedSources = true;
@@ -133,12 +135,19 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       }
       if (changed && mounted) {
         await globalState.safeRun(
-          action.refreshActiveConfigPool,
+          () => action.refreshActiveConfigPool(
+            stopIfUnavailable: retiredSource,
+          ),
           silence: true,
         );
       }
     } finally {
       _syncingManagedSources = false;
+      if (mounted &&
+          (control.manifest?.revision != revision ||
+              control.managedConsent != consent)) {
+        _scheduleManagedSubscriptionSync();
+      }
     }
   }
 

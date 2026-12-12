@@ -667,15 +667,22 @@ extension ConfigPoolAction on ProfilesAction {
     }
   }
 
-  Future<void> refreshActiveConfigPool() async {
+  Future<void> refreshActiveConfigPool({bool stopIfUnavailable = false}) async {
     final id = _configRef.read(configSelectionProvider).poolId;
-    if (id == null || _configRef.read(currentProfileIdProvider) != id) return;
+    if (id == null) return;
+    bool stillSelected() => _configRef.read(currentProfileIdProvider) == id;
+    if (!stillSelected()) return;
     final setup = _configRef.read(setupActionProvider.notifier);
     final running = _configRef.read(isStartProvider);
-    if (running && !await buildConfigPool(test: true)) {
-      return;
+    if (running &&
+        !await buildConfigPool(test: true, stillCurrent: stillSelected)) {
+      if (!stopIfUnavailable || !stillSelected()) return;
+      await setup.setRunning(false);
     }
-    if (!_configRef.read(isStartProvider)) await buildConfigPool(test: false);
-    await setup.applyProfile(force: true);
+    if (!stillSelected()) return;
+    if (!_configRef.read(isStartProvider)) {
+      await buildConfigPool(test: false, stillCurrent: stillSelected);
+    }
+    if (stillSelected()) await setup.applyProfile(force: true);
   }
 }

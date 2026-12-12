@@ -1,10 +1,13 @@
 allprojects {
     repositories {
         if (System.getenv("GITHUB_ACTIONS") != "true") {
-            maven { url = uri("https://maven.myket.ir/") }
+            maven {
+                url = uri("https://maven.myket.ir/")
+                content { excludeGroup("io.flutter") }
+            }
         }
-        google()
-        mavenCentral()
+        google { content { excludeGroup("io.flutter") } }
+        mavenCentral { content { excludeGroup("io.flutter") } }
     }
 }
 
