@@ -23,6 +23,7 @@ val hasReleaseSigning = releaseStoreFile.exists() &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
 val splitPerAbi = project.findProperty("split-per-abi")?.toString()?.toBoolean() == true
+val arm64Only = project.findProperty("target-platform")?.toString() == "android-arm64"
 
 android {
     namespace = "dev.sharik.ubique"
@@ -43,7 +44,8 @@ android {
         versionName = flutter.versionName
         if (!splitPerAbi) {
             ndk {
-                abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
+                abiFilters.add("arm64-v8a")
+                if (!arm64Only) abiFilters.add("armeabi-v7a")
             }
         }
     }
