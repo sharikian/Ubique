@@ -62,7 +62,14 @@ export const allowedProviders: Record<PlacementName, Provider[]> = {
 };
 export const consumedFeatureFlags = ['announcements', 'aads', 'adivery', 'directAds'] as const;
 
-export function defaults(env: Record<string, string | undefined>): Draft {
+type ManifestDefaults = Partial<Record<
+  'ADS_INTERSTITIAL_COOLDOWN_SECONDS' | 'ADS_MAX_INTERSTITIAL_DAILY' |
+  'AADS_ANDROID_BANNER_ID' | 'AADS_ANDROID_BANNER_URL' |
+  'AADS_DESKTOP_SIDEBAR_ID' | 'AADS_DESKTOP_SIDEBAR_URL' |
+  'AADS_DESKTOP_DASHBOARD_ID' | 'AADS_DESKTOP_DASHBOARD_URL' |
+  'ADIVERY_APP_ID' | 'ADIVERY_BANNER_PLACEMENT_ID' | 'ADIVERY_INTERSTITIAL_PLACEMENT_ID', string>>;
+
+export function defaults(env: ManifestDefaults): Draft {
   return {
     ads: {
       enabled: false,
@@ -134,6 +141,7 @@ function timestamp(v: unknown, optional = false) {
 function range(v: unknown, low: number, high: number, integer = true) {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < low || v > high ||
       (integer && !Number.isInteger(v))) invalid();
+  return v;
 }
 function id(v: unknown) {
   if (!/^[\w-]{1,80}$/.test(str(v, 80, 1))) invalid();
@@ -143,7 +151,7 @@ function supportedVersion(value: unknown) {
   if (version && !/^\d+\.\d+\.\d+$/.test(version)) invalid();
 }
 
-export function normalizeDraft(value: unknown, env: Record<string, string | undefined>): Draft {
+export function normalizeDraft(value: unknown, env: ManifestDefaults): Draft {
   const source = object(value);
   const base = defaults(env);
   const ads = object(source.ads);
@@ -286,10 +294,10 @@ export function validateDraft(v: unknown): Draft {
 export function validateManifest(v: unknown): Manifest {
   const { schemaVersion, revision, publishedAt, ...draft } = record(v);
   if (schemaVersion !== 1) invalid();
-  range(revision, 1, Number.MAX_SAFE_INTEGER);
+  const validatedRevision = range(revision, 1, Number.MAX_SAFE_INTEGER);
   timestamp(publishedAt);
   return {
-    ...normalizeDraft(draft, {}), schemaVersion: 1, revision, publishedAt: str(publishedAt, 32, 20),
+    ...normalizeDraft(draft, {}), schemaVersion: 1, revision: validatedRevision, publishedAt: str(publishedAt, 32, 20),
   };
 }
 

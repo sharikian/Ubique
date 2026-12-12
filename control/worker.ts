@@ -1,5 +1,6 @@
 import { cachedEnvelope, controlState } from './database.ts';
-import type { D1Database, Envelope } from './database.ts';
+import type { D1Database } from './database.ts';
+import type { Envelope } from './manifest.ts';
 import { metrics, pruneData, readLimited, digest } from './metrics.ts';
 import { bot } from './bot.ts';
 
