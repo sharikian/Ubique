@@ -12,6 +12,10 @@ on:
         description: Create the tag and publish a GitHub Release
         default: true
         type: boolean
+      debug_apk:
+        description: Upload an ARM64 Android debug APK for device verification
+        default: false
+        type: boolean
       release_kind:
         description: Semantic version change for a published release
         required: true
@@ -188,6 +192,18 @@ jobs:
           wrapper=gradle/wrapper/gradle-wrapper.properties
           sed -i 's|maven\.myket\.ir/gradle/distributions/|services.gradle.org/distributions/|' "$wrapper"
           grep -q '^distributionUrl=.*services\.gradle\.org/distributions/' "$wrapper"
+      - name: Build ARM64 Android debug APK
+        if: matrix.platform == 'android' && inputs.debug_apk
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: flutter build apk --debug --no-pub --dart-define-from-file=control-client.json --target-platform android-arm64 -Pdisable-abi-filtering=true
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'android' && inputs.debug_apk
+        with:
+          name: debug-android-arm64
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Build Android APK
         if: matrix.platform == 'android'
         env:
@@ -356,6 +372,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
+          pattern: '[almw]*'
           merge-multiple: true
       - name: Publish six verified assets
         env:
