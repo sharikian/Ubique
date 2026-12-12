@@ -1,0 +1,39 @@
+# Feature backlog and acceptance goals
+
+This document records requested behavior, including historical goals. It is a backlog, not a claim that any item is implemented or verified. Current requests take precedence over older design details when they conflict. Keep private configuration contents, subscription URLs, credentials, and machine-local paths out of this file, logs, and reports.
+
+## Current requests
+
+- Restore dashboard customization from a top-level settings control: users can add, remove, and arrange available cards. Preserve the desktop layout and menus users liked, and balance automatic behavior with meaningful customization.
+- Make labels visible and responsive to language changes throughout the app, including the dashboard, configuration names, import popup, and settings. Verify contrast, Persian text, and RTL layout on device.
+- Diagnose and repair connection and ping failures with real configurations and device debugging. Distinguish timeout from other failures and show useful results. Reuse cached dependencies where possible and use the Android Myket workflow for Android setup.
+- Open the default configuration list by default. Import subscription links as profiles and individual configurations into the default list. Keep the list current and compact; select an individual entry to activate it and select Default to return to Auto.
+- Move the refresh control into the header. Animate its progress, with distinct counters for default entries and subscriptions, a single counter when no subscriptions exist, and a completion check. During a refresh, offer cancellation confirmation; show added, removed, and unchanged entries, counts and ping results with the requested status colors. Let users choose the disposition of entries and add them from the results.
+- Provide delete, share, and form-based edit actions for configurations. Show type, name, IP, and country flag without crowding the list. Support swipe actions for delete and ping, with motion consistent with the existing Liquid Glass interface. Default-list expansion and popups should animate coherently.
+- Put Manual and Allow LAN on one mobile dashboard row; rename Access Control to App list and repair its settings menu. Explain WebDAV in settings while retaining the capability.
+- Make Cloudflare-managed subscriptions and ad enablement operable; diagnose Telegram user-list, logging, and ad activation failures end to end on the user's device. Paginate bot lists and respect callback and inline current-chat constraints as data grows.
+- Debug promptly, request a build or release when authorized, and report actual results. Prefer preserving features and avoid unnecessary heavy changes. The user requested efficient delegation and direct ownership of sensitive services.
+
+## Historical product goals
+
+### Configurations and connectivity
+
+- Use a configuration-centered interface: a collapsible default list for individual NPVT, NPVS, and supported share links, with full profiles and personal subscriptions below it. Show the best tested entries in the compact view and offer all, including untested or failed entries. Provide individual and batch ping tests and a confirmed delete-all action.
+- Validate imports independently so one invalid node does not prevent others from loading. Test a real HTTPS request through a candidate and verify traffic through the selected active route before reporting connection success. Surface failure without silently falling back to direct traffic. Preserve full profile DNS and routing rules.
+- Offer simple Auto and Manual global selection. Persist per-app Auto or fixed-node choices independently of the global mode; report unavailable fixed nodes. Test alternatives before automatic switching, apply changes to new connections, and preserve established sessions. Limit per-app overrides to three and enable platform-specific identification only where verified.
+- Form editing covers common and protocol-specific fields while preserving fields it does not expose; reject invalid changes without replacing the last good configuration. Retain a separate advanced code view.
+- Show a profile's configurations and upstream information, with a header action to choose which sources join the default pool. Authorized shared subscriptions can feed that pool without exposing private data.
+
+### Interface and desktop
+
+- Keep the interface approachable and uncluttered. The mobile dashboard centers on connection status, network speed, and a concise connection summary with per-app traffic and available country/IP details. A connection row opens route selection; unknown locations remain explicitly unknown.
+- Use Settings as the accessible home for common controls; make Requests reachable from connection details and place Resources and code editing under advanced features. Link contributors to the project rather than maintaining an inaccurate static list.
+- Support Ubuntu x86_64 and Windows x86_64 with a responsive resizable window and system tray. Closing the window keeps the application available in the tray, with open, disconnect, and quit actions. Connection state, ping, transfer speed, and logs remain accessible.
+- Historical desktop compatibility goals include importing authorized real samples, selecting profiles, producing valid Xray configuration where applicable, validating with Xray, and demonstrating traffic through each runnable profile. Report per-sample outcomes without recording secrets. Treat compatibility and connection as separate acceptance checks.
+
+### Control plane, privacy, and delivery
+
+- Control-plane synchronization should make the path from an authorized operator change through revision, client validation, and application observable. Provide sync-now and last-sync status, distinguish stale or removed sources from transport and advertisement-placement errors, and verify subscription and ad changes independently of actual ad-network delivery.
+- Registration, usage statistics, and remote controls must respect explicit user choice and privacy. Do not log private subscription URLs, configuration contents, or credentials.
+- Reduce Android download size while retaining ARM64, ARMv7, and universal packages; measure actual build artifacts and report their sizes. Preserve existing platforms and diagnose release failures at their cause.
+- Use semantic versioning: MAJOR for incompatible scope, MINOR for backward-compatible features, PATCH for fixes. Build codes increase monotonically; retrying a release or producing a snapshot is independent of the semantic version decision.

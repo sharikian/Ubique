@@ -22,7 +22,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/shapes/shapes.dart';
 
 import 'card.dart';
-import 'package:prism_ui/prism_ui.dart';
 
 const _builtinOutbounds = {'DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'};
 
@@ -245,27 +244,38 @@ class _MobileStatusControls extends ConsumerWidget {
     );
     return Column(
       children: [
-        DashboardSwitchRow(
-          glyph: AppGlyphs.shuffle,
-          title: context.appLocalizations.manual,
-          subtitle: manual ? null : context.appLocalizations.auto,
-          value: manual,
-          iconSize: 32,
-          padding: const EdgeInsets.all(8),
-          radius: AppCorner.md,
-          onTap: () => showDefaultConfigRoute(context, ref, !manual),
-          onChanged: (value) => showDefaultConfigRoute(context, ref, value),
-        ),
-        const SizedBox(height: 8),
-        DashboardSwitchRow(
-          glyph: AppGlyphs.wifi,
-          title: context.appLocalizations.allowLan,
-          value: allowLan,
-          iconSize: 32,
-          padding: const EdgeInsets.all(8),
-          radius: AppCorner.md,
-          onTap: () => change(!allowLan),
-          onChanged: change,
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: DashboardSwitchRow(
+                glyph: AppGlyphs.shuffle,
+                title: context.appLocalizations.manual,
+                subtitle: manual ? null : context.appLocalizations.auto,
+                value: manual,
+                iconSize: 32,
+                padding: const EdgeInsets.all(8),
+                radius: AppCorner.md,
+                showIcon: false,
+                onTap: () => showDefaultConfigRoute(context, ref, !manual),
+                onChanged: (value) =>
+                    showDefaultConfigRoute(context, ref, value),
+              ),
+            ),
+            Expanded(
+              child: DashboardSwitchRow(
+                glyph: AppGlyphs.wifi,
+                title: context.appLocalizations.allowLan,
+                value: allowLan,
+                iconSize: 32,
+                padding: const EdgeInsets.all(8),
+                radius: AppCorner.md,
+                showIcon: false,
+                onTap: () => change(!allowLan),
+                onChanged: change,
+              ),
+            ),
+          ],
         ),
         if (system.isAndroid)
           ListItem.open(

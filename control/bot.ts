@@ -2,6 +2,7 @@ import {
   allowedProviders, consumedFeatureFlags, placementNames, record,
 } from './manifest.ts';
 import type { Announcement, Campaign, Draft, ManagedSubscription, PlacementName, Provider } from './manifest.ts';
+import type { D1Statement } from './database.ts';
 import {
   controlState, restoreRevision, revisionList, updateManifest,
 } from './database.ts';
@@ -33,21 +34,28 @@ type WorkflowData = {
 
 const noData = 'داده در دسترس نیست';
 const stateTtl = 15 * 60_000;
+const menuPageSize = 8;
+const callbackBytes = new TextEncoder();
 const names: Record<PlacementName, string> = {
   androidBanner: 'Android Global Banner', androidInterstitial: 'Android Interstitial',
   desktopSidebar: 'Desktop Sidebar', desktopDashboard: 'Desktop Dashboard',
   desktopInterstitial: 'Desktop Interstitial',
 };
 const providerName: Record<Provider, string> = { aads: 'AADS', adivery: 'Adivery', direct: 'Direct', none: 'None' };
-const b = (text: string, callback_data: string): ButtonData => {
-  if (new TextEncoder().encode(callback_data).length > 64) throw new Error('Invalid callback action');
-  return { text, callback_data };
-};
+const b = (text: string, callback_data: string): ButtonData => ({ text, callback_data });
 const urlButton = (text: string, url: string): Button => ({ text, url });
 const inlineButton = (text: string, query: string): Button => ({ text, switch_inline_query_current_chat: query });
 const page = (text: string, rows: Button[][], back: string, home = true): Menu => ({
   text, rows: [...rows, [b('‹ بازگشت', back), ...(home ? [b('⌂ خانه', 'home')] : [])]],
 });
+const readOffset = (value: string | undefined) => value && /^\d{1,6}$/.test(value) ? Number(value) : 0;
+const nav = (action: string, offset: number, more: boolean): Button[][] => {
+  const row = [
+    ...(offset > 0 ? [b('‹ قبلی', `${action}:${Math.max(0, offset - menuPageSize)}`)] : []),
+    ...(more ? [b('بعدی ›', `${action}:${offset + menuPageSize}`)] : []),
+  ];
+  return row.length ? [row] : [];
+};
 const formatNumber = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
 const percent = (value: number | null) => value === null ? noData : `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`;
 const dateText = (value: string) => value ? value.replace('T', ' ').replace(/\.\d+Z$/, ' UTC').replace(/Z$/, ' UTC') : noData;
@@ -106,9 +114,18 @@ async function rememberPanel(env: Env, admin: number, chat: number, messageId: n
 }
 
 async function show(env: Env, admin: number, chat: number, menu: Menu, messageId?: number) {
+  const aliases: D1Statement[] = [];
+  const keyboard = menu.rows.filter(row => row.length).map(row => row.map(button => {
+    if (!('callback_data' in button) || callbackBytes.encode(button.callback_data).length <= 64) return button;
+    const token = crypto.randomUUID();
+    aliases.push(env.DB.prepare('INSERT INTO inline_actions (token, admin_id, item_type, item_id, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(token, String(admin), 'menu', button.callback_data, Date.now() + 7 * 86400_000));
+    return b(button.text, `menu:${token}`);
+  }));
+  if (aliases.length) await env.DB.batch(aliases);
   const payload = {
     chat_id: chat, text: menu.text.slice(0, 3900),
-    reply_markup: { inline_keyboard: menu.rows },
+    reply_markup: { inline_keyboard: keyboard },
     disable_web_page_preview: true,
   };
   if (messageId) {
@@ -165,18 +182,27 @@ export async function bot(env: Env, input: unknown) {
   try {
   if (inline) return await answerInline(env, sender, inline);
   if (callback) {
-    await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(error => {
-      console.error(`Telegram callback acknowledgement failed (${error instanceof Error ? error.name : 'unknown'})`);
-    });
     if (!callback.message) {
       await inlineAction(env, sender, callback);
       return;
     }
+    await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(error => {
+      console.error(`Telegram callback acknowledgement failed (${error instanceof Error ? error.name : 'unknown'})`);
+    });
     const msg = callback.message;
     if (msg.chat.type !== 'private' || msg.chat.id !== sender) return;
     try {
       const state = await getState(env, sender);
-      const action = callback.data || 'home';
+      let action = callback.data || 'home';
+      if (action.startsWith('menu:')) {
+        const alias = await env.DB.prepare('SELECT item_id FROM inline_actions WHERE token = ? AND admin_id = ? AND item_type = ? AND expires_at > ?')
+          .bind(action.slice(5), String(sender), 'menu', Date.now()).first<{ item_id: string }>();
+        if (!alias) {
+          await show(env, sender, msg.chat.id, page('این دکمه منقضی شده است.', [], 'home'), msg.message_id);
+          return;
+        }
+        action = alias.item_id;
+      }
       const campaignDraft = state?.action === 'campaign:open' &&
         (action.startsWith('campaign:input:') || action.startsWith('campaign:save:'));
       const preserved = action.startsWith('notice:draft:') || action.startsWith('subscription:draft:') ||
@@ -563,8 +589,11 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
     return revisionsPage(env);
   }
   if (action === 'releases') return releasePage(env);
-  if (action === 'release:list') return releasePage(env);
-  if (action === 'release:recommended' || action === 'release:minimum') return releasePicker(env, action.split(':')[1]);
+  if (action === 'release:list' || action.startsWith('release:list:')) return releasePage(env, readOffset(action.split(':')[2]));
+  if (/^release:(recommended|minimum)(:\d+)?$/.test(action)) {
+    const [, field, offset] = action.split(':');
+    return releasePicker(env, field, readOffset(offset));
+  }
   if (action.startsWith('release:set:')) {
     const [, , field, encoded] = action.split(':');
     const tag = decodeURIComponent(encoded);
@@ -583,14 +612,16 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
     await updateManifest(env, d => { d.update[field] = tag.replace(/^v/, ''); return d; }, String(admin));
     return releasePage(env);
   }
-  if (action === 'workflow') return workflowPage(env);
+  if (action === 'workflow' || action.startsWith('workflow:page:')) {
+    return workflowPage(env, '', readOffset(action.split(':')[2]));
+  }
   if (action === 'workflow:confirm') return buildConfirm(env);
   if (action.startsWith('workflow:run:')) {
     const tag = decodeURIComponent(action.slice('workflow:run:'.length));
     const release = (await getReleases(env)).find(item => item.tag_name === tag && !item.draft && !item.prerelease);
     if (!release) throw new Error('Stable Release not found');
     const response = await github(env, '/actions/workflows/release.yml/dispatches', 'POST', {
-      ref: 'master', inputs: { tag, publish_release: 'false' },
+      ref: tag, inputs: { tag, publish_release: 'false' },
     });
     if (!response.ok) throw new Error(`GitHub Workflow HTTP ${response.status}`);
     releaseCache.expires = 0;
@@ -1037,7 +1068,7 @@ function revenueText(rows: { provider: string; currency: string; amount_minor: n
 
 async function feedbackPage(env: Env, offset: number): Promise<Menu> {
   const rows = await feedbackList(env, offset);
-  const buttons = rows.map(item => [b(`${item.read_at ? '⚪' : '🟢'} ${item.platform} · ${item.version} · ${dateText(item.created_at)}`,
+  const buttons: Button[][] = rows.map(item => [b(`${item.read_at ? '⚪' : '🟢'} ${item.platform} · ${item.version} · ${dateText(item.created_at)}`,
     `feedback:open:${item.id}`)]);
   if (offset > 0) buttons.push([b('‹ قبلی', `feedback:page:${Math.max(0, offset - 8)}`)]);
   if (rows.length === 8) buttons.push([b('بعدی ›', `feedback:page:${offset + 8}`)]);
@@ -1047,7 +1078,7 @@ async function feedbackPage(env: Env, offset: number): Promise<Menu> {
 
 async function crashPage(env: Env, offset: number): Promise<Menu> {
   const rows = await crashList(env, offset);
-  const buttons = rows.map(item => [b(`${item.read_at ? '⚪' : '🟠'} ${item.platform} · ${item.version} · ${item.error_type} ×${item.occurrences}`,
+  const buttons: Button[][] = rows.map(item => [b(`${item.read_at ? '⚪' : '🟠'} ${item.platform} · ${item.version} · ${item.error_type} ×${item.occurrences}`,
     `crashes:open:${item.id}`)]);
   if (offset > 0) buttons.push([b('‹ قبلی', `crashes:page:${Math.max(0, offset - 8)}`)]);
   if (rows.length === 8) buttons.push([b('بعدی ›', `crashes:page:${offset + 8}`)]);
@@ -1068,10 +1099,10 @@ async function revisionsPage(env: Env): Promise<Menu> {
       [inlineButton('🔎 جستجوی Revision', 'revision ')]], 'settings');
 }
 
-async function releasePage(env: Env): Promise<Menu> {
+async function releasePage(env: Env, offset = 0): Promise<Menu> {
   const [releases, { manifest }] = await Promise.all([getReleases(env), controlState(env)]);
   const stable = releases.filter(item => !item.draft && !item.prerelease);
-  const items = releases.slice(0, 8);
+  const items = releases.slice(offset, offset + menuPageSize);
   return page([
     '🚀 نسخه و انتشار', '', `آخرین نسخه پایدار: ${stable[0]?.tag_name || noData}`,
     `نسخه پیشنهادی: ${manifest.update.recommended || noData}`,
@@ -1082,34 +1113,39 @@ async function releasePage(env: Env): Promise<Menu> {
     [b('حداقل نسخه', 'release:minimum')],
     [b('🚀 اجرای Build', 'workflow:confirm')], [b('📋 تاریخچه Workflow', 'workflow')],
     [inlineButton('🔎 جستجوی Release', 'release ')],
+    ...nav('release:list', offset, offset + menuPageSize < releases.length),
   ], 'home');
 }
 
-async function releasePicker(env: Env, field: string): Promise<Menu> {
+async function releasePicker(env: Env, field: string, offset = 0): Promise<Menu> {
   if (field !== 'recommended' && field !== 'minimum') throw new Error('Invalid version selector');
   const releases = await getReleases(env);
-  const stable = releases.filter(item => !item.draft && !item.prerelease).slice(0, 12);
+  const stable = releases.filter(item => !item.draft && !item.prerelease);
+  const items = stable.slice(offset, offset + menuPageSize);
   return page(`انتخاب ${field === 'recommended' ? 'نسخه پیشنهادی' : 'حداقل نسخه'} از Stable Releaseها:`,
-    stable.map(item => [b(item.tag_name, `release:set:${field}:${encodeURIComponent(item.tag_name)}`)]), 'releases');
+    [...items.map(item => [b(item.tag_name, `release:set:${field}:${encodeURIComponent(item.tag_name)}`)]),
+      [inlineButton('🔎 جستجوی نسخه', `${field} `)],
+      ...nav(`release:${field}`, offset, offset + menuPageSize < stable.length)], 'releases');
 }
 
 async function getReleases(env: Env) {
   if (releaseCache.expires > Date.now()) return releaseCache.value;
-  const data = await ensure<Release[]>(github(env, '/releases?per_page=30'));
+  const data = await ensure<Release[]>(github(env, '/releases?per_page=100'));
   releaseCache = { expires: Date.now() + 5 * 60_000, value: data };
   return data;
 }
 let releaseCache: { expires: number; value: Release[] } = { expires: 0, value: [] };
 
-async function workflowPage(env: Env, notice = ''): Promise<Menu> {
+async function workflowPage(env: Env, notice = '', offset = 0): Promise<Menu> {
   const { workflows, workflow_runs } = await workflowData(env);
-  const rows: Button[][] = workflow_runs.slice(0, 8).map(run => [urlButton(`${run.name} · ${run.conclusion || run.status} · #${run.run_number}`, run.html_url)]);
-  rows.push(...workflows.filter(flow => flow.state === 'active').map(flow => [urlButton(flow.name, `https://github.com/${env.GITHUB_REPOSITORY}/actions/workflows/${encodeURIComponent(flow.path)}`)]));
+  const items = workflow_runs.slice(offset, offset + menuPageSize);
+  const rows: Button[][] = items.map(run => [urlButton(`${run.name} · ${run.conclusion || run.status} · #${run.run_number}`, run.html_url)]);
+  rows.push([inlineButton('🔎 جستجوی اجراها', 'workflow ')]);
+  rows.push(...nav('workflow:page', offset, offset + menuPageSize < workflow_runs.length));
   return page([
     '🐙 GitHub Actions', '', notice,
     ...workflows.filter(flow => flow.state === 'active').map(flow => `Workflow فعال: ${flow.name}`),
     '', 'برای Build فقط Workflow release.yml با یک Tag موجود اجرا می‌شود؛ Publish، Tag و Release جدید ساخته نمی‌شوند.',
-    '', 'آخرین اجراها:', ...workflow_runs.slice(0, 8).map(run => `${run.name} · ${run.conclusion || run.status} · #${run.run_number}`),
   ].filter(Boolean).join('\n'), rows, 'releases');
 }
 
@@ -1118,7 +1154,7 @@ async function workflowData(env: Env): Promise<WorkflowData> {
   if (workflowCache.expires > Date.now()) return workflowCache.value;
   const [workflows, runs] = await Promise.all([
     ensure<{ workflows: WorkflowData['workflows'] }>(github(env, '/actions/workflows?per_page=20')),
-    ensure<{ workflow_runs: WorkflowRun[] }>(github(env, '/actions/runs?per_page=30')),
+    ensure<{ workflow_runs: WorkflowRun[] }>(github(env, '/actions/runs?per_page=100')),
   ]);
   workflowCache = { expires: Date.now() + 60_000, value: { workflows: workflows.workflows, workflow_runs: runs.workflow_runs } };
   return workflowCache.value;
@@ -1127,7 +1163,7 @@ async function workflowData(env: Env): Promise<WorkflowData> {
 async function buildConfirm(env: Env): Promise<Menu> {
   const latest = (await getReleases(env)).find(item => !item.draft && !item.prerelease);
   if (!latest) return page('Stable Release موجودی برای Build پیدا نشد. ابتدا یک تگ/Release معتبر لازم است.', [], 'releases');
-  return page(`🚀 تایید اجرای Build\n\nWorkflow: release.yml\nRef: master\nTag موجود: ${latest.tag_name}\nPublish Release: خاموش\n\nپس از تایید فقط Artifactهای همین Tag ساخته می‌شوند.`,
+  return page(`🚀 تایید اجرای Build\n\nWorkflow: release.yml\nTag موجود: ${latest.tag_name}\nPublish Release: خاموش\n\nپس از تایید فقط Artifactهای همین Tag ساخته می‌شوند.`,
     [[b('✅ اجرای Build', `workflow:run:${encodeURIComponent(latest.tag_name)}`)]], 'releases');
 }
 
@@ -1323,59 +1359,65 @@ function validHttps(value: string) {
 async function answerInline(env: Env, admin: number, query: InlineQuery) {
   const [prefix, ...searchParts] = query.query.trim().split(/\s+/);
   const search = searchParts.join(' ').toLowerCase();
-  const offset = Math.max(0, Number(query.offset || 0) || 0);
-  const results: Record<string, unknown>[] = [];
+  const offset = readOffset(query.offset);
+  const end = offset + menuPageSize + 1;
+  const results: ReturnType<typeof inlineResult>[] = [];
   if (['release', 'recommended', 'minimum'].includes(prefix)) {
     const releases = (await getReleases(env)).filter(item => !item.draft && !item.prerelease &&
-      `${item.tag_name} ${item.name} ${item.body}`.toLowerCase().includes(search)).slice(offset, offset + 20);
+      `${item.tag_name} ${item.name} ${item.body}`.toLowerCase().includes(search)).slice(offset, end);
     const kind = prefix === 'release' ? 'release' : prefix;
-    for (const [index, item] of releases.entries()) results.push(await inlineResult(env, admin, kind,
+    for (const [index, item] of releases.entries()) results.push(inlineResult(env, admin, kind,
       prefix === 'release' ? item.tag_name : `${prefix}:${item.tag_name}`,
       item.tag_name, item.name || item.tag_name, `Stable Release · ${dateText(item.published_at)}`, index + offset));
   } else if (['subscription', 'notice'].includes(prefix)) {
     const { manifest } = await controlState(env);
     const items = prefix === 'subscription' ? manifest.subscriptions : manifest.announcements;
     for (const [index, item] of items.filter(value => `${value.id} ${'name' in value ? value.name : value.title}`.toLowerCase().includes(search))
-      .slice(offset, offset + 20).entries()) {
+      .slice(offset, end).entries()) {
       const title = 'name' in item ? item.name : item.title;
-      results.push(await inlineResult(env, admin, prefix, item.id, title, prefix === 'notice' ? 'اطلاعیه' : 'Subscription',
+      results.push(inlineResult(env, admin, prefix, item.id, title, prefix === 'notice' ? 'اطلاعیه' : 'Subscription',
         'جزئیات فقط در پنل خصوصی مدیر نمایش داده می‌شود.', index + offset));
     }
   } else if (['feedback', 'crash'].includes(prefix)) {
     const items = prefix === 'feedback'
-      ? await feedbackList(env, offset, search)
-      : await crashList(env, offset, search);
+      ? await feedbackList(env, offset, search, menuPageSize + 1)
+      : await crashList(env, offset, search, menuPageSize + 1);
     for (const [index, item] of items.entries()) {
       const id = item.id;
       const title = 'message' in item ? `Feedback ${id.slice(0, 8)}` : `Crash ${item.error_type} ${id.slice(0, 8)}`;
-      results.push(await inlineResult(env, admin, prefix, id, title, 'گزارش خصوصی', 'برای مشاهده جزئیات، مورد را باز کنید.', index + offset));
+      results.push(inlineResult(env, admin, prefix, id, title, 'گزارش خصوصی', 'برای مشاهده جزئیات، مورد را باز کنید.', index + offset));
     }
   } else if (prefix === 'revision') {
     const items = await revisionList(env, 50);
-    for (const [index, item] of items.filter(value => String(value.revision).includes(search)).slice(offset, offset + 20).entries())
-      results.push(await inlineResult(env, admin, 'revision', String(item.revision), `Revision ${item.revision}`, dateText(item.created_at),
+    for (const [index, item] of items.filter(value => String(value.revision).includes(search)).slice(offset, end).entries())
+      results.push(inlineResult(env, admin, 'revision', String(item.revision), `Revision ${item.revision}`, dateText(item.created_at),
         'برای Rollback به تایید در پنل خصوصی نیاز است.', index + offset));
   } else if (prefix === 'workflow') {
     const data = await workflowData(env);
-    for (const [index, item] of data.workflow_runs.filter(value => `${value.name} ${value.run_number} ${value.conclusion || value.status}`.toLowerCase().includes(search)).slice(offset, offset + 20).entries())
-      results.push(await inlineResult(env, admin, 'workflow', String(item.id), `${item.name} · #${item.run_number}`,
+    for (const [index, item] of data.workflow_runs.filter(value => `${value.name} ${value.run_number} ${value.conclusion || value.status}`.toLowerCase().includes(search)).slice(offset, end).entries())
+      results.push(inlineResult(env, admin, 'workflow', String(item.id), `${item.name} · #${item.run_number}`,
         item.conclusion || item.status, item.html_url, index + offset));
   }
+  const visible = results.slice(0, menuPageSize);
+  if (visible.length) await env.DB.batch(visible.map(item => item.statement));
   await telegram(env, 'answerInlineQuery', {
-    inline_query_id: query.id, results, is_personal: true, cache_time: 15,
-    next_offset: results.length === 20 ? String(offset + 20) : '',
+    inline_query_id: query.id, results: visible.map(item => item.result), is_personal: true, cache_time: 15,
+    next_offset: results.length > menuPageSize ? String(offset + menuPageSize) : '',
   });
 }
 
-async function inlineResult(env: Env, admin: number, kind: string, id: string, title: string,
+function inlineResult(env: Env, admin: number, kind: string, id: string, title: string,
   description: string, extra: string, suffix: number) {
   const token = crypto.randomUUID().replaceAll('-', '').slice(0, 20);
-  await env.DB.prepare('INSERT INTO inline_actions (token, admin_id, item_type, item_id, expires_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(token, String(admin), kind, id, Date.now() + 180_000).run();
+  const statement = env.DB.prepare('INSERT INTO inline_actions (token, admin_id, item_type, item_id, expires_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(token, String(admin), kind, id, Date.now() + 180_000);
   return {
-    type: 'article', id: `${kind}-${suffix}-${token}`, title: title.slice(0, 128), description: description.slice(0, 180),
-    input_message_content: { message_text: `${title}\n${extra}`.slice(0, 900) },
-    reply_markup: { inline_keyboard: [[b('بازکردن در پنل خصوصی', `open:${token}`)]] },
+    statement,
+    result: {
+      type: 'article', id: `${kind}-${suffix}-${token}`, title: title.slice(0, 128), description: description.slice(0, 180),
+      input_message_content: { message_text: `${title}\n${extra}`.slice(0, 900) },
+      reply_markup: { inline_keyboard: [[b('بازکردن در پنل خصوصی', `open:${token}`)]] },
+    },
   };
 }
 
@@ -1387,6 +1429,7 @@ async function inlineAction(env: Env, admin: number, callback: Callback) {
     await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id, text: 'پیوند منقضی شده است.' }).catch(() => undefined);
     return;
   }
+  await telegram(env, 'answerCallbackQuery', { callback_query_id: callback.id }).catch(() => undefined);
   let menu: Menu;
   if (action.item_type === 'release') {
     const release = (await getReleases(env)).find(item => item.tag_name === action.item_id);

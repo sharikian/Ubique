@@ -243,7 +243,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get checkCertificateDesc => '关闭证书校验后，订阅和备份可能遭中间人攻击。';
 
   @override
-  String get accessControl => '访问控制';
+  String get accessControl => '应用列表';
 
   @override
   String get edit => '编辑';
@@ -390,7 +390,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancelSelectAll => '取消全选';
 
   @override
-  String get appAccessControl => '应用访问控制';
+  String get appAccessControl => '应用列表';
 
   @override
   String get accessControlAllowDesc => '只允许选中应用进入VPN';
@@ -4096,4 +4096,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同一字段的条件满足其一即可，不同字段的都要满足。';
+
+  @override
+  String get configRefresh => '刷新配置';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return '默认：$defaultCount · 订阅：$subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm => '停止刷新配置？';
+
+  @override
+  String get configRefreshCancelled => '刷新已停止';
+
+  @override
+  String get configRefreshComplete => '刷新完成';
+
+  @override
+  String get configRefreshAdded => '已添加';
+
+  @override
+  String get configRefreshRemoved => '已移除';
+
+  @override
+  String get configRefreshUnchanged => '未更改';
+
+  @override
+  String get configRefreshPending => '未测试';
 }

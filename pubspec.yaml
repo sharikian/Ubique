@@ -1,7 +1,7 @@
 name: ubique
 description: Ubique, a cross-platform VPN and proxy client powered by Mihomo.
 publish_to: 'none'
-version: 26.11.11+2026121101
+version: 26.12.0+2026123102
 environment:
   sdk: '>=3.10.0 <4.0.0'
   flutter: '>=3.50.0'

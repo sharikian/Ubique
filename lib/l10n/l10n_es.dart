@@ -247,7 +247,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Con la verificación TLS desactivada, las suscripciones y las copias de seguridad quedan expuestas a ataques de intermediario.';
 
   @override
-  String get accessControl => 'Control de acceso';
+  String get accessControl => 'Lista de aplicaciones';
 
   @override
   String get edit => 'Editar';
@@ -404,7 +404,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cancelSelectAll => 'Deseleccionar todo';
 
   @override
-  String get appAccessControl => 'Control de acceso de apps';
+  String get appAccessControl => 'Lista de aplicaciones';
 
   @override
   String get accessControlAllowDesc =>
@@ -4399,4 +4399,34 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Las condiciones de un mismo campo se cumplen con una de ellas; las de campos distintos, todas.';
+
+  @override
+  String get configRefresh => 'Actualizar configuraciones';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return 'Predeterminada: $defaultCount · Suscripciones: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm =>
+      '¿Detener la actualización de configuraciones?';
+
+  @override
+  String get configRefreshCancelled => 'Actualización detenida';
+
+  @override
+  String get configRefreshComplete => 'Actualización completa';
+
+  @override
+  String get configRefreshAdded => 'Añadido';
+
+  @override
+  String get configRefreshRemoved => 'Eliminado';
+
+  @override
+  String get configRefreshUnchanged => 'Sin cambios';
+
+  @override
+  String get configRefreshPending => 'Sin probar';
 }

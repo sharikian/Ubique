@@ -77,7 +77,7 @@
   "updateChannelPre": "Versión preliminar",
   "checkCertificate": "Verificar certificados TLS",
   "checkCertificateDesc": "Con la verificación TLS desactivada, las suscripciones y las copias de seguridad quedan expuestas a ataques de intermediario.",
-  "accessControl": "Control de acceso",
+  "accessControl": "Lista de aplicaciones",
   "edit": "Editar",
   "confirm": "Confirmar",
   "update": "Actualizar",
@@ -125,7 +125,7 @@
   "whitelistMode": "Modo lista blanca",
   "selectAll": "Seleccionar todo",
   "cancelSelectAll": "Deseleccionar todo",
-  "appAccessControl": "Control de acceso de apps",
+  "appAccessControl": "Lista de aplicaciones",
   "accessControlAllowDesc": "Solo las apps seleccionadas usan la VPN",
   "accessControlNotAllowDesc": "Las apps seleccionadas quedan excluidas de la VPN",
   "accessControlDisabledDesc": "El control de acceso de apps está desactivado",
@@ -1261,5 +1261,14 @@
   "selectHttpRequestHint": "Aquí aparecerán su solicitud, su respuesta y sus tiempos",
   "httpConditionShows": "Solicitudes mostradas: {count}",
   "httpConditionValuesIn": "{field} en la lista",
-  "httpConditionTip": "Las condiciones de un mismo campo se cumplen con una de ellas; las de campos distintos, todas."
+  "httpConditionTip": "Las condiciones de un mismo campo se cumplen con una de ellas; las de campos distintos, todas.",
+  "configRefresh": "Actualizar configuraciones",
+  "configRefreshProgress": "Predeterminada: {defaultCount} · Suscripciones: {subscriptionCount}",
+  "configRefreshCancelConfirm": "¿Detener la actualización de configuraciones?",
+  "configRefreshCancelled": "Actualización detenida",
+  "configRefreshComplete": "Actualización completa",
+  "configRefreshAdded": "Añadido",
+  "configRefreshRemoved": "Eliminado",
+  "configRefreshUnchanged": "Sin cambios",
+  "configRefreshPending": "Sin probar"
 }

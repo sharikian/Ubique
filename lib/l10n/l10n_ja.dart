@@ -244,7 +244,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'TLS 証明書の検証を無効にすると、サブスクリプションとバックアップが中間者攻撃にさらされます。';
 
   @override
-  String get accessControl => 'アクセス制御';
+  String get accessControl => 'アプリ一覧';
 
   @override
   String get edit => '編集';
@@ -392,7 +392,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancelSelectAll => 'すべて選択解除';
 
   @override
-  String get appAccessControl => 'アプリアクセス制御';
+  String get appAccessControl => 'アプリ一覧';
 
   @override
   String get accessControlAllowDesc => '選択したアプリのみVPNを経由します';
@@ -4143,4 +4143,33 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します。';
+
+  @override
+  String get configRefresh => '設定を更新';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return 'デフォルト: $defaultCount · サブスクリプション: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm => '設定の更新を停止しますか？';
+
+  @override
+  String get configRefreshCancelled => '更新を停止しました';
+
+  @override
+  String get configRefreshComplete => '更新完了';
+
+  @override
+  String get configRefreshAdded => '追加';
+
+  @override
+  String get configRefreshRemoved => '削除';
+
+  @override
+  String get configRefreshUnchanged => '変更なし';
+
+  @override
+  String get configRefreshPending => '未テスト';
 }

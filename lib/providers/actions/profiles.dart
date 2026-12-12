@@ -594,7 +594,7 @@ class ProfilesAction extends _$ProfilesAction {
     final decoded = await _core.decodeShareLinks(links);
     final taken = {...reservedCustomProxyNames};
     final proxies = <Map<String, dynamic>>[];
-    for (final (index, definitions) in decoded.indexed) {
+    for (final definitions in decoded) {
       if (definitions.isEmpty) {
         throw MessageException(appLocalizations.shareLinksInvalid);
       }

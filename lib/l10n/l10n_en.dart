@@ -244,7 +244,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'With TLS verification off, subscriptions and backups are open to man-in-the-middle attacks.';
 
   @override
-  String get accessControl => 'Access control';
+  String get accessControl => 'App list';
 
   @override
   String get edit => 'Edit';
@@ -399,7 +399,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelSelectAll => 'Deselect all';
 
   @override
-  String get appAccessControl => 'App access control';
+  String get appAccessControl => 'App list';
 
   @override
   String get accessControlAllowDesc => 'Only selected apps go through the VPN';
@@ -4350,4 +4350,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Conditions on one field match any of them, on different fields all.';
+
+  @override
+  String get configRefresh => 'Refresh configs';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return 'Default: $defaultCount · Subscriptions: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm => 'Stop refreshing configs?';
+
+  @override
+  String get configRefreshCancelled => 'Refresh stopped';
+
+  @override
+  String get configRefreshComplete => 'Refresh complete';
+
+  @override
+  String get configRefreshAdded => 'Added';
+
+  @override
+  String get configRefreshRemoved => 'Removed';
+
+  @override
+  String get configRefreshUnchanged => 'Unchanged';
+
+  @override
+  String get configRefreshPending => 'Not tested';
 }

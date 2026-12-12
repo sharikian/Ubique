@@ -77,7 +77,7 @@
   "updateChannelPre": "Предварительный",
   "checkCertificate": "Проверять TLS-сертификаты",
   "checkCertificateDesc": "Без проверки TLS-сертификатов подписки и резервные копии уязвимы для атаки «человек посередине».",
-  "accessControl": "Контроль доступа",
+  "accessControl": "Список приложений",
   "edit": "Редактировать",
   "confirm": "Подтвердить",
   "update": "Обновить",
@@ -125,7 +125,7 @@
   "whitelistMode": "Режим белого списка",
   "selectAll": "Выбрать всё",
   "cancelSelectAll": "Снять выделение",
-  "appAccessControl": "Контроль доступа приложений",
+  "appAccessControl": "Список приложений",
   "accessControlAllowDesc": "Через VPN проходят только выбранные приложения",
   "accessControlNotAllowDesc": "Выбранные приложения исключаются из VPN",
   "accessControlDisabledDesc": "Контроль доступа приложений отключён",
@@ -1261,5 +1261,14 @@
   "selectHttpRequestHint": "Здесь появятся запрос, ответ и время",
   "httpConditionShows": "Останется запросов: {count}",
   "httpConditionValuesIn": "{field} в списке",
-  "httpConditionTip": "Условия по одному полю объединяются через «или», по разным полям — через «и»."
+  "httpConditionTip": "Условия по одному полю объединяются через «или», по разным полям — через «и».",
+  "configRefresh": "Обновить конфигурации",
+  "configRefreshProgress": "По умолчанию: {defaultCount} · Подписки: {subscriptionCount}",
+  "configRefreshCancelConfirm": "Остановить обновление конфигураций?",
+  "configRefreshCancelled": "Обновление остановлено",
+  "configRefreshComplete": "Обновление завершено",
+  "configRefreshAdded": "Добавлено",
+  "configRefreshRemoved": "Удалено",
+  "configRefreshUnchanged": "Без изменений",
+  "configRefreshPending": "Не проверено"
 }

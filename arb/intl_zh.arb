@@ -77,7 +77,7 @@
   "updateChannelPre": "预览版",
   "checkCertificate": "校验 TLS 证书",
   "checkCertificateDesc": "关闭证书校验后，订阅和备份可能遭中间人攻击。",
-  "accessControl": "访问控制",
+  "accessControl": "应用列表",
   "edit": "编辑",
   "confirm": "确定",
   "update": "更新",
@@ -125,7 +125,7 @@
   "whitelistMode": "白名单模式",
   "selectAll": "全选",
   "cancelSelectAll": "取消全选",
-  "appAccessControl": "应用访问控制",
+  "appAccessControl": "应用列表",
   "accessControlAllowDesc": "只允许选中应用进入VPN",
   "accessControlNotAllowDesc": "选中应用将会被排除在VPN之外",
   "accessControlDisabledDesc": "应用访问控制已关闭",
@@ -1261,5 +1261,14 @@
   "selectHttpRequestHint": "这里会显示它的请求、响应和耗时",
   "httpConditionShows": "将筛出 {count} 个请求",
   "httpConditionValuesIn": "当前请求里的{field}",
-  "httpConditionTip": "同一字段的条件满足其一即可，不同字段的都要满足。"
+  "httpConditionTip": "同一字段的条件满足其一即可，不同字段的都要满足。",
+  "configRefresh": "刷新配置",
+  "configRefreshProgress": "默认：{defaultCount} · 订阅：{subscriptionCount}",
+  "configRefreshCancelConfirm": "停止刷新配置？",
+  "configRefreshCancelled": "刷新已停止",
+  "configRefreshComplete": "刷新完成",
+  "configRefreshAdded": "已添加",
+  "configRefreshRemoved": "已移除",
+  "configRefreshUnchanged": "未更改",
+  "configRefreshPending": "未测试"
 }

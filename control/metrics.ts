@@ -91,9 +91,9 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
         .bind(id, message, platform, version, new Date().toISOString()).run();
       return response(204);
     }
-    if (data.consent !== true || !validInstallId(data.installId) ||
-        (!registration && !(await controlState(env)).manifest.monitoring.enabled))
-      return response(403);
+    if (data.consent !== true || !validInstallId(data.installId)) return response(403);
+    const manifest = registration ? null : (await controlState(env)).manifest;
+    if (manifest && !manifest.monitoring.enabled) return response(403);
     const batchId = data.batch;
     if (typeof batchId !== 'string' || !/^[0-9a-f]{32}$/.test(batchId) ||
         !Array.isArray(data.events) || data.events.length < 1 || data.events.length > 50)
@@ -158,7 +158,7 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
       if (!eventNames.has(name)) continue;
       if (name === 'appOpen') continue;
       if (name === 'crash') {
-        if (!state.manifest.crashReports.enabled) continue;
+        if (!manifest?.crashReports.enabled) continue;
         const crash = sanitizedCrash(event);
         if (!crash) continue;
         const id = (await digest(`${platform}:${version}:${crash.errorType}:${crash.stack}`)).slice(0, 24);
@@ -269,11 +269,11 @@ export async function adStats(env: Env, period: Period = 'today') {
   return { since, today, metrics: metricRows.results, revenue: revenueRows.results };
 }
 
-export async function feedbackList(env: Env, offset = 0, search = '') {
+export async function feedbackList(env: Env, offset = 0, search = '', limit = 8) {
   const term = search ? `%${search.slice(0, 64)}%` : '';
   const rows = await env.DB.prepare(`SELECT id, message, platform, version, created_at, read_at FROM feedback
     WHERE (? = '' OR message LIKE ? OR platform LIKE ? OR version LIKE ?)
-    ORDER BY created_at DESC LIMIT 8 OFFSET ?`).bind(term, term, term, term, Math.max(offset, 0)).all<{
+    ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`).bind(term, term, term, term, limit, Math.max(offset, 0)).all<{
       id: string; message: string; platform: string; version: string; created_at: string; read_at: string | null;
     }>();
   return rows.results;
@@ -286,11 +286,11 @@ export async function feedbackItem(env: Env, id: string) {
     }>();
 }
 
-export async function crashList(env: Env, offset = 0, search = '') {
+export async function crashList(env: Env, offset = 0, search = '', limit = 8) {
   const term = search ? `%${search.slice(0, 64)}%` : '';
   const rows = await env.DB.prepare(`SELECT id, error_type, stack, platform, version, first_seen, last_seen, occurrences, read_at
     FROM crashes WHERE (? = '' OR error_type LIKE ? OR stack LIKE ? OR platform LIKE ? OR version LIKE ?)
-    ORDER BY last_seen DESC LIMIT 8 OFFSET ?`).bind(term, term, term, term, term, Math.max(offset, 0)).all<{
+    ORDER BY last_seen DESC, id DESC LIMIT ? OFFSET ?`).bind(term, term, term, term, term, limit, Math.max(offset, 0)).all<{
       id: string; error_type: string; stack: string; platform: string; version: string;
       first_seen: string; last_seen: string; occurrences: number; read_at: string | null;
     }>();

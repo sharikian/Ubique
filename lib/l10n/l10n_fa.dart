@@ -49,7 +49,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get rule => 'قواعد';
 
   @override
-  String get rules => '';
+  String get rules => 'قوانین';
 
   @override
   String get global => 'جهانی';
@@ -58,13 +58,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get direct => 'مستقیم';
 
   @override
-  String get dashboard => '';
+  String get dashboard => 'داشبورد';
 
   @override
   String get proxies => 'سرورها';
 
   @override
-  String get profile => '';
+  String get profile => 'پروفایل';
 
   @override
   String get profiles => 'پروفایل‌ها';
@@ -73,22 +73,22 @@ class AppLocalizationsFa extends AppLocalizations {
   String get tools => 'ابزارها';
 
   @override
-  String get logs => '';
+  String get logs => 'گزارش‌ها';
 
   @override
   String get resources => 'منابع';
 
   @override
-  String get trafficUsage => '';
+  String get trafficUsage => 'مصرف ترافیک';
 
   @override
   String get networkSpeed => 'سرعت شبکه';
 
   @override
-  String get outboundMode => '';
+  String get outboundMode => 'حالت اتصال';
 
   @override
-  String get serviceStatus => '';
+  String get serviceStatus => 'وضعیت سرویس';
 
   @override
   String get serviceRestricted => 'دسترسی محدود شده است';
@@ -130,7 +130,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get upload => 'آپلود';
 
   @override
-  String get download => '';
+  String get download => 'دانلود';
 
   @override
   String get usedTraffic => 'ترافیک استفاده شده';
@@ -148,10 +148,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get settings => 'تنظیمات';
 
   @override
-  String get language => '';
+  String get language => 'زبان';
 
   @override
-  String get defaultText => 'پیش فرض';
+  String get defaultText => 'پیش‌فرض';
 
   @override
   String get more => 'بیشتر';
@@ -187,13 +187,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get fa => 'فارسی';
 
   @override
-  String get theme => '';
+  String get theme => 'پوسته';
 
   @override
   String get extend => 'گسترش دهید';
 
   @override
-  String get runtimeConfig => '';
+  String get runtimeConfig => 'پیکربندی اجرا';
 
   @override
   String get allowLan => 'اجازه LAN';
@@ -208,13 +208,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get minimizeOnExit => 'در هنگام خروج به حداقل برسد';
 
   @override
-  String get autoLaunch => '';
+  String get autoLaunch => 'اجرای خودکار';
 
   @override
   String get silentLaunch => 'راه اندازی بی صدا';
 
   @override
-  String get autoRun => '';
+  String get autoRun => 'اتصال خودکار';
 
   @override
   String get autoRunDesc => 'با باز شدن برنامه، پراکسی را شروع می کند.';
@@ -245,7 +245,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'با تأیید صحت TLS خاموش، اشتراک‌ها و پشتیبان‌گیری‌ها برای حملات مرد میانی باز هستند.';
 
   @override
-  String get accessControl => 'کنترل دسترسی';
+  String get accessControl => 'فهرست برنامه‌ها';
 
   @override
   String get edit => 'ویرایش';
@@ -254,7 +254,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get confirm => 'تایید کنید';
 
   @override
-  String get update => '';
+  String get update => 'به‌روزرسانی';
 
   @override
   String get add => 'اضافه کنید';
@@ -275,13 +275,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get qrcodeDesc => 'یک کد QR را اسکن کنید تا یک نمایه به دست آورید';
 
   @override
-  String get url => '';
+  String get url => 'نشانی اینترنتی';
 
   @override
-  String get link => '';
+  String get link => 'پیوند';
 
   @override
-  String get file => '';
+  String get file => 'فایل';
 
   @override
   String get name => 'نام';
@@ -300,7 +300,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'لطفاً یک URL نمایه معتبر وارد کنید';
 
   @override
-  String get autoUpdate => '';
+  String get autoUpdate => 'به‌روزرسانی خودکار';
 
   @override
   String get autoUpdateInterval => 'فاصله به روز رسانی خودکار';
@@ -314,19 +314,19 @@ class AppLocalizationsFa extends AppLocalizations {
       'لطفا یک بازه زمانی معتبر وارد کنید';
 
   @override
-  String get themeMode => '';
+  String get themeMode => 'حالت پوسته';
 
   @override
-  String get themeColor => '';
+  String get themeColor => 'رنگ پوسته';
 
   @override
-  String get preview => '';
+  String get preview => 'پیش‌نمایش';
 
   @override
   String get auto => 'خودکار';
 
   @override
-  String get light => '';
+  String get light => 'روشن';
 
   @override
   String get dark => 'تاریک';
@@ -385,10 +385,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get pleaseUploadValidQrcode => 'لطفا یک کد QR معتبر آپلود کنید';
 
   @override
-  String get blacklistMode => '';
+  String get blacklistMode => 'فهرست مسدود';
 
   @override
-  String get whitelistMode => '';
+  String get whitelistMode => 'فهرست مجاز';
 
   @override
   String get selectAll => 'همه را انتخاب کنید';
@@ -397,7 +397,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get cancelSelectAll => 'همه را لغو انتخاب کنید';
 
   @override
-  String get appAccessControl => '';
+  String get appAccessControl => 'فهرست برنامه‌ها';
 
   @override
   String get accessControlAllowDesc =>
@@ -424,19 +424,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get port => 'درگاه';
 
   @override
-  String get logLevel => '';
+  String get logLevel => 'سطح گزارش';
 
   @override
-  String get show => '';
+  String get show => 'نمایش';
 
   @override
-  String get exit => '';
+  String get exit => 'خروج';
 
   @override
-  String get systemProxy => '';
+  String get systemProxy => 'System proxy';
 
   @override
-  String get safeMode => '';
+  String get safeMode => 'Safe mode';
 
   @override
   String safeModeAppTitle(Object appName) {
@@ -444,13 +444,13 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get project => '';
+  String get project => 'Project';
 
   @override
-  String get core => '';
+  String get core => 'Core';
 
   @override
-  String get tabAnimation => '';
+  String get tabAnimation => 'Tab animation';
 
   @override
   String get desc =>
@@ -467,7 +467,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'رد شد: با استفاده از پشته gvisor، LAN غیرقابل دسترسی است.';
 
   @override
-  String get compatible => '';
+  String get compatible => 'Compatibility mode';
 
   @override
   String get notSelectedTip => 'گروه پراکسی فعلی را نمی توان انتخاب کرد';
@@ -479,13 +479,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get databaseWriteFailedTip => 'تغییر ذخیره نشد. ';
 
   @override
-  String get tip => '';
+  String get tip => 'Tip';
 
   @override
-  String get account => '';
+  String get account => 'حساب';
 
   @override
-  String get backup => '';
+  String get backup => 'پشتیبان‌گیری';
 
   @override
   String get backupSuccess => 'با موفقیت انجام شد';
@@ -506,16 +506,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get webDAVConfiguration => 'WebDAV';
 
   @override
-  String get address => '';
+  String get address => 'نشانی';
 
   @override
   String get addressTip => 'لطفا یک آدرس WebDAV معتبر وارد کنید';
 
   @override
-  String get password => '';
+  String get password => 'گذرواژه';
 
   @override
-  String get authentication => '';
+  String get authentication => 'احراز هویت';
 
   @override
   String get authenticationSystemProxyDesc =>
@@ -537,16 +537,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get unknown => 'نامشخص';
 
   @override
-  String get country => '';
+  String get country => 'Region';
 
   @override
-  String get search => '';
+  String get search => 'جستجو';
 
   @override
   String get allowBypass => 'به برنامه ها اجازه دور زدن VPN را بدهید';
 
   @override
-  String get externalController => '';
+  String get externalController => 'External controller';
 
   @override
   String get externalControllerDesc => 'کنترلر خارجی به پورت 9090 گوش می دهد.';
@@ -558,7 +558,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipv6Desc => 'IPv6 فقط زمانی که IPv6 روشن است دریافت می شود.';
 
   @override
-  String get app => '';
+  String get app => 'برنامه';
 
   @override
   String get general => 'عمومی';
@@ -570,7 +570,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get logsAndDiagnostics => 'سیاهههای مربوط و تشخیص';
 
   @override
-  String get userAgent => '';
+  String get userAgent => 'عامل کاربر';
 
   @override
   String get unifiedDelay => 'تاخیر یکپارچه';
@@ -597,13 +597,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get infiniteTime => 'هرگز منقضی نمی شود';
 
   @override
-  String get connections => '';
+  String get connections => 'اتصالات';
 
   @override
-  String get liveConnections => '';
+  String get liveConnections => 'اتصالات فعال';
 
   @override
-  String get speed => '';
+  String get speed => 'سرعت';
 
   @override
   String get closeActiveConnections => 'همه اتصالات فعال را ببندید';
@@ -632,7 +632,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get connectionsDecrypted => 'رمزگشایی شد';
 
   @override
-  String get connectionRuleGlobal => '';
+  String get connectionRuleGlobal => 'Global mode';
 
   @override
   String get connectionRuleNone => 'بدون قانون';
@@ -671,13 +671,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get connectionClosed => 'بسته شد';
 
   @override
-  String get timeline => '';
+  String get timeline => 'Timeline';
 
   @override
-  String get connectionInfo => '';
+  String get connectionInfo => 'Info';
 
   @override
-  String get decryption => '';
+  String get decryption => 'Decryption';
 
   @override
   String connectionRuleIndex(Object number) {
@@ -685,10 +685,10 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get handshake => '';
+  String get handshake => 'Handshake';
 
   @override
-  String get now => '';
+  String get now => 'Now';
 
   @override
   String get mitmCertificateRefused => 'رد شد';
@@ -709,19 +709,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get connectionEndCore => 'توسط هسته بسته شده است';
 
   @override
-  String get fakeIpMapping => '';
+  String get fakeIpMapping => 'fake-ip mapping';
 
   @override
   String get dnsFromHosts => 'از میزبان';
 
   @override
-  String get condition => '';
+  String get condition => 'Condition';
 
   @override
   String get addCondition => 'اضافه کردن شرایط';
 
   @override
-  String get conditionField => '';
+  String get conditionField => 'Field';
 
   @override
   String get conditionContains => 'شامل';
@@ -804,13 +804,13 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get connectionPath => '';
+  String get connectionPath => 'Path';
 
   @override
-  String get processPath => '';
+  String get processPath => 'Process path';
 
   @override
-  String get proxyNode => '';
+  String get proxyNode => 'Node';
 
   @override
   String get closingTime => 'بسته شده در';
@@ -833,7 +833,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get copySummary => 'خلاصه کپی';
 
   @override
-  String get copyDomain => '';
+  String get copyDomain => 'Copy domain';
 
   @override
   String get copyAnswers => 'پاسخ ها را کپی کنید';
@@ -845,25 +845,25 @@ class AppLocalizationsFa extends AppLocalizations {
   String get inbound => 'ورودی';
 
   @override
-  String get intranetIP => '';
+  String get intranetIP => 'Intranet IP';
 
   @override
-  String get view => '';
+  String get view => 'View';
 
   @override
-  String get cut => '';
+  String get cut => 'برش';
 
   @override
-  String get copy => '';
+  String get copy => 'کپی';
 
   @override
   String get clipboardWriteFailed => 'در کلیپ بورد کپی نشد. ';
 
   @override
-  String get paste => '';
+  String get paste => 'چسباندن';
 
   @override
-  String get testUrl => '';
+  String get testUrl => 'نشانی آزمون';
 
   @override
   String get delayTestTimeout => 'زمان تست تاخیر';
@@ -878,28 +878,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get compact => 'فشرده';
 
   @override
-  String get tab => '';
+  String get tab => 'زبانه';
 
   @override
-  String get list => '';
+  String get list => 'فهرست';
 
   @override
-  String get delay => '';
+  String get delay => 'تأخیر';
 
   @override
-  String get style => '';
+  String get style => 'سبک';
 
   @override
-  String get size => '';
+  String get size => 'اندازه';
 
   @override
-  String get sort => 'مرتب سازی';
+  String get sort => 'مرتب‌سازی';
 
   @override
-  String get columns => '';
+  String get columns => 'ستون‌ها';
 
   @override
-  String get proxyGroup => '';
+  String get proxyGroup => 'گروه پروکسی';
 
   @override
   String get go => 'برو';
@@ -911,10 +911,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get otherContributors => 'سایر مشارکت کنندگان';
 
   @override
-  String get appIconDesign => '';
+  String get appIconDesign => 'App icon design';
 
   @override
-  String get autoCloseConnections => '';
+  String get autoCloseConnections => 'بستن خودکار اتصالات';
 
   @override
   String get onlyStatisticsProxy => 'فقط ترافیک پراکسی را حساب کنید';
@@ -926,13 +926,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get pureBlackMode => 'حالت مشکی خالص';
 
   @override
-  String get sidebar => '';
+  String get sidebar => 'نوار کناری';
 
   @override
   String get backgroundBlur => 'تاری پس زمینه';
 
   @override
-  String get liquidGlass => '';
+  String get liquidGlass => 'Liquid Glass';
 
   @override
   String get keepAliveIntervalDesc => 'TCP بازه زنده نگه داشتن';
@@ -944,19 +944,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get local => 'محلی';
 
   @override
-  String get remote => '';
+  String get remote => 'راه دور';
 
   @override
-  String get mode => '';
+  String get mode => 'حالت';
 
   @override
-  String get time => '';
+  String get time => 'زمان';
 
   @override
-  String get source => '';
+  String get source => 'منبع';
 
   @override
-  String get action => '';
+  String get action => 'عملیات';
 
   @override
   String get intelligentSelected => 'انتخاب هوشمند';
@@ -971,13 +971,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get clipboardExport => 'صادرات به کلیپ بورد';
 
   @override
-  String get layout => '';
+  String get layout => 'چیدمان';
 
   @override
   String get tight => 'تنگ';
 
   @override
-  String get standard => '';
+  String get standard => 'استاندارد';
 
   @override
   String get ultra => 'فوق‌العاده';
@@ -989,22 +989,22 @@ class AppLocalizationsFa extends AppLocalizations {
   String get profilesSort => 'مرتب سازی پروفایل ها';
 
   @override
-  String get start => '';
+  String get start => 'شروع';
 
   @override
   String get runTime => 'زمان اجرا';
 
   @override
-  String get stop => '';
+  String get stop => 'توقف';
 
   @override
-  String get key => '';
+  String get key => 'Key';
 
   @override
-  String get value => '';
+  String get value => 'Value';
 
   @override
-  String get options => '';
+  String get options => 'گزینه‌ها';
 
   @override
   String get enabled => 'فعال شد';
@@ -1019,10 +1019,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get providers => 'منابع خارجی';
 
   @override
-  String get proxyProviders => '';
+  String get proxyProviders => 'Proxy providers';
 
   @override
-  String get ruleProviders => '';
+  String get ruleProviders => 'Rule providers';
 
   @override
   String get providerUrlTip => 'فقط ارائه دهندگان راه دور پشتیبانی می شوند';
@@ -1038,7 +1038,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ruleSetInvalidTip => 'این فایل mrs قابل خواندن نیست';
 
   @override
-  String get subscriptionInfo => '';
+  String get subscriptionInfo => 'اطلاعات اشتراک';
 
   @override
   String get server => 'سرور';
@@ -1047,7 +1047,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ntpInterval => 'فاصله همگام سازی (دقیقه)';
 
   @override
-  String get dialerProxy => '';
+  String get dialerProxy => 'Dialer proxy';
 
   @override
   String get writeToSystem => 'در سیستم بنویسید';
@@ -1056,7 +1056,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get writeToSystemDesc => 'نوشتن در سیستم هیچ تاثیری در اندروید ندارد.';
 
   @override
-  String get sniffer => '';
+  String get sniffer => 'Sniffer';
 
   @override
   String get overrideDestination => 'لغو مقصد';
@@ -1083,10 +1083,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get skipDstAddress => 'از آدرس های مقصد رد شوید';
 
   @override
-  String get sniffProtocols => '';
+  String get sniffProtocols => 'Protocols';
 
   @override
-  String get ports => '';
+  String get ports => 'Ports';
 
   @override
   String get overrideEntries => 'ورودی‌ها را لغو کنید';
@@ -1099,7 +1099,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'ورودی های اضافه شده جایگزین DNS نمایه های URL و فایل می شوند.';
 
   @override
-  String get settingEntries => '';
+  String get settingEntries => 'settings';
 
   @override
   String get addSettingEntry => 'افزودن تنظیمات';
@@ -1117,7 +1117,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get quickEdit => 'ویرایش سریع';
 
   @override
-  String get status => '';
+  String get status => 'وضعیت';
 
   @override
   String get statusDesc => 'با DNS خاموش، DNS سیستم استفاده می شود.';
@@ -1129,13 +1129,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get respectRulesDesc => 'به یک سرور نام سرور پروکسی نیاز دارد.';
 
   @override
-  String get dnsMode => '';
+  String get dnsMode => 'DNS mode';
 
   @override
-  String get fakeipRange => '';
+  String get fakeipRange => 'Fake-IP range';
 
   @override
-  String get fakeipFilter => '';
+  String get fakeipFilter => 'Fake-IP filter';
 
   @override
   String get useHosts => 'از هاست ها استفاده کنید';
@@ -1144,10 +1144,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get useSystemHosts => 'از میزبان های سیستم استفاده کنید';
 
   @override
-  String get fallbackFilter => '';
+  String get fallbackFilter => 'Fallback filter';
 
   @override
-  String get domain => '';
+  String get domain => 'Domain';
 
   @override
   String get listenRoutingMark => 'به علامت مسیریابی گوش دهید';
@@ -1159,16 +1159,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipv6Timeout => 'IPv6 (میلی‌ثانیه)';
 
   @override
-  String get cacheAlgorithm => '';
+  String get cacheAlgorithm => 'Cache algorithm';
 
   @override
-  String get cacheMaxSize => '';
+  String get cacheMaxSize => 'Cache size';
 
   @override
   String get fakeipRange6 => '(IPv6)';
 
   @override
-  String get fakeipFilterMode => '';
+  String get fakeipFilterMode => 'Fake-IP filter mode';
 
   @override
   String get fakeipTtl => 'جعلی IP TTL';
@@ -1183,22 +1183,22 @@ class AppLocalizationsFa extends AppLocalizations {
   String get actionStart => 'شروع/توقف';
 
   @override
-  String get actionMode => '';
+  String get actionMode => 'Switch mode';
 
   @override
-  String get actionProxy => '';
+  String get actionProxy => 'System proxy';
 
   @override
   String get actionTun => 'TUN';
 
   @override
-  String get actionRuleMode => '';
+  String get actionRuleMode => 'Rule mode';
 
   @override
-  String get actionGlobalMode => '';
+  String get actionGlobalMode => 'Global mode';
 
   @override
-  String get actionDirectMode => '';
+  String get actionDirectMode => 'Direct mode';
 
   @override
   String get actionDelayTest => 'همه تاخیرها را تست کنید';
@@ -1322,7 +1322,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get agree => 'می‌پذیرم';
 
   @override
-  String get hotkeyManagement => '';
+  String get hotkeyManagement => 'Hotkey management';
 
   @override
   String get hotkeyDesc => 'حتی زمانی که پنجره پنهان است کار می کنند. ';
@@ -1360,7 +1360,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get exportSuccess => 'با موفقیت انجام شد';
 
   @override
-  String get iconStyle => '';
+  String get iconStyle => 'Icon style';
 
   @override
   String get iconStyleFilled => 'پر شده است';
@@ -1372,22 +1372,22 @@ class AppLocalizationsFa extends AppLocalizations {
   String get iconStyleHidden => 'پنهان است';
 
   @override
-  String get filter => '';
+  String get filter => 'Filter';
 
   @override
   String get hideTimeoutProxies => 'مخفی کردن پراکسی های منقضی شده';
 
   @override
-  String get stackMode => '';
+  String get stackMode => 'Stack mode';
 
   @override
-  String get network => '';
+  String get network => 'شبکه';
 
   @override
   String get bypassDomain => 'دور زدن دامنه ها';
 
   @override
-  String get pacMode => '';
+  String get pacMode => 'PAC mode';
 
   @override
   String get pacScript => 'PAC';
@@ -1403,28 +1403,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get resetTip => 'آیا مطمئن هستید که می خواهید بازنشانی کنید؟';
 
   @override
-  String get icon => '';
+  String get icon => 'Icon';
 
   @override
   String get noData => 'داده ای وجود ندارد';
 
   @override
-  String get fontFamily => '';
+  String get fontFamily => 'Font family';
 
   @override
   String get installedFonts => 'فونت های نصب شده';
 
   @override
-  String get toggle => '';
+  String get toggle => 'Toggle';
 
   @override
-  String get system => '';
+  String get system => 'سیستم';
 
   @override
-  String get routeAddress => '';
+  String get routeAddress => 'Route addresses';
 
   @override
-  String get interfaceNameMode => '';
+  String get interfaceNameMode => 'Outbound interface';
 
   @override
   String get interfaceNameModeClear => 'پاک';
@@ -1436,13 +1436,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get interfaceNameModeCustom => 'سفارشی';
 
   @override
-  String get interfaceName => '';
+  String get interfaceName => 'Interface name';
 
   @override
   String get copyEnvVar => 'متغیرهای محیط را کپی کنید';
 
   @override
-  String get memoryInfo => '';
+  String get memoryInfo => 'حافظه';
 
   @override
   String get total => 'مجموع';
@@ -1457,16 +1457,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get memoryCoreHeapIdle => 'Heap بیکار';
 
   @override
-  String get memoryCoreStack => '';
+  String get memoryCoreStack => 'Goroutine stacks';
 
   @override
-  String get memoryCoreRuntime => '';
+  String get memoryCoreRuntime => 'Runtime overhead';
 
   @override
   String get memoryCoreNotRunning => 'Core اجرا نمی شود';
 
   @override
-  String get memoryAppResident => '';
+  String get memoryAppResident => 'Resident memory';
 
   @override
   String get memoryAppShared => 'و به اشتراک گذاشته شده است';
@@ -1490,7 +1490,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get releaseMemoryFailed => 'حافظه آزاد نشد';
 
   @override
-  String get dialog => '';
+  String get dialog => 'پنجره';
 
   @override
   String get cancel => 'لغو';
@@ -1511,7 +1511,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get copyLink => 'لینک را کپی کنید';
 
   @override
-  String get exportFile => '';
+  String get exportFile => 'خروجی فایل';
 
   @override
   String get cacheCorrupt => 'حافظه پنهان خراب است. ';
@@ -1529,7 +1529,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get redo => 'مجدد';
 
   @override
-  String get lineWrap => '';
+  String get lineWrap => 'Word wrap';
 
   @override
   String get none => 'هیچ کدام';
@@ -1538,13 +1538,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get advancedConfig => 'پیکربندی پیشرفته';
 
   @override
-  String get addRule => '';
+  String get addRule => 'Add rule';
 
   @override
-  String get content => '';
+  String get content => 'Content';
 
   @override
-  String get ruleTarget => '';
+  String get ruleTarget => 'Rule target';
 
   @override
   String get exitDefault => 'پیش فرض';
@@ -1559,7 +1559,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get scriptFailed => 'اسکریپت شکست خورد';
 
   @override
-  String get sourceIp => '';
+  String get sourceIp => 'Source IP';
 
   @override
   String get noResolve => 'IP را حل نکنید';
@@ -1577,7 +1577,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get cannotSave => 'ذخیره نمی شود';
 
   @override
-  String get navigationBarStyle => '';
+  String get navigationBarStyle => 'Bottom bar';
 
   @override
   String get floating => 'شناور';
@@ -1586,7 +1586,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get docked => 'متصل است';
 
   @override
-  String get slide => '';
+  String get slide => 'Slide';
 
   @override
   String get fade => 'محو شدن';
@@ -1595,28 +1595,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get pureBlack => 'مشکی خالص';
 
   @override
-  String get customColor => '';
+  String get customColor => 'Custom color';
 
   @override
-  String get colorStyle => '';
+  String get colorStyle => 'Color style';
 
   @override
-  String get grid => '';
+  String get grid => 'Grid';
 
   @override
-  String get spectrum => '';
+  String get spectrum => 'Spectrum';
 
   @override
-  String get sliders => '';
+  String get sliders => 'Sliders';
 
   @override
-  String get hue => '';
+  String get hue => 'Hue';
 
   @override
   String get saturation => 'اشباع';
 
   @override
-  String get brightness => '';
+  String get brightness => 'Brightness';
 
   @override
   String get hex => 'شش گوش';
@@ -1634,19 +1634,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get softStyle => 'نرم';
 
   @override
-  String get developerMode => '';
+  String get developerMode => 'Developer mode';
 
   @override
   String get developerModeEnableTip => 'فعال است.';
 
   @override
-  String get messageTest => '';
+  String get messageTest => 'Message test';
 
   @override
   String get messageTestTip => 'این یک پیام است.';
 
   @override
-  String get crashTest => '';
+  String get crashTest => 'Crash test';
 
   @override
   String get crashDetected => 'شناسایی شد';
@@ -1676,16 +1676,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get followSystem => 'سیستم را دنبال کنید';
 
   @override
-  String get internet => '';
+  String get internet => 'اینترنت';
 
   @override
-  String get systemApp => '';
+  String get systemApp => 'برنامه‌های سیستمی';
 
   @override
-  String get noNetworkApp => '';
+  String get noNetworkApp => 'برنامه‌های بدون اینترنت';
 
   @override
-  String get restoreStrategy => '';
+  String get restoreStrategy => 'Restore strategy';
 
   @override
   String get restoreStrategyOverride => 'لغو';
@@ -1694,7 +1694,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get restoreStrategyCompatible => 'سازگار است';
 
   @override
-  String get logsTest => '';
+  String get logsTest => 'Logs test';
 
   @override
   String emptyTip(Object label) {
@@ -1720,7 +1720,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get interval => '';
+  String get interval => 'Interval';
 
   @override
   String existsTip(Object label) {
@@ -1736,7 +1736,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get singleImport => 'تک واردات';
 
   @override
-  String get batchImport => '';
+  String get batchImport => 'Batch import';
 
   @override
   String get batchUrlInputTip => 'یک URL در هر خط';
@@ -1775,10 +1775,10 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get script => '';
+  String get script => 'Script';
 
   @override
-  String get color => '';
+  String get color => 'Color';
 
   @override
   String get unnamed => 'بی نام';
@@ -1787,7 +1787,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get pleaseEnterScriptName => 'لطفاً یک نام اسکریپت وارد کنید';
 
   @override
-  String get mixedPort => '';
+  String get mixedPort => 'Mixed port';
 
   @override
   String get socksPort => 'SOCKS';
@@ -1807,7 +1807,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get portConflictTip => 'لطفا پورت دیگری را وارد کنید';
 
   @override
-  String get import => '';
+  String get import => 'وارد کردن';
 
   @override
   String get importFile => 'وارد کردن از فایل';
@@ -1827,13 +1827,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get creationTime => 'زمان ایجاد';
 
   @override
-  String get process => '';
+  String get process => 'Process';
 
   @override
-  String get host => '';
+  String get host => 'Host';
 
   @override
-  String get destination => '';
+  String get destination => 'Destination';
 
   @override
   String get destinationGeoIP => 'مقصد GeoIP';
@@ -1842,7 +1842,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get destinationIPASN => 'IP مقصد ASN';
 
   @override
-  String get specialProxy => '';
+  String get specialProxy => 'Special proxy';
 
   @override
   String get specialRules => 'قوانین ویژه';
@@ -1854,16 +1854,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get networkType => 'نوع شبکه';
 
   @override
-  String get proxyChains => '';
+  String get proxyChains => 'Proxy chain';
 
   @override
-  String get log => '';
+  String get log => 'Log';
 
   @override
-  String get connection => '';
+  String get connection => 'Connection';
 
   @override
-  String get request => '';
+  String get request => 'Request';
 
   @override
   String get connected => 'متصل شد';
@@ -1883,10 +1883,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'آیا مطمئن هستید که می خواهید هسته را اجباری مجدداً راه اندازی کنید؟';
 
   @override
-  String get dnsHijacking => '';
+  String get dnsHijacking => 'DNS hijacking';
 
   @override
-  String get coreStatus => '';
+  String get coreStatus => 'Core status';
 
   @override
   String get appendSystemDns => 'DNS سیستم را اضافه کنید';
@@ -2075,7 +2075,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get restart => 'راه اندازی مجدد';
 
   @override
-  String get speedStatistics => '';
+  String get speedStatistics => 'Speed statistics';
 
   @override
   String get resetPageChangesTip => 'این صفحه دارای تغییراتی است. ';
@@ -2100,7 +2100,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get networkHostLookupError => 'آدرس سرور را حل نکرد. ';
 
   @override
-  String get monochromeIcon => '';
+  String get monochromeIcon => 'Monochrome icon';
 
   @override
   String get networkConnectionError => 'به سرور متصل نشد. ';
@@ -2149,7 +2149,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get backupAndRestore => 'پشتیبان گیری و بازیابی';
 
   @override
-  String get restore => '';
+  String get restore => 'بازیابی';
 
   @override
   String get restoreSuccess => 'با موفقیت انجام شد';
@@ -2180,19 +2180,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get maxFailedTimes => 'حداکثر خرابی';
 
   @override
-  String get testInterval => '';
+  String get testInterval => 'Test interval';
 
   @override
-  String get excludeFilter => '';
+  String get excludeFilter => 'Exclude filter';
 
   @override
   String get expectedStatus => 'وضعیت مورد انتظار';
 
   @override
-  String get strategy => '';
+  String get strategy => 'Strategy';
 
   @override
-  String get tolerance => '';
+  String get tolerance => 'Tolerance';
 
   @override
   String get inputProxyGroupName => 'نام گروه پروکسی را وارد کنید';
@@ -2235,13 +2235,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get inputRuleContent => 'محتوای قانون را وارد کنید';
 
   @override
-  String get ruleSet => '';
+  String get ruleSet => 'Rule set';
 
   @override
   String get selectRuleSet => 'لطفاً یک مجموعه قوانین را انتخاب کنید';
 
   @override
-  String get splitStrategy => '';
+  String get splitStrategy => 'Split strategy';
 
   @override
   String get selectSplitStrategy => 'لطفاً یک استراتژی تقسیم را انتخاب کنید';
@@ -2250,7 +2250,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get noResolveHostname => 'نام میزبان را حل نکنید';
 
   @override
-  String get matchSourceIp => '';
+  String get matchSourceIp => 'Match source IP';
 
   @override
   String get basicInfo => 'اطلاعات اولیه';
@@ -2259,13 +2259,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get additionalParameters => 'پارامترهای اضافی';
 
   @override
-  String get proxyType => '';
+  String get proxyType => 'Proxy type';
 
   @override
-  String get basicStrategy => '';
+  String get basicStrategy => 'Basic strategies';
 
   @override
-  String get editProxy => '';
+  String get editProxy => 'Edit proxy';
 
   @override
   String get addNodes => 'گره ها را اضافه کنید';
@@ -2277,10 +2277,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get editProxyGroup => 'ویرایش گروه پروکسی';
 
   @override
-  String get iconUrl => '';
+  String get iconUrl => 'Icon URL';
 
   @override
-  String get iconRecords => '';
+  String get iconRecords => 'Icon records';
 
   @override
   String get custom => 'سفارشی';
@@ -2523,10 +2523,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'فاصله به روز رسانی خودکار باید بیشتر از 0 باشد';
 
   @override
-  String get hours => '';
+  String get hours => 'hours';
 
   @override
-  String get minutes => '';
+  String get minutes => 'minutes';
 
   @override
   String get geoResources => 'ژئو';
@@ -2592,10 +2592,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get changelogFeatures => 'ویژگی های جدید';
 
   @override
-  String get changelogFixes => '';
+  String get changelogFixes => 'Bug fixes';
 
   @override
-  String get changelogPerformance => '';
+  String get changelogPerformance => 'Performance';
 
   @override
   String get changelogReverts => 'برمی گردد';
@@ -2616,7 +2616,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get unmaximize => 'بازیابی پایین';
 
   @override
-  String get pinWindow => '';
+  String get pinWindow => 'Pin window';
 
   @override
   String get unpinWindow => 'باز کردن پین پنجره';
@@ -2625,7 +2625,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get exitFullScreen => 'از تمام صفحه خارج شوید';
 
   @override
-  String get torch => '';
+  String get torch => 'Flashlight';
 
   @override
   String get pickFromAlbum => 'از آلبوم انتخاب کنید';
@@ -2695,10 +2695,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get outboundIp => 'IP خروجی';
 
   @override
-  String get ipAddress => '';
+  String get ipAddress => 'IP address';
 
   @override
-  String get ipQualityLevel => '';
+  String get ipQualityLevel => 'Level';
 
   @override
   String get ipQualityGood => 'خوب است';
@@ -2710,7 +2710,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipQualityRisky => 'پرخطر';
 
   @override
-  String get ipType => '';
+  String get ipType => 'Type';
 
   @override
   String get ipTypeResidential => 'مسکونی';
@@ -2719,16 +2719,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipTypeMobile => 'شبکه موبایل';
 
   @override
-  String get ipTypeBusiness => '';
+  String get ipTypeBusiness => 'Business';
 
   @override
-  String get ipTypeHosting => '';
+  String get ipTypeHosting => 'Data center';
 
   @override
-  String get ipFlags => '';
+  String get ipFlags => 'Flags';
 
   @override
-  String get ipFlagProxy => '';
+  String get ipFlagProxy => 'Proxy';
 
   @override
   String get ipFlagVpn => 'VPN';
@@ -2737,10 +2737,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipFlagTor => 'Tor';
 
   @override
-  String get ipFlagAbuser => '';
+  String get ipFlagAbuser => 'Abuse history';
 
   @override
-  String get ipOrganization => '';
+  String get ipOrganization => 'Organization';
 
   @override
   String get ipAsn => 'ASN';
@@ -2749,7 +2749,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ipQualitySource => 'پاسخ داده شده توسط';
 
   @override
-  String get ipQualitySources => '';
+  String get ipQualitySources => 'Sources';
 
   @override
   String get ipQualityFailed => 'نمی تواند نوع IP را تعیین کند';
@@ -2801,19 +2801,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get recordType => 'نوع رکورد';
 
   @override
-  String get answers => '';
+  String get answers => 'Answers';
 
   @override
-  String get responseCode => '';
+  String get responseCode => 'Response code';
 
   @override
-  String get error => '';
+  String get error => 'خطا';
 
   @override
-  String get initiator => '';
+  String get initiator => 'Initiator';
 
   @override
-  String get cache => '';
+  String get cache => 'Cache';
 
   @override
   String get yes => 'بله';
@@ -2856,7 +2856,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get singleShareLinkOnly => 'یک پیوند را در اینجا وارد کنید. ';
 
   @override
-  String get username => '';
+  String get username => 'نام کاربری';
 
   @override
   String get emptyFallback => 'بازگشتی خالی';
@@ -2871,10 +2871,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get appProxiesEmpty => 'پراکسی محلی وجود ندارد';
 
   @override
-  String get nodes => '';
+  String get nodes => 'Nodes';
 
   @override
-  String get localProxies => '';
+  String get localProxies => 'Local proxies';
 
   @override
   String get customIssueEmptyName => 'نام خالی است';
@@ -2964,7 +2964,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get fontSize => '';
+  String get fontSize => 'اندازه قلم';
 
   @override
   String get large => 'بزرگ';
@@ -2973,25 +2973,25 @@ class AppLocalizationsFa extends AppLocalizations {
   String get extraLarge => 'فوق العاده بزرگ';
 
   @override
-  String get switchProfile => '';
+  String get switchProfile => 'Switch profile';
 
   @override
   String get lastUpdated => 'آخرین به روز رسانی';
 
   @override
-  String get filters => '';
+  String get filters => 'فیلترها';
 
   @override
-  String get label => '';
+  String get label => 'برچسب';
 
   @override
   String get regex => 'Regex';
 
   @override
-  String get matchCase => '';
+  String get matchCase => 'Match case';
 
   @override
-  String get iconSets => '';
+  String get iconSets => 'Icon sets';
 
   @override
   String get invalidIconSet => 'یک مجموعه نماد معتبر نیست';
@@ -3000,7 +3000,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get recommendedIcons => 'پیشنهاد شده است';
 
   @override
-  String get localImage => '';
+  String get localImage => 'Local image';
 
   @override
   String get iconSetsEmptyTip => 'هنوز نمادی تنظیم نشده است. ';
@@ -3012,7 +3012,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get strictRoute => 'مسیر دقیق';
 
   @override
-  String get congestionController => '';
+  String get congestionController => 'TCP congestion control';
 
   @override
   String get congestionControllerDesc => 'فقط با پشته mips کار می کند.';
@@ -3027,7 +3027,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get disableKeepAlive => 'TCP keep-alive را غیرفعال کنید';
 
   @override
-  String get routingMark => '';
+  String get routingMark => 'Routing mark';
 
   @override
   String get strictRouteDesc =>
@@ -3041,7 +3041,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'Ubique هنگام شروع با خطا مواجه شد و نمی تواند ادامه دهد. ';
 
   @override
-  String get errorDetails => '';
+  String get errorDetails => 'Error details';
 
   @override
   String get stackTrace => 'ردیابی پشته';
@@ -3145,7 +3145,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get skipCertVerify => 'تأیید گواهی را رد کنید';
 
   @override
-  String get ipVersion => '';
+  String get ipVersion => 'IP version';
 
   @override
   String get addFilters => 'فیلترها را اضافه کنید';
@@ -3188,7 +3188,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get networkName => 'نام شبکه';
 
   @override
-  String get networkSecret => '';
+  String get networkSecret => 'Network secret';
 
   @override
   String get peers => 'همتایان';
@@ -3197,73 +3197,73 @@ class AppLocalizationsFa extends AppLocalizations {
   String get virtualIpv4 => 'IPv4 مجازی';
 
   @override
-  String get hostname => '';
+  String get hostname => 'Hostname';
 
   @override
   String get exitNodes => 'گره های خروجی';
 
   @override
-  String get cipher => '';
+  String get cipher => 'Cipher';
 
   @override
   String get protocol => 'پروتکل';
 
   @override
-  String get protocolParam => '';
+  String get protocolParam => 'Protocol parameter';
 
   @override
   String get obfs => 'مبهم سازی';
 
   @override
-  String get obfsParam => '';
+  String get obfsParam => 'Obfuscation parameter';
 
   @override
-  String get obfsPassword => '';
+  String get obfsPassword => 'Obfuscation password';
 
   @override
-  String get obfsMode => '';
+  String get obfsMode => 'Obfuscation mode';
 
   @override
-  String get obfsHost => '';
+  String get obfsHost => 'Obfuscation host';
 
   @override
-  String get plugin => '';
+  String get plugin => 'Plugin';
 
   @override
-  String get pluginMode => '';
+  String get pluginMode => 'Plugin mode';
 
   @override
-  String get pluginHost => '';
+  String get pluginHost => 'Plugin host';
 
   @override
-  String get pluginPath => '';
+  String get pluginPath => 'Plugin path';
 
   @override
-  String get pluginUsername => '';
+  String get pluginUsername => 'Plugin username';
 
   @override
-  String get pluginPassword => '';
+  String get pluginPassword => 'Plugin password';
 
   @override
-  String get pluginCipher => '';
+  String get pluginCipher => 'Plugin cipher';
 
   @override
   String get privateKey => 'کلید خصوصی';
 
   @override
-  String get publicKey => '';
+  String get publicKey => 'Public key';
 
   @override
-  String get privateKeyPassphrase => '';
+  String get privateKeyPassphrase => 'Private key passphrase';
 
   @override
-  String get preSharedKey => '';
+  String get preSharedKey => 'Pre-shared key';
 
   @override
-  String get secretKey => '';
+  String get secretKey => 'Key';
 
   @override
-  String get transport => '';
+  String get transport => 'Transport';
 
   @override
   String get uploadBandwidth => 'پهنای باند آپلود';
@@ -3272,10 +3272,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get downloadBandwidth => 'پهنای باند دانلود';
 
   @override
-  String get protocolVersion => '';
+  String get protocolVersion => 'Protocol version';
 
   @override
-  String get portHopping => '';
+  String get portHopping => 'Port hopping';
 
   @override
   String get hopInterval => 'فاصله هاپ';
@@ -3284,16 +3284,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get congestionControl => 'کنترل ازدحام';
 
   @override
-  String get udpRelayMode => '';
+  String get udpRelayMode => 'UDP relay mode';
 
   @override
   String get allowedIps => 'IP های مجاز';
 
   @override
-  String get remoteDnsResolve => '';
+  String get remoteDnsResolve => 'Remote DNS resolution';
 
   @override
-  String get clientFingerprint => '';
+  String get clientFingerprint => 'Client fingerprint';
 
   @override
   String get requestHeaders => 'درخواست سرصفحه';
@@ -3310,7 +3310,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ageSecretKey => 'کلید مخفی سن';
 
   @override
-  String get ageEncryptedProfile => '';
+  String get ageEncryptedProfile => 'Encrypted profile';
 
   @override
   String get ageSecretKeyRequiredTip =>
@@ -3324,7 +3324,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get running => 'در حال اجرا';
 
   @override
-  String get root => '';
+  String get root => 'Root';
 
   @override
   String get notRunning => 'اجرا نمی شود';
@@ -3340,7 +3340,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get ipQualityShort => '';
+  String get ipQualityShort => 'Quality';
 
   @override
   String get ipTypeUnknown => 'نوع نامشخص';
@@ -3349,7 +3349,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get tapIconToRetry => 'برای امتحان مجدد روی نماد ضربه بزنید';
 
   @override
-  String get networkTakeover => '';
+  String get networkTakeover => 'Traffic takeover';
 
   @override
   String portValue(Object port) {
@@ -3379,7 +3379,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get groupCountUnit => '';
+  String get groupCountUnit => 'groups';
 
   @override
   String groupCount(num count) {
@@ -3427,7 +3427,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get target => '';
+  String get target => 'مقصد';
 
   @override
   String get outboundExit => 'خروج';
@@ -3436,7 +3436,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get duration => 'مدت زمان';
 
   @override
-  String get traffic => '';
+  String get traffic => 'ترافیک';
 
   @override
   String get totalDownload => 'دانلود شد';
@@ -3448,7 +3448,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get initiatorShort => 'از';
 
   @override
-  String get result => '';
+  String get result => 'نتیجه';
 
   @override
   String get elapsed => 'گرفت';
@@ -3526,10 +3526,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get mitm => 'MITM';
 
   @override
-  String get httpsDecryption => '';
+  String get httpsDecryption => 'HTTPS decryption';
 
   @override
-  String get httpCapture => '';
+  String get httpCapture => 'HTTP capture';
 
   @override
   String get httpCaptureNoHosts =>
@@ -3581,13 +3581,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get inProgress => 'در حال انجام است';
 
   @override
-  String get method => '';
+  String get method => 'روش';
 
   @override
   String get originalUrl => 'آدرس اصلی';
 
   @override
-  String get httpTiming => '';
+  String get httpTiming => 'Timing';
 
   @override
   String get httpWaiting => 'در انتظار';
@@ -3599,13 +3599,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get requestBody => 'درخواست بدن';
 
   @override
-  String get response => '';
+  String get response => 'پاسخ';
 
   @override
-  String get responseBody => '';
+  String get responseBody => 'Response body';
 
   @override
-  String get responseHeaders => '';
+  String get responseHeaders => 'Response headers';
 
   @override
   String get matchedRules => 'قوانین منطبق';
@@ -3665,7 +3665,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'این ماژول یک لغو Stash است، بنابراین قانون برای اضافه کردن دستی برای شما کپی شده است.';
 
   @override
-  String get binaryData => '';
+  String get binaryData => 'Binary data';
 
   @override
   String get httpBodyNotKept => 'وقتی حافظه کوتاه بود ضبط نشد.';
@@ -3693,7 +3693,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'گواهی جدید جایگزین گواهی فعلی می شود، که Ubique آن را از ریشه های قابل اعتماد این دستگاه خارج می کند. ';
 
   @override
-  String get exportCertificate => '';
+  String get exportCertificate => 'Export certificate';
 
   @override
   String get installCertificate => 'روی سیستم نصب کنید';
@@ -3851,13 +3851,13 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get urlRewrite => '';
+  String get urlRewrite => 'URL rewrite';
 
   @override
-  String get headerRewrite => '';
+  String get headerRewrite => 'Header rewrite';
 
   @override
-  String get bodyRewrite => '';
+  String get bodyRewrite => 'Body rewrite';
 
   @override
   String get mapLocal => 'نقشه محلی';
@@ -3866,26 +3866,26 @@ class AppLocalizationsFa extends AppLocalizations {
   String get requestBodyMock => 'ماک بدن را درخواست کنید';
 
   @override
-  String get clientSourceAddress => '';
+  String get clientSourceAddress => 'Client addresses';
 
   @override
   String get skipVerifyHostname => 'میزبان بدون بررسی گواهی';
 
   @override
-  String get mitmModules => '';
+  String get mitmModules => 'Modules';
 
   @override
-  String get mitmModule => '';
+  String get mitmModule => 'Module';
 
   @override
   String get mitmModuleInvalid =>
       'این یک ماژول Surge، یک پلاگین Loon، یک قطعه Quantumult X یا یک لغو Stash نیست';
 
   @override
-  String get arguments => '';
+  String get arguments => 'Arguments';
 
   @override
-  String get mitmRoutingRules => '';
+  String get mitmRoutingRules => 'Routing rules';
 
   @override
   String get mitmIgnoredLines => 'خطوط نادیده گرفته شده';
@@ -3934,7 +3934,7 @@ class AppLocalizationsFa extends AppLocalizations {
       'با روشن بودن TUN، آدرس آن را برای رمزگشایی برنامه‌های این دستگاه وارد کنید.';
 
   @override
-  String get mitmNetworkChanges => '';
+  String get mitmNetworkChanges => 'Network settings';
 
   @override
   String mitmChangeReplace(Object values) {
@@ -4027,7 +4027,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get mitmNewModule => 'ماژول جدید';
 
   @override
-  String get mitmAttachments => '';
+  String get mitmAttachments => 'Attachments';
 
   @override
   String get mitmAttachmentsDesc =>
@@ -4051,7 +4051,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get mitmScriptCron => 'برنامه ریزی شده';
 
   @override
-  String get mitmScriptEvent => '';
+  String get mitmScriptEvent => 'Event';
 
   @override
   String get mitmScriptGeneric => 'ژنریک';
@@ -4119,10 +4119,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get updateFailed => 'به روز رسانی انجام نشد';
 
   @override
-  String get updateDownloadTest => '';
+  String get updateDownloadTest => 'Update download test';
 
   @override
-  String get liveStatusTest => '';
+  String get liveStatusTest => 'Live status cards test';
 
   @override
   String get updateDownloadStarted => 'در حال دانلود به روز رسانی. ';
@@ -4239,7 +4239,7 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get coreStarting => '';
+  String get coreStarting => 'Starting core';
 
   @override
   String get coreStartingDesc => 'اتصال به هسته';
@@ -4260,13 +4260,13 @@ class AppLocalizationsFa extends AppLocalizations {
   String get vpnServiceStartFailed => 'سرویس VPN راه اندازی نشد.';
 
   @override
-  String get requestPath => '';
+  String get requestPath => 'Path';
 
   @override
-  String get statusCode => '';
+  String get statusCode => 'Status code';
 
   @override
-  String get contentKind => '';
+  String get contentKind => 'Type';
 
   @override
   String get httpRewritten => 'بازنویسی شده است';
@@ -4278,19 +4278,19 @@ class AppLocalizationsFa extends AppLocalizations {
   String get httpAnswerRedirect => 'تغییر مسیر داد';
 
   @override
-  String get httpAnswerScript => '';
+  String get httpAnswerScript => 'Script response';
 
   @override
-  String get httpBodyText => '';
+  String get httpBodyText => 'Text';
 
   @override
-  String get httpBodyImage => '';
+  String get httpBodyImage => 'Image';
 
   @override
   String get regexReplace => 'Regex';
 
   @override
-  String get owningConnection => '';
+  String get owningConnection => 'Connection';
 
   @override
   String get selectHttpRequest => 'یک درخواست را انتخاب کنید';
@@ -4312,4 +4312,33 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'در یک زمین با هر یک از آنها مطابقت دارد، در همه زمینه های مختلف.';
+
+  @override
+  String get configRefresh => 'به‌روزرسانی کانفیگ‌ها';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return 'پیش‌فرض: $defaultCount · اشتراک‌ها: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm => 'به‌روزرسانی کانفیگ‌ها متوقف شود؟';
+
+  @override
+  String get configRefreshCancelled => 'به‌روزرسانی متوقف شد';
+
+  @override
+  String get configRefreshComplete => 'به‌روزرسانی کامل شد';
+
+  @override
+  String get configRefreshAdded => 'اضافه شد';
+
+  @override
+  String get configRefreshRemoved => 'حذف شد';
+
+  @override
+  String get configRefreshUnchanged => 'بدون تغییر';
+
+  @override
+  String get configRefreshPending => 'آزمایش نشده';
 }

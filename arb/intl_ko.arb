@@ -77,7 +77,7 @@
   "updateChannelPre": "프리릴리스",
   "checkCertificate": "TLS 인증서 검증",
   "checkCertificateDesc": "TLS 검증을 끄면 구독과 백업이 중간자 공격에 노출됩니다.",
-  "accessControl": "접근 제어",
+  "accessControl": "앱 목록",
   "edit": "편집",
   "confirm": "확인",
   "update": "업데이트",
@@ -125,7 +125,7 @@
   "whitelistMode": "화이트리스트 모드",
   "selectAll": "모두 선택",
   "cancelSelectAll": "모두 선택 해제",
-  "appAccessControl": "앱 접근 제어",
+  "appAccessControl": "앱 목록",
   "accessControlAllowDesc": "선택한 앱만 VPN을 거칩니다",
   "accessControlNotAllowDesc": "선택한 앱은 VPN에서 제외됩니다",
   "accessControlDisabledDesc": "앱 접근 제어가 꺼져 있습니다",
@@ -1261,5 +1261,14 @@
   "selectHttpRequestHint": "요청, 응답, 소요 시간이 여기에 표시됩니다",
   "httpConditionShows": "요청 {count}개로 좁혀집니다",
   "httpConditionValuesIn": "현재 요청의 {field}",
-  "httpConditionTip": "같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다."
+  "httpConditionTip": "같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.",
+  "configRefresh": "설정 새로고침",
+  "configRefreshProgress": "기본: {defaultCount} · 구독: {subscriptionCount}",
+  "configRefreshCancelConfirm": "설정 새로고침을 중지할까요?",
+  "configRefreshCancelled": "새로고침 중지됨",
+  "configRefreshComplete": "새로고침 완료",
+  "configRefreshAdded": "추가됨",
+  "configRefreshRemoved": "삭제됨",
+  "configRefreshUnchanged": "변경 없음",
+  "configRefreshPending": "테스트하지 않음"
 }
