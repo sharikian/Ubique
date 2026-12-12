@@ -291,9 +291,14 @@ class ControlPlane extends ChangeNotifier {
   Timer? _eventsTimer;
   Timer? _campaignTimer;
   String _version = '';
+  String Function(Uri)? _findProxy;
+  bool _retryAfterRoute = false;
 
   ControlManifest? get manifest => _manifest;
   bool get consent => _preferences?.getBool(_consent) ?? false;
+  bool get canChooseConsent => _preferences != null;
+  bool get registrationConfirmed =>
+      consent && _preferences?.getString(_joined) == _joinStamp();
   bool get refreshing => _refreshing;
   DateTime? get lastSync {
     final value = _preferences?.getInt(_lastSync);
@@ -303,7 +308,20 @@ class ControlPlane extends ChangeNotifier {
   Future<bool> refresh() async {
     if (_preferences == null || _refreshing) return false;
     await _refresh();
+    unawaited(_registerJoin());
     return _failedRefreshes == 0;
+  }
+
+  void retryOnConnection() {
+    if (_preferences == null) return;
+    if (_manifest == null) {
+      if (_refreshing) {
+        _retryAfterRoute = true;
+      } else {
+        unawaited(_refresh());
+      }
+    }
+    unawaited(_registerJoin());
   }
 
   bool get managedConsent => _preferences?.getBool(_managedConsent) ?? false;
@@ -311,7 +329,7 @@ class ControlPlane extends ChangeNotifier {
   bool get _canSend =>
       consent && _manifest?.monitoring == true && _installId != null;
 
-  Future<void> start(String version) async {
+  Future<void> start(String version, {String Function(Uri)? findProxy}) async {
     if (_started ||
         !_enabled ||
         !(Platform.isAndroid ||
@@ -321,6 +339,7 @@ class ControlPlane extends ChangeNotifier {
       return;
     _started = true;
     _version = version;
+    _findProxy = findProxy;
     try {
       final preferences = _preferences = await SharedPreferences.getInstance();
       _installId = preferences.getString(_installIdKey);
@@ -441,6 +460,10 @@ class ControlPlane extends ChangeNotifier {
     } on Object {
       // The in-memory refresh timer remains active.
     }
+    if (_retryAfterRoute) {
+      _retryAfterRoute = false;
+      if (_manifest == null) unawaited(_refresh());
+    }
   }
 
   Duration _syncDelay(int minutes, {int backoff = 0}) {
@@ -529,6 +552,7 @@ class ControlPlane extends ChangeNotifier {
   }) async {
     final client = _ControlHttp().createHttpClient(null)
       ..connectionTimeout = const Duration(seconds: 8);
+    if (_findProxy case final findProxy?) client.findProxy = findProxy;
     try {
       final uri = Uri.parse('$_baseUrl$path');
       final request = await client
@@ -584,10 +608,14 @@ class ControlPlane extends ChangeNotifier {
     if (value) unawaited(_registerJoin());
   }
 
+  String _joinStamp() {
+    final now = DateTime.now().toUtc();
+    return '$_version:${now.year}-${now.month}-${now.day}';
+  }
+
   Future<void> _registerJoin() async {
     final preferences = _preferences;
-    final now = DateTime.now().toUtc();
-    final stamp = '$_version:${now.year}-${now.month}-${now.day}';
+    final stamp = _joinStamp();
     if (!consent ||
         _installId == null ||
         preferences == null ||
@@ -610,6 +638,7 @@ class ControlPlane extends ChangeNotifier {
         },
       );
       await preferences.setString(_joined, stamp);
+      notifyListeners();
     } on Object {
       // Retry on the next timer or app launch.
     } finally {

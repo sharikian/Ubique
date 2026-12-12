@@ -8,6 +8,7 @@ import 'package:ubique/providers/providers.dart';
 import 'package:ubique/views/config/on_demand.dart';
 import 'package:ubique/views/config/override.dart';
 import 'package:ubique/views/config/user_agents.dart';
+import 'package:ubique/widgets/lan_endpoint.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -278,16 +279,17 @@ class GeneralView extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _inboundItems({
+  List<Widget> _inboundItems(
+    BuildContext context, {
     required bool authentication,
     required bool externalController,
   }) {
     return [
       const PortItem(),
-      _clashToggle(
+      ConfigToggleItem(
         title: (l) => l.allowLan,
-        select: (state) => state.allowLan,
-        update: (state, value) => state.copyWith(allowLan: value),
+        selector: patchClashConfigProvider.select((state) => state.allowLan),
+        onChanged: (ref, value) => changeLanAccess(context, ref, value),
       ),
       _clashToggle(
         title: (l) => l.externalController,
@@ -404,6 +406,7 @@ class GeneralView extends ConsumerWidget {
           generateSection(
             title: appLocalizations.inbound,
             items: _inboundItems(
+              context,
               authentication: authentication,
               externalController: externalController,
             ),

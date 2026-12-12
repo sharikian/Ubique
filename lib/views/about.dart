@@ -9,6 +9,34 @@ import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final _otherContributors = FutureProvider<bool>((ref) async {
+  final preferences = await SharedPreferences.getInstance();
+  const cacheKey = 'about.otherContributors';
+  final cached = preferences.getInt(cacheKey);
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (cached != null &&
+      now - cached.abs() < const Duration(days: 1).inMilliseconds) {
+    return cached > 0;
+  }
+  try {
+    final response = await request.dio
+        .get<List<dynamic>>(
+          'https://api.github.com/repos/sharikian/Ubique/contributors?per_page=20',
+        )
+        .timeout(const Duration(seconds: 5));
+    final found =
+        response.data?.whereType<Map>().any(
+          (item) => item['type'] == 'User' && item['login'] != 'sharikian',
+        ) ??
+        false;
+    await preferences.setInt(cacheKey, found ? now : -now);
+    return found;
+  } on Exception {
+    return (cached ?? 0) > 0;
+  }
+});
 
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
@@ -163,7 +191,7 @@ class AboutView extends ConsumerWidget {
                   ),
                 ],
               ),
-            if (manifest != null)
+            if (control.canChooseConsent || manifest != null)
               generateSection(
                 title: _text(
                   context,
@@ -171,56 +199,67 @@ class AboutView extends ConsumerWidget {
                   'حریم خصوصی و پشتیبانی',
                 ),
                 items: [
-                  ListItem(
-                    title: Text(
-                      _text(
-                        context,
-                        'Share anonymous diagnostics',
-                        'ارسال آمار ناشناس',
+                  if (control.canChooseConsent)
+                    ListItem(
+                      title: Text(
+                        _text(
+                          context,
+                          'Share anonymous diagnostics',
+                          'ارسال آمار ناشناس',
+                        ),
+                      ),
+                      subtitle: Text(
+                        _text(
+                          context,
+                          !control.consent
+                              ? 'Share anonymous install and ad events, plus sanitized crash reports, after consent.'
+                              : control.registrationConfirmed
+                              ? 'Anonymous installation confirmed today.'
+                              : 'Registration pending. Sync to try again.',
+                          !control.consent
+                              ? 'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.'
+                              : control.registrationConfirmed
+                              ? 'ثبت ناشناس نصب امروز تأیید شد.'
+                              : 'ثبت نصب در انتظار است. برای تلاش دوباره همگام‌سازی کنید.',
+                        ),
+                      ),
+                      trailing: Switch(
+                        value: control.consent,
+                        onChanged: (value) =>
+                            unawaited(control.setConsent(value)),
                       ),
                     ),
-                    subtitle: Text(
-                      _text(
-                        context,
-                        'Share anonymous install and ad events, plus sanitized crash reports, after consent.',
-                        'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.',
+                  if (manifest != null)
+                    ListItem(
+                      title: Text(
+                        _text(
+                          context,
+                          'Sync managed subscriptions',
+                          'همگام‌سازی Subscriptionهای مدیریتی',
+                        ),
+                      ),
+                      subtitle: Text(
+                        _text(
+                          context,
+                          'Allow enabled Automatic sources to be added and updated. Existing personal profiles are kept.',
+                          'اجازه می‌دهد منابع Automatic فعال اضافه و به‌روز شوند؛ پروفایل‌های شخصی حذف نمی‌شوند.',
+                        ),
+                      ),
+                      trailing: Switch(
+                        value: control.managedConsent,
+                        onChanged: (value) =>
+                            unawaited(control.setManagedConsent(value)),
                       ),
                     ),
-                    trailing: Switch(
-                      value: control.consent,
-                      onChanged: (value) =>
-                          unawaited(control.setConsent(value)),
-                    ),
-                  ),
-                  ListItem(
-                    title: Text(
-                      _text(
-                        context,
-                        'Sync managed subscriptions',
-                        'همگام‌سازی Subscriptionهای مدیریتی',
-                      ),
-                    ),
-                    subtitle: Text(
-                      _text(
-                        context,
-                        'Allow enabled Automatic sources to be added and updated. Existing personal profiles are kept.',
-                        'اجازه می‌دهد منابع Automatic فعال اضافه و به‌روز شوند؛ پروفایل‌های شخصی حذف نمی‌شوند.',
-                      ),
-                    ),
-                    trailing: Switch(
-                      value: control.managedConsent,
-                      onChanged: (value) =>
-                          unawaited(control.setManagedConsent(value)),
-                    ),
-                  ),
-                  if (manifest.feedback)
+                  if (manifest?.feedback == true)
                     ListItem(
                       title: Text(
                         _text(context, 'Send feedback', 'ارسال بازخورد'),
                       ),
                       onTap: () => unawaited(_sendFeedback(context)),
                     ),
-                  for (final entry in manifest.support.entries)
+                  for (final entry
+                      in (manifest?.support ?? const <String, Uri>{}).entries)
                     if (entry.value.toString() !=
                         'https://github.com/sharikian/Ubique')
                       _buildLinkItem(
@@ -308,17 +347,19 @@ class AboutView extends ConsumerWidget {
             ],
           ),
           _controlSettings(context, ref),
-          generateSection(
-            title: appLocalizations.otherContributors,
-            items: [
-              _buildLinkItem(
-                glyph: AppGlyphs.code,
-                title: appLocalizations.otherContributors,
-                url: 'https://github.com/sharikian/Ubique/graphs/contributors',
-                label: 'github.com/sharikian/Ubique',
-              ),
-            ],
-          ),
+          if (ref.watch(_otherContributors).value == true)
+            generateSection(
+              title: appLocalizations.otherContributors,
+              items: [
+                _buildLinkItem(
+                  glyph: AppGlyphs.code,
+                  title: appLocalizations.otherContributors,
+                  url:
+                      'https://github.com/sharikian/Ubique/graphs/contributors',
+                  label: 'github.com/sharikian/Ubique',
+                ),
+              ],
+            ),
         ],
       ),
     );

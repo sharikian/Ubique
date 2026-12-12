@@ -108,27 +108,29 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final profiles = state.profiles
             .where((profile) => !hidden.contains(profile.id))
             .toList();
+        final pool = ref.watch(configPoolPresenceProvider);
+        final showPool = !picker && pool.nodes;
         return Scaffold(
           isLoading: isLoading,
           title: picker ? appLocalizations.profiles : appLocalizations.configs,
           iconActions: picker
               ? const []
               : [
-                  IconButtonData(
-                    glyph: AppGlyphs.bolt,
-                    onPressed: () => showConfigRefresh(context),
-                    tooltip: appLocalizations.configRefresh,
-                  ),
-                  IconButtonData(
-                    glyph: AppGlyphs.listAdd,
-                    onPressed: () => showConfigSources(context, ref),
-                    tooltip: appLocalizations.configSources,
-                  ),
+                  if (profiles.any(
+                    (profile) => profile.type != ProfileType.custom,
+                  ))
+                    IconButtonData(
+                      glyph: AppGlyphs.listAdd,
+                      onPressed: () => showConfigSources(context, ref),
+                      tooltip: appLocalizations.configSources,
+                    ),
                   ..._buildActions(profiles),
                 ],
           actions: picker
               ? null
               : [
+                  if (pool.nodes || pool.subscriptions)
+                    const ConfigRefreshButton(),
                   AddProfileMenu(
                     builder: (open) => IconButton(
                       tooltip: appLocalizations.addProfile,
@@ -138,7 +140,9 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                   ),
                 ],
           body: NullStatusSwitcher(
-            isEmpty: picker && state.profiles.isEmpty,
+            isEmpty: picker
+                ? state.profiles.isEmpty
+                : !showPool && profiles.isEmpty,
             nullStatus: NullStatus(
               label: appLocalizations.nullTip(appLocalizations.profiles),
               description: appLocalizations.nullProfileDesc,
@@ -154,7 +158,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
             ),
             child: Column(
               children: [
-                if (!picker)
+                if (showPool)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       context.listInsets.margin,
@@ -164,7 +168,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                     ),
                     child: const ConfigPoolPanel(),
                   ),
-                if (!picker && profiles.isNotEmpty)
+                if (showPool && profiles.isNotEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: context.listInsets.margin,

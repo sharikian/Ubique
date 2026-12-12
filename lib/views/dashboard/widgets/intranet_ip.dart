@@ -3,6 +3,7 @@ import 'package:ubique/providers/providers.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/views/dashboard/layout.dart';
 import 'package:ubique/views/dashboard/style.dart';
+import 'package:ubique/widgets/lan_endpoint.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,11 +70,9 @@ class IntranetIpCard extends ConsumerWidget {
     final address = localIp == null || localIp.isEmpty
         ? null
         : allowLan
-        ? '$localIp:$port'
+        ? lanEndpoint(localIp, port)
         : localIp;
-    void change(bool value) => ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(allowLan: value));
+    Future<void> change(bool value) => changeLanAccess(context, ref, value);
     return DashboardCard(
       semanticLabel: appLocalizations.intranetIP,
       child: Column(
