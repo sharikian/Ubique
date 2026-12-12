@@ -247,7 +247,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Без проверки TLS-сертификатов подписки и резервные копии уязвимы для атаки «человек посередине».';
 
   @override
-  String get accessControl => 'Контроль доступа';
+  String get accessControl => 'Список приложений';
 
   @override
   String get edit => 'Редактировать';
@@ -402,7 +402,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cancelSelectAll => 'Снять выделение';
 
   @override
-  String get appAccessControl => 'Контроль доступа приложений';
+  String get appAccessControl => 'Список приложений';
 
   @override
   String get accessControlAllowDesc =>
@@ -4347,4 +4347,34 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
+
+  @override
+  String get configRefresh => 'Обновить конфигурации';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return 'По умолчанию: $defaultCount · Подписки: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm =>
+      'Остановить обновление конфигураций?';
+
+  @override
+  String get configRefreshCancelled => 'Обновление остановлено';
+
+  @override
+  String get configRefreshComplete => 'Обновление завершено';
+
+  @override
+  String get configRefreshAdded => 'Добавлено';
+
+  @override
+  String get configRefreshRemoved => 'Удалено';
+
+  @override
+  String get configRefreshUnchanged => 'Без изменений';
+
+  @override
+  String get configRefreshPending => 'Не проверено';
 }

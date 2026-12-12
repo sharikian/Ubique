@@ -77,7 +77,7 @@
   "updateChannelPre": "Préversion",
   "checkCertificate": "Vérifier les certificats TLS",
   "checkCertificateDesc": "Sans vérification TLS, les abonnements et les sauvegardes sont exposés aux attaques de l’homme du milieu.",
-  "accessControl": "Contrôle d’accès",
+  "accessControl": "Liste des applications",
   "edit": "Modifier",
   "confirm": "Confirmer",
   "update": "Mettre à jour",
@@ -125,7 +125,7 @@
   "whitelistMode": "Mode liste blanche",
   "selectAll": "Tout sélectionner",
   "cancelSelectAll": "Tout désélectionner",
-  "appAccessControl": "Contrôle d’accès des apps",
+  "appAccessControl": "Liste des applications",
   "accessControlAllowDesc": "Seules les apps sélectionnées passent par le VPN",
   "accessControlNotAllowDesc": "Les apps sélectionnées sont exclues du VPN",
   "accessControlDisabledDesc": "Le contrôle d’accès des apps est désactivé",
@@ -1261,5 +1261,14 @@
   "selectHttpRequestHint": "Sa requête, sa réponse et ses temps s’affichent ici",
   "httpConditionShows": "Requêtes affichées : {count}",
   "httpConditionValuesIn": "{field} dans la liste",
-  "httpConditionTip": "Les conditions d’un même champ en demandent une seule, celles de champs différents toutes."
+  "httpConditionTip": "Les conditions d’un même champ en demandent une seule, celles de champs différents toutes.",
+  "configRefresh": "Actualiser les configurations",
+  "configRefreshProgress": "Par défaut : {defaultCount} · Abonnements : {subscriptionCount}",
+  "configRefreshCancelConfirm": "Arrêter l’actualisation des configurations ?",
+  "configRefreshCancelled": "Actualisation arrêtée",
+  "configRefreshComplete": "Actualisation terminée",
+  "configRefreshAdded": "Ajouté",
+  "configRefreshRemoved": "Supprimé",
+  "configRefreshUnchanged": "Inchangé",
+  "configRefreshPending": "Non testé"
 }

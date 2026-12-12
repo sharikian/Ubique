@@ -386,10 +386,7 @@ class SetupAction extends _$SetupAction {
       if (!await applyProfile(force: true) || !_isCurrent(request))
         return false;
       await _startCoreRunning(request);
-      if (!_isCurrent(request)) return false;
-      final result = await lookupOutboundIp(_core, routedOutbound);
-      return parseOutboundIp(result) != null &&
-          result.chains.any((name) => name.startsWith('ubq-'));
+      return _isCurrent(request);
     });
     if (!_isCurrent(request)) return false;
     ref.read(configConnectingProvider.notifier).active = false;

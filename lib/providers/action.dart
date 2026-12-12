@@ -8,7 +8,6 @@ import 'package:ubique/common/app_data.dart';
 import 'package:ubique/common/boot_guard.dart';
 import 'package:ubique/common/common.dart';
 import 'package:ubique/common/control_plane.dart';
-import 'package:ubique/common/service_probe.dart';
 import 'package:ubique/common/macos_update.dart';
 import 'package:ubique/common/mitm_module.dart';
 import 'package:ubique/common/release_asset.dart';

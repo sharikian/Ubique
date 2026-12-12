@@ -12,6 +12,7 @@ class ConfigSelection {
     this.node = '',
     this.appChoices = const {},
     this.sources = const {},
+    this.excludedNodes = const {},
   });
 
   final int? poolId;
@@ -19,6 +20,7 @@ class ConfigSelection {
   final String node;
   final Map<String, String> appChoices;
   final Set<int> sources;
+  final Set<String> excludedNodes;
 
   ConfigSelection copyWith({
     int? poolId,
@@ -26,12 +28,14 @@ class ConfigSelection {
     String? node,
     Map<String, String>? appChoices,
     Set<int>? sources,
+    Set<String>? excludedNodes,
   }) => ConfigSelection(
     poolId: poolId ?? this.poolId,
     manual: manual ?? this.manual,
     node: node ?? this.node,
     appChoices: appChoices ?? this.appChoices,
     sources: sources ?? this.sources,
+    excludedNodes: excludedNodes ?? this.excludedNodes,
   );
 }
 
@@ -71,6 +75,9 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
         manual: data['manual'] == true,
         node: data['node'] as String? ?? '',
         sources: (data['sources'] as List? ?? []).whereType<int>().toSet(),
+        excludedNodes: (data['excludedNodes'] as List? ?? [])
+            .whereType<String>()
+            .toSet(),
         appChoices: Map<String, String>.from(data['apps'] as Map? ?? {}),
       );
     } on FormatException {
@@ -92,6 +99,7 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
         'manual': next.manual,
         'node': next.node,
         'sources': next.sources.toList(),
+        'excludedNodes': next.excludedNodes.toList(),
         'apps': next.appChoices,
       }),
     );
@@ -108,6 +116,23 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
 
   Future<void> setSources(Set<int> ids) =>
       _update((current) => current.copyWith(sources: ids));
+
+  Future<void> setNodeInclusions(Map<String, bool> inclusions) =>
+      _update((current) {
+        final excluded = {...current.excludedNodes};
+        for (final entry in inclusions.entries) {
+          if (entry.value) {
+            excluded.remove(entry.key);
+          } else {
+            excluded.add(entry.key);
+          }
+        }
+        final keepManual = !excluded.contains(current.node);
+        return current.copyWith(
+          excludedNodes: excluded,
+          manual: current.manual && keepManual,
+        );
+      });
 
   Future<void> setApp(String package, String? node) => _update((current) {
     final apps = {...current.appChoices};

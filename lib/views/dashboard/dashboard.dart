@@ -12,8 +12,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import 'edit.dart';
 import 'layout.dart';
 import 'style.dart';
+import 'widget_registry.dart';
 import 'widgets/widgets.dart';
 
 // Narrower columns leave a pair of service cells too tight for a status, so
@@ -34,6 +36,8 @@ class DashboardView extends ConsumerStatefulWidget {
 
 class _DashboardViewState extends ConsumerState<DashboardView> {
   late final ScrollController _controller;
+  final _cardKeys = <DashboardWidget, GlobalKey>{};
+  var _editing = false;
 
   @override
   void initState() {
@@ -53,10 +57,29 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
     final gap = cardSpacingOf(context, ref.watch(viewModeProvider));
     final appLocalizations = context.appLocalizations;
+    final mobile = !DashboardDensity.of(
+      MediaQuery.sizeOf(context) / scale,
+    ).isDesktop;
+    final cards = ref
+        .watch(appSettingProvider.select((state) => state.dashboardWidgets))
+        .where((card) => card.platforms.contains(platform))
+        .toList();
+    GlobalKey cardKey(DashboardWidget card) =>
+        _cardKeys.putIfAbsent(card, GlobalKey.new);
     return Scaffold(
       backgroundColor: DashboardColors.of(context).page,
       title: appLocalizations.dashboard,
-      actions: const [LiveStatusButton()],
+      actions: [
+        if (mobile)
+          IconButton(
+            tooltip: _editing
+                ? appLocalizations.done
+                : appLocalizations.editDashboard,
+            icon: GlyphIcon(_editing ? AppGlyphs.check : AppGlyphs.sliders),
+            onPressed: () => setState(() => _editing = !_editing),
+          ),
+        const LiveStatusButton(),
+      ],
       // The providers learn a resize a frame late, too late for the cards.
       body: Column(
         children: [
@@ -74,7 +97,15 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                           columns: dashboardColumnsOf(room.width),
                           gap: gap,
                         )
-                      : _MobileDashboard(controller: _controller, gap: gap),
+                      : _MobileDashboard(
+                          controller: _controller,
+                          gap: gap,
+                          platform: platform,
+                          cards: cards,
+                          editing: _editing,
+                          cardKeyOf: cardKey,
+                          onDone: () => setState(() => _editing = false),
+                        ),
                 );
               },
             ),
@@ -268,10 +299,23 @@ class _DesktopDashboard extends StatelessWidget {
 }
 
 class _MobileDashboard extends StatelessWidget {
-  const _MobileDashboard({required this.controller, required this.gap});
+  const _MobileDashboard({
+    required this.controller,
+    required this.gap,
+    required this.platform,
+    required this.cards,
+    required this.editing,
+    required this.cardKeyOf,
+    required this.onDone,
+  });
 
   final ScrollController controller;
   final double gap;
+  final SupportPlatform platform;
+  final List<DashboardWidget> cards;
+  final bool editing;
+  final GlobalKey Function(DashboardWidget) cardKeyOf;
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -281,27 +325,36 @@ class _MobileDashboard extends StatelessWidget {
         SliverLayoutBuilder(
           builder: (context, constraints) {
             final side = dashboardMobileSideOf(constraints.crossAxisExtent);
+            final padding = EdgeInsets.fromLTRB(
+              side,
+              context.contentTopPadding,
+              side,
+              16 + context.bottomInset,
+            );
+            if (editing) {
+              return DashboardEditor(
+                platform: platform,
+                widgets: cards,
+                cardKeyOf: cardKeyOf,
+                padding: padding,
+                gap: gap,
+                onDone: onDone,
+              );
+            }
             return SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                side,
-                context.contentTopPadding,
-                side,
-                16 + context.bottomInset,
-              ),
+              padding: padding,
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: gap,
-                  children: const [
-                    _OnScreen(
-                      child: RepaintBoundary(child: CurrentOutboundCard()),
-                    ),
-                    _OnScreen(
-                      child: RepaintBoundary(child: NetworkSpeedCard()),
-                    ),
-                    _OnScreen(
-                      child: RepaintBoundary(child: MobileConnectionsCard()),
-                    ),
+                  children: [
+                    for (final card in cards)
+                      _OnScreen(
+                        child: RepaintBoundary(
+                          key: cardKeyOf(card),
+                          child: card.card,
+                        ),
+                      ),
                   ],
                 ),
               ),

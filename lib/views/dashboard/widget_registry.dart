@@ -14,7 +14,7 @@ extension DashboardWidgetView on DashboardWidget {
     DashboardWidget.serviceStatus => const ServiceStatusCard(),
     DashboardWidget.profiles => const ProfilesCard(),
     DashboardWidget.proxyGroups => const ProxyGroupsCard(),
-    DashboardWidget.connectionStats => const ConnectionStatsCard(),
+    DashboardWidget.connectionStats => const MobileConnectionsCard(),
     DashboardWidget.intranetIp => const IntranetIpCard(),
     DashboardWidget.memoryInfo => const MemoryInfo(),
   };

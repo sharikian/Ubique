@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'add.dart';
 import 'config_pool_view.dart';
+import 'config_refresh_view.dart';
 import 'edit.dart';
 import 'preview.dart';
 
@@ -113,6 +114,11 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
           iconActions: picker
               ? const []
               : [
+                  IconButtonData(
+                    glyph: AppGlyphs.bolt,
+                    onPressed: () => showConfigRefresh(context),
+                    tooltip: appLocalizations.configRefresh,
+                  ),
                   IconButtonData(
                     glyph: AppGlyphs.listAdd,
                     onPressed: () => showConfigSources(context, ref),

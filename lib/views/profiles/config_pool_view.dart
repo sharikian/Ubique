@@ -9,6 +9,7 @@ import 'package:ubique/enum/enum.dart';
 import 'package:ubique/features/form/form.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/config_pool.dart';
+import 'package:ubique/providers/outbound_ip.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
 import 'package:ubique/ui/icons/icons.dart';
@@ -20,6 +21,7 @@ import 'preview.dart';
 final _catalog = FutureProvider.autoDispose((ref) {
   ref.watch(profilesProvider);
   ref.watch(configSelectionProvider.select((state) => state.sources));
+  ref.watch(configSelectionProvider.select((state) => state.excludedNodes));
   return ref.read(profilesActionProvider.notifier).readConfigPool();
 });
 
@@ -155,7 +157,7 @@ Future<void> showProfileContents(
     case 'use':
       onSelect();
     case 'form':
-      showNestedExtend(
+      await showNestedExtend(
         context,
         builder: (_) => EditProfileView(profile: profile),
       );
@@ -258,13 +260,15 @@ class ConfigPoolPanel extends ConsumerStatefulWidget {
 
 class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
   bool _expanded = true;
-  bool _showAll = false;
+  bool _showAll = true;
   bool _testing = false;
 
   Future<void> _test(List<ConfigNode> nodes) async {
     setState(() => _testing = true);
     try {
-      await ref.read(profilesActionProvider.notifier).probeConfigNodes(nodes);
+      await globalState.safeRun(
+        () => ref.read(profilesActionProvider.notifier).probeConfigNodes(nodes),
+      );
     } finally {
       if (mounted) setState(() => _testing = false);
     }
@@ -296,6 +300,25 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     final action = ref.read(profilesActionProvider.notifier);
     await globalState.safeRun(() async {
       await action.setConfigMode(true, node: node.id);
+      await action.selectConfigPool();
+    });
+  }
+
+  Future<void> _share(ConfigNode node) async {
+    await globalState.safeRun(() async {
+      final links = await ref.read(coreHandlerProvider).encodeShareLinks([
+        {...node.definition, 'name': node.name},
+      ]);
+      if (links.isEmpty) return;
+      await Clipboard.setData(ClipboardData(text: links.first));
+      if (mounted) dialogs.showBanner(context.appLocalizations.copySuccess);
+    });
+  }
+
+  Future<void> _selectAuto() async {
+    final action = ref.read(profilesActionProvider.notifier);
+    await globalState.safeRun(() async {
+      await action.setConfigMode(false);
       await action.selectConfigPool();
     });
   }
@@ -337,33 +360,15 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
         mainAxisSize: MainAxisSize.min,
         children: [
           DecorationListItem(
-            onPressed: () => setState(() => _expanded = !_expanded),
+            onPressed: nodes.isEmpty ? null : _selectAuto,
             title: Text(l10n.defaultText),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (nodes.isNotEmpty && activeId != selection.poolId)
-                  IconButton(
-                    tooltip: l10n.select,
-                    icon: const GlyphIcon(AppGlyphs.checkCircle),
-                    onPressed: () => unawaited(
-                      globalState.safeRun(
-                        ref
-                            .read(profilesActionProvider.notifier)
-                            .selectConfigPool,
-                      ),
-                    ),
-                  ),
-                if (activeId != null && activeId == selection.poolId)
+                if (activeId != null &&
+                    activeId == selection.poolId &&
+                    !selection.manual)
                   const SelectionBadge(size: 24),
-                if (nodes.isNotEmpty)
-                  IconButton(
-                    tooltip: l10n.configTestDelay,
-                    onPressed: _testing ? null : () => _test(nodes),
-                    icon: _testing
-                        ? const ActivityIndicator(size: 20)
-                        : const GlyphIcon(AppGlyphs.bolt),
-                  ),
                 if (catalog?.local.isNotEmpty == true)
                   IconButton(
                     tooltip: l10n.configDeleteImports,
@@ -375,93 +380,263 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                       color: context.colorScheme.error,
                     ),
                   ),
-                GlyphIcon(
-                  _expanded ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                IconButton(
+                  tooltip: _expanded ? l10n.showLess : l10n.configShowAll,
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: GlyphIcon(
+                    _expanded ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                  ),
                 ),
               ],
             ),
           ),
-          if (_expanded) ...[
-            if (failed.isNotEmpty)
-              DecorationListItem(
-                title: Text(
-                  '${l10n.serviceFailed} · ${failed.length}',
-                  style: TextStyle(color: context.colorScheme.error),
-                ),
-                trailing: failed.any((node) => node.local)
-                    ? IconButton(
-                        tooltip: l10n.delete,
-                        onPressed: _testing
-                            ? null
-                            : () => _remove(
-                                failed.where((node) => node.local).toList(),
-                              ),
-                        icon: GlyphIcon(
-                          AppGlyphs.delete,
-                          color: context.colorScheme.error,
-                        ),
-                      )
-                    : null,
-              ),
-            if (shown.isNotEmpty)
-              SizedBox(
-                height: math.min(
-                  MediaQuery.sizeOf(context).height * .34,
-                  shown.length * 52.0,
-                ),
-                child: ListView.builder(
-                  primary: false,
-                  itemCount: shown.length,
-                  itemBuilder: (_, index) {
-                    final node = shown[index];
-                    final delay = delays[node.id];
-                    return DecorationListItem(
-                      onPressed: () => _select(node),
-                      isSelected:
-                          activeId == selection.poolId &&
-                          selection.manual &&
-                          selection.node == node.id,
-                      title: Text(
-                        node.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: delay == null
-                          ? null
-                          : Text(
-                              delay > 0 ? '$delay ms' : l10n.serviceFailed,
-                              style: TextStyle(
-                                color: delay < 0
-                                    ? context.colorScheme.error
-                                    : null,
-                              ),
-                            ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (node.local)
-                            IconButton(
-                              tooltip: l10n.edit,
-                              onPressed: _testing ? null : () => _edit(node),
-                              icon: const GlyphIcon(AppGlyphs.edit),
-                            ),
-                          IconButton(
-                            tooltip: l10n.configTestDelay,
-                            onPressed: _testing ? null : () => _test([node]),
-                            icon: const GlyphIcon(AppGlyphs.bolt),
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: context.motionDuration(commonDuration),
+            curve: Easing.standard,
+            child: !_expanded
+                ? const SizedBox.shrink()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (failed.isNotEmpty)
+                        DecorationListItem(
+                          title: Text(
+                            '${l10n.delayFailed} · ${failed.length}',
+                            style: TextStyle(color: context.colorScheme.error),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            if (shown.length < nodes.length || _showAll)
-              TextButton(
-                onPressed: () => setState(() => _showAll = !_showAll),
-                child: Text(_showAll ? l10n.showLess : l10n.configShowAll),
-              ),
-          ],
+                          trailing: failed.any((node) => node.local)
+                              ? IconButton(
+                                  tooltip: l10n.delete,
+                                  onPressed: _testing
+                                      ? null
+                                      : () => _remove(
+                                          failed
+                                              .where((node) => node.local)
+                                              .toList(),
+                                        ),
+                                  icon: GlyphIcon(
+                                    AppGlyphs.delete,
+                                    color: context.colorScheme.error,
+                                  ),
+                                )
+                              : null,
+                        ),
+                      if (shown.isNotEmpty)
+                        SizedBox(
+                          height: math.min(
+                            MediaQuery.sizeOf(context).height * .34,
+                            shown.length * 52.0,
+                          ),
+                          child: ListView.builder(
+                            primary: false,
+                            itemCount: shown.length,
+                            itemBuilder: (_, index) {
+                              final node = shown[index];
+                              final delay = delays[node.id];
+                              final type = '${node.definition['type'] ?? ''}';
+                              final server =
+                                  '${node.definition['server'] ?? ''}';
+                              final port = '${node.definition['port'] ?? ''}';
+                              final address =
+                                  server.contains(':') && port.isNotEmpty
+                                  ? '[$server]:$port'
+                                  : server.isEmpty || port.isEmpty
+                                  ? server
+                                  : '$server:$port';
+                              final detail = [
+                                if (type.isNotEmpty) type,
+                                if (address.isNotEmpty) address,
+                                if (delay != null)
+                                  delay > 0
+                                      ? '$delay ms'
+                                      : delayFailureText(delay, l10n),
+                              ].join(' · ');
+                              return LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final compact = constraints.maxWidth < 420;
+                                  final item = DecorationListItem(
+                                    onPressed: () => _select(node),
+                                    isSelected:
+                                        activeId == selection.poolId &&
+                                        selection.manual &&
+                                        selection.node == node.id,
+                                    title: Text(
+                                      node.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: detail.isEmpty
+                                        ? null
+                                        : Consumer(
+                                            builder: (context, ref, _) {
+                                              final country = ref.watch(
+                                                outboundIpProbeProvider.select(
+                                                  (state) => state
+                                                      .valueOf(node.id)
+                                                      ?.countryCode,
+                                                ),
+                                              );
+                                              return Text(
+                                                country == null
+                                                    ? detail
+                                                    : '${country.countryFlagEmoji} $detail',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              );
+                                            },
+                                          ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (!compact)
+                                          IconButton(
+                                            tooltip: l10n.copyLink,
+                                            onPressed: _testing
+                                                ? null
+                                                : () => _share(node),
+                                            icon: const GlyphIcon(
+                                              AppGlyphs.link,
+                                            ),
+                                          ),
+                                        if (!compact && node.local)
+                                          IconButton(
+                                            tooltip: l10n.edit,
+                                            onPressed: _testing
+                                                ? null
+                                                : () => _edit(node),
+                                            icon: const GlyphIcon(
+                                              AppGlyphs.edit,
+                                            ),
+                                          ),
+                                        if (!compact && node.local)
+                                          IconButton(
+                                            tooltip: l10n.delete,
+                                            onPressed: _testing
+                                                ? null
+                                                : () => _remove([node]),
+                                            icon: GlyphIcon(
+                                              AppGlyphs.delete,
+                                              color: context.colorScheme.error,
+                                            ),
+                                          ),
+                                        IconButton(
+                                          tooltip: l10n.configTestDelay,
+                                          onPressed: _testing
+                                              ? null
+                                              : () => _test([node]),
+                                          icon: const GlyphIcon(AppGlyphs.bolt),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  final menu = ContextMenuRegion(
+                                    menuItems: _testing
+                                        ? null
+                                        : [
+                                            PopupMenuItem(
+                                              glyph: AppGlyphs.link,
+                                              label: l10n.copyLink,
+                                              onPressed: () => _share(node),
+                                            ),
+                                            if (node.local)
+                                              PopupMenuItem(
+                                                glyph: AppGlyphs.edit,
+                                                label: l10n.edit,
+                                                onPressed: () => _edit(node),
+                                              ),
+                                            PopupMenuItem(
+                                              glyph: AppGlyphs.bolt,
+                                              label: l10n.configTestDelay,
+                                              onPressed: () => _test([node]),
+                                            ),
+                                            if (node.local)
+                                              PopupMenuItem(
+                                                glyph: AppGlyphs.delete,
+                                                label: l10n.delete,
+                                                danger: true,
+                                                onPressed: () =>
+                                                    _remove([node]),
+                                              ),
+                                          ],
+                                    child: item,
+                                  );
+                                  if (!system.isAndroid) return menu;
+                                  return Dismissible(
+                                    key: ValueKey(node.id),
+                                    direction: _testing
+                                        ? DismissDirection.none
+                                        : node.local
+                                        ? DismissDirection.horizontal
+                                        : DismissDirection.startToEnd,
+                                    background: ColoredBox(
+                                      color:
+                                          context.colorScheme.primaryContainer,
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 20,
+                                          ),
+                                          child: GlyphIcon(
+                                            AppGlyphs.bolt,
+                                            color: context
+                                                .colorScheme
+                                                .onPrimaryContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    secondaryBackground: node.local
+                                        ? ColoredBox(
+                                            color: context
+                                                .colorScheme
+                                                .errorContainer,
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 20,
+                                                    ),
+                                                child: GlyphIcon(
+                                                  AppGlyphs.delete,
+                                                  color: context
+                                                      .colorScheme
+                                                      .onErrorContainer,
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        : null,
+                                    confirmDismiss: (direction) async {
+                                      if (direction ==
+                                          DismissDirection.startToEnd) {
+                                        unawaited(_test([node]));
+                                      } else {
+                                        await _remove([node]);
+                                      }
+                                      return false;
+                                    },
+                                    child: menu,
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      if (shown.length < nodes.length || _showAll)
+                        TextButton(
+                          onPressed: () => setState(() => _showAll = !_showAll),
+                          child: Text(
+                            _showAll ? l10n.showLess : l10n.configShowAll,
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
         ],
       ),
     );

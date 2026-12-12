@@ -581,7 +581,7 @@ abstract class AppLocalizations {
   /// No description provided for @accessControl.
   ///
   /// In en, this message translates to:
-  /// **'Access control'**
+  /// **'App list'**
   String get accessControl;
 
   /// No description provided for @edit.
@@ -869,7 +869,7 @@ abstract class AppLocalizations {
   /// No description provided for @appAccessControl.
   ///
   /// In en, this message translates to:
-  /// **'App access control'**
+  /// **'App list'**
   String get appAccessControl;
 
   /// No description provided for @accessControlAllowDesc.
@@ -7645,6 +7645,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conditions on one field match any of them, on different fields all.'**
   String get httpConditionTip;
+
+  /// No description provided for @configRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh configs'**
+  String get configRefresh;
+
+  /// No description provided for @configRefreshProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Default: {defaultCount} · Subscriptions: {subscriptionCount}'**
+  String configRefreshProgress(int defaultCount, int subscriptionCount);
+
+  /// No description provided for @configRefreshCancelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop refreshing configs?'**
+  String get configRefreshCancelConfirm;
+
+  /// No description provided for @configRefreshCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh stopped'**
+  String get configRefreshCancelled;
+
+  /// No description provided for @configRefreshComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh complete'**
+  String get configRefreshComplete;
+
+  /// No description provided for @configRefreshAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get configRefreshAdded;
+
+  /// No description provided for @configRefreshRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get configRefreshRemoved;
+
+  /// No description provided for @configRefreshUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Unchanged'**
+  String get configRefreshUnchanged;
+
+  /// No description provided for @configRefreshPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tested'**
+  String get configRefreshPending;
 }
 
 class _AppLocalizationsDelegate

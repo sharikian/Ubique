@@ -243,7 +243,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get checkCertificateDesc => 'TLS 검증을 끄면 구독과 백업이 중간자 공격에 노출됩니다.';
 
   @override
-  String get accessControl => '접근 제어';
+  String get accessControl => '앱 목록';
 
   @override
   String get edit => '편집';
@@ -391,7 +391,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cancelSelectAll => '모두 선택 해제';
 
   @override
-  String get appAccessControl => '앱 접근 제어';
+  String get appAccessControl => '앱 목록';
 
   @override
   String get accessControlAllowDesc => '선택한 앱만 VPN을 거칩니다';
@@ -4221,4 +4221,33 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get httpConditionTip =>
       '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
+
+  @override
+  String get configRefresh => '설정 새로고침';
+
+  @override
+  String configRefreshProgress(int defaultCount, int subscriptionCount) {
+    return '기본: $defaultCount · 구독: $subscriptionCount';
+  }
+
+  @override
+  String get configRefreshCancelConfirm => '설정 새로고침을 중지할까요?';
+
+  @override
+  String get configRefreshCancelled => '새로고침 중지됨';
+
+  @override
+  String get configRefreshComplete => '새로고침 완료';
+
+  @override
+  String get configRefreshAdded => '추가됨';
+
+  @override
+  String get configRefreshRemoved => '삭제됨';
+
+  @override
+  String get configRefreshUnchanged => '변경 없음';
+
+  @override
+  String get configRefreshPending => '테스트하지 않음';
 }

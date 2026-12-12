@@ -1,5 +1,11 @@
 part of '../action.dart';
 
+typedef StagedConfigSource = ({
+  Profile original,
+  Profile staged,
+  List<int> baseline,
+});
+
 typedef ConfigNode = ({
   String id,
   String name,
@@ -32,7 +38,10 @@ bool _standaloneConfig(Map<String, dynamic> definition) =>
 
 extension ConfigPoolAction on ProfilesAction {
   Future<({List<ConfigNode> nodes, Set<int> local, Set<int> managed})>
-  readConfigPool() async {
+  readConfigPool({
+    Map<int, Profile> replacements = const {},
+    bool includeExcluded = false,
+  }) async {
     final notifier = _configRef.read(configSelectionProvider.notifier);
     await notifier.ensureLoaded();
     final selection = _configRef.read(configSelectionProvider);
@@ -56,7 +65,7 @@ extension ConfigPoolAction on ProfilesAction {
           (profile.type != ProfileType.file || profile.scriptId != null)) {
         continue;
       }
-      final file = await profile.file;
+      final file = await (replacements[profile.id] ?? profile).file;
       final Object? raw;
       try {
         raw = await compute(loadPlainYaml, await file.readAsString());
@@ -87,6 +96,7 @@ extension ConfigPoolAction on ProfilesAction {
           continue;
         }
         final id = _configNodeId(definition);
+        if (!includeExcluded && selection.excludedNodes.contains(id)) continue;
         nodes.putIfAbsent(
           id,
           () => (
@@ -100,6 +110,100 @@ extension ConfigPoolAction on ProfilesAction {
       }
     }
     return (nodes: nodes.values.toList(), local: local, managed: managed);
+  }
+
+  Future<StagedConfigSource> stageConfigSource(Profile source) async {
+    final baseline = await (await source.file).readAsBytes();
+    final temporary = source.copyWith(id: snowflake.id);
+    try {
+      final staged = await temporary.update(
+        validate: (path, key) => _core.validateProfile(path, key),
+      );
+      return (original: source, staged: staged, baseline: baseline);
+    } catch (_) {
+      await (await temporary.file).safeDelete();
+      rethrow;
+    }
+  }
+
+  Future<void> discardStagedConfigSources(
+    List<StagedConfigSource> stages,
+  ) async {
+    for (final stage in stages) {
+      await (await stage.staged.file).safeDelete();
+    }
+  }
+
+  Future<void> applyStagedConfigSources(
+    List<StagedConfigSource> stages, {
+    required Map<String, bool> inclusions,
+    required List<ConfigNode> retained,
+  }) async {
+    for (final stage in stages) {
+      final current = _configRef
+          .read(profilesProvider)
+          .getProfile(stage.original.id);
+      if (current != stage.original ||
+          !listEquals(
+            await (await stage.original.file).readAsBytes(),
+            stage.baseline,
+          )) {
+        throw MessageException(currentAppLocalizations.profileHasUpdate);
+      }
+    }
+    for (final stage in stages) {
+      final current = _configRef
+          .read(profilesProvider)
+          .getProfile(stage.original.id);
+      if (current != stage.original ||
+          !listEquals(
+            await (await stage.original.file).readAsBytes(),
+            stage.baseline,
+          )) {
+        throw MessageException(currentAppLocalizations.profileHasUpdate);
+      }
+      final bytes = await (await stage.staged.file).readAsBytes();
+      final saved = await stage.original.saveFile(
+        bytes,
+        validate: (path, key) => _core.validateProfile(path, key),
+      );
+      final updated = saved.copyWith(
+        label: saved.label.takeFirstValid([stage.staged.label]),
+        subscriptionInfo: stage.staged.subscriptionInfo,
+      );
+      _configRef.read(profilesProvider.notifier).put(updated);
+      if (updated.id == _configRef.read(currentProfileIdProvider)) {
+        _configRef
+            .read(setupActionProvider.notifier)
+            .applyProfileDebounce(silence: true);
+      } else {
+        final label = _configRef
+            .read(profilesProvider.notifier)
+            .labeled(updated)
+            .realLabel;
+        unawaited(
+          _configRef
+              .read(clashProvidersActionProvider.notifier)
+              .applyIfReferenced(ProviderKind.proxy, {label}, force: true),
+        );
+      }
+    }
+    if (retained.isNotEmpty) {
+      await _savePoolImport(
+        Profile.normal(label: currentAppLocalizations.configs),
+        [
+          for (final node in retained) {...node.definition, 'name': node.name},
+        ],
+      );
+    }
+    if (inclusions.isNotEmpty) {
+      await _configRef
+          .read(configSelectionProvider.notifier)
+          .setNodeInclusions(inclusions);
+    }
+    if (stages.isNotEmpty || inclusions.isNotEmpty) {
+      await refreshActiveConfigPool();
+    }
   }
 
   Future<Profile> _ensurePoolProfile() async {
@@ -147,27 +251,34 @@ extension ConfigPoolAction on ProfilesAction {
 
   Future<List<Delay>> probeConfigNodes(
     List<ConfigNode> nodes, {
-    int timeout = 2500,
+    int? timeout,
     int parallel = 10,
+    bool Function()? stillCurrent,
+    void Function(ConfigNode, Delay)? onResult,
   }) async {
     final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
+    final budget =
+        timeout ?? _configRef.read(appSettingProvider).delayTestTimeout;
     final queue = nodes.iterator;
     final results = <Delay>[];
     Future<void> worker() async {
-      while (queue.moveNext()) {
+      while (stillCurrent?.call() != false && queue.moveNext()) {
         final node = queue.current;
+        final Delay result;
         try {
-          final result = await _core.testProxyDefinition(
+          result = await _core.testProxyDefinition(
             node.definition,
             url,
-            timeout,
+            budget,
           );
-          _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
-          results.add(result);
         } on Exception {
           // A disconnected Core cannot measure a timeout for the node.
           return;
         }
+        if (stillCurrent?.call() == false) return;
+        _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
+        results.add(result);
+        onResult?.call(node, result);
       }
     }
 
@@ -199,19 +310,30 @@ extension ConfigPoolAction on ProfilesAction {
             : 200000;
         return rank(delays[a.id]).compareTo(rank(delays[b.id]));
       });
-    final candidates = selection.manual
-        ? [
-            ...sorted.where((node) => node.id == selection.node),
-            ...sorted.where((node) => node.id != selection.node).take(4),
-          ]
-        : sorted.take(5).toList();
-    if (test &&
-        selection.manual &&
-        !candidates.any((node) => node.id == selection.node))
-      return false;
-    final measured = test
-        ? await probeConfigNodes(candidates, parallel: 3)
-        : <Delay>[];
+    final measured = <Delay>[];
+    if (test) {
+      final selected = sorted.where((node) => node.id == selection.node);
+      final candidates = selection.manual ? selected.toList() : sorted;
+      const batchSize = 10;
+      for (var start = 0; start < candidates.length; start += batchSize) {
+        if (stillCurrent?.call() == false) return false;
+        measured.addAll(
+          await probeConfigNodes(
+            candidates.skip(start).take(batchSize).toList(),
+            stillCurrent: stillCurrent,
+          ),
+        );
+        if (measured.any((delay) => (delay.value ?? 0) > 0)) break;
+      }
+      if (selection.manual && measured.any((delay) => (delay.value ?? 0) > 0)) {
+        measured.addAll(
+          await probeConfigNodes(
+            sorted.where((node) => node.id != selection.node).take(4).toList(),
+            stillCurrent: stillCurrent,
+          ),
+        );
+      }
+    }
     if (stillCurrent?.call() == false) return false;
     measured.sort(
       (a, b) => (a.value ?? 2147483647).compareTo(b.value ?? 2147483647),
@@ -287,7 +409,7 @@ extension ConfigPoolAction on ProfilesAction {
             'type': 'url-test',
             'url': url,
             'interval': 300,
-            'timeout': 2500,
+            'timeout': _configRef.read(appSettingProvider).delayTestTimeout,
             'expected-status': '200-299',
             'empty-fallback': 'REJECT',
             'proxies': autoCandidates,
@@ -551,7 +673,7 @@ extension ConfigPoolAction on ProfilesAction {
     final setup = _configRef.read(setupActionProvider.notifier);
     final running = _configRef.read(isStartProvider);
     if (running && !await buildConfigPool(test: true)) {
-      await setup.setRunning(false);
+      return;
     }
     if (!_configRef.read(isStartProvider)) await buildConfigPool(test: false);
     await setup.applyProfile(force: true);
