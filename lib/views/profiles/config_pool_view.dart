@@ -25,6 +25,14 @@ final _catalog = FutureProvider.autoDispose((ref) {
   return ref.read(profilesActionProvider.notifier).readConfigPool();
 });
 
+final configPoolPresenceProvider = Provider.autoDispose((ref) {
+  final pool = ref.watch(_catalog).value;
+  return (
+    nodes: pool?.nodes.isNotEmpty ?? false,
+    subscriptions: pool?.subscriptions.isNotEmpty ?? false,
+  );
+});
+
 final poolHiddenProfilesProvider = Provider.autoDispose<Set<int>>((ref) {
   final poolId = ref.watch(
     configSelectionProvider.select((state) => state.poolId),
@@ -184,6 +192,7 @@ Future<void> showConfigSources(BuildContext context, WidgetRef ref) async {
             profile.type != ProfileType.custom,
       )
       .toList();
+  if (profiles.isEmpty) return;
   final l10n = context.appLocalizations;
   final selected = await dialogs.showCommonDialog<Set<int>>(
     context: context,
@@ -198,7 +207,9 @@ Future<void> showConfigSources(BuildContext context, WidgetRef ref) async {
   if (selected == null || !context.mounted) return;
   await globalState.safeRun(() async {
     await notifier.setSources(selected);
-    await profileAction.refreshActiveConfigPool();
+    await profileAction.refreshActiveConfigPool(
+      stopIfUnavailable: !selected.containsAll(state.sources),
+    );
   });
   if (context.mounted) ref.invalidate(_catalog);
 }
@@ -353,8 +364,11 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     final shown = _showAll || healthy.isEmpty
         ? nodes
         : healthy.take(5).toList();
+    final canShowLess =
+        healthy.isNotEmpty &&
+        (nodes.length > 5 || healthy.length < nodes.length);
     final imported = nodes.where((node) => node.local).toList();
-    return Card(
+    final card = Card(
       radius: AppCorner.xl,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -383,264 +397,400 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                 IconButton(
                   tooltip: _expanded ? l10n.showLess : l10n.configShowAll,
                   onPressed: () => setState(() => _expanded = !_expanded),
-                  icon: GlyphIcon(
-                    _expanded ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                  icon: AnimatedRotation(
+                    turns: _expanded ? .5 : 0,
+                    duration: context.motionDuration(commonDuration),
+                    curve: Easing.standard,
+                    child: const GlyphIcon(AppGlyphs.chevronDown),
                   ),
                 ),
               ],
             ),
           ),
-          AnimatedSize(
-            alignment: Alignment.topCenter,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: _expanded ? 1 : 0),
             duration: context.motionDuration(commonDuration),
             curve: Easing.standard,
-            child: !_expanded
-                ? const SizedBox.shrink()
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (failed.isNotEmpty)
-                        DecorationListItem(
-                          title: Text(
-                            '${l10n.delayFailed} · ${failed.length}',
-                            style: TextStyle(color: context.colorScheme.error),
-                          ),
-                          trailing: failed.any((node) => node.local)
-                              ? IconButton(
-                                  tooltip: l10n.delete,
-                                  onPressed: _testing
-                                      ? null
-                                      : () => _remove(
-                                          failed
-                                              .where((node) => node.local)
-                                              .toList(),
-                                        ),
-                                  icon: GlyphIcon(
-                                    AppGlyphs.delete,
-                                    color: context.colorScheme.error,
-                                  ),
-                                )
-                              : null,
+            builder: (_, progress, child) => ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: progress,
+                child: child,
+              ),
+            ),
+            child: IgnorePointer(
+              ignoring: !_expanded,
+              child: ExcludeSemantics(
+                excluding: !_expanded,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (failed.isNotEmpty)
+                      DecorationListItem(
+                        title: Text(
+                          '${l10n.delayFailed} · ${failed.length}',
+                          style: TextStyle(color: context.colorScheme.error),
                         ),
-                      if (shown.isNotEmpty)
-                        SizedBox(
-                          height: math.min(
-                            MediaQuery.sizeOf(context).height * .34,
-                            shown.length * 52.0,
-                          ),
-                          child: ListView.builder(
-                            primary: false,
-                            itemCount: shown.length,
-                            itemBuilder: (_, index) {
-                              final node = shown[index];
-                              final delay = delays[node.id];
-                              final type = '${node.definition['type'] ?? ''}';
-                              final server =
-                                  '${node.definition['server'] ?? ''}';
-                              final port = '${node.definition['port'] ?? ''}';
-                              final address =
-                                  server.contains(':') && port.isNotEmpty
-                                  ? '[$server]:$port'
-                                  : server.isEmpty || port.isEmpty
-                                  ? server
-                                  : '$server:$port';
-                              final detail = [
-                                if (type.isNotEmpty) type,
-                                if (address.isNotEmpty) address,
-                                if (delay != null)
-                                  delay > 0
-                                      ? '$delay ms'
-                                      : delayFailureText(delay, l10n),
-                              ].join(' · ');
-                              return LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final compact = constraints.maxWidth < 420;
-                                  final item = DecorationListItem(
-                                    onPressed: () => _select(node),
-                                    isSelected:
+                        trailing: failed.any((node) => node.local)
+                            ? IconButton(
+                                tooltip: l10n.delete,
+                                onPressed: _testing
+                                    ? null
+                                    : () => _remove(
+                                        failed
+                                            .where((node) => node.local)
+                                            .toList(),
+                                      ),
+                                icon: GlyphIcon(
+                                  AppGlyphs.delete,
+                                  color: context.colorScheme.error,
+                                ),
+                              )
+                            : null,
+                      ),
+                    if (shown.isNotEmpty)
+                      SizedBox(
+                        height: math.min(
+                          MediaQuery.sizeOf(context).height * .34,
+                          shown.length * 52.0,
+                        ),
+                        child: ListView.builder(
+                          padding: EdgeInsets.zero,
+                          primary: false,
+                          itemCount: shown.length,
+                          itemBuilder: (_, index) {
+                            final node = shown[index];
+                            final delay = delays[node.id];
+                            final type = '${node.definition['type'] ?? ''}';
+                            final server = '${node.definition['server'] ?? ''}';
+                            final port = '${node.definition['port'] ?? ''}';
+                            final address =
+                                server.contains(':') && port.isNotEmpty
+                                ? '[$server]:$port'
+                                : server.isEmpty || port.isEmpty
+                                ? server
+                                : '$server:$port';
+                            return Consumer(
+                              builder: (context, ref, _) {
+                                final country =
+                                    ref
+                                        .watch(
+                                          outboundIpProbeProvider.select(
+                                            (state) => state
+                                                .valueOf(node.id)
+                                                ?.countryCode,
+                                          ),
+                                        )
+                                        ?.toUpperCase() ??
+                                    _flagCountryIn(node.name);
+                                return LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final compact = constraints.maxWidth < 420;
+                                    final selected =
                                         activeId == selection.poolId &&
                                         selection.manual &&
-                                        selection.node == node.id,
-                                    title: Text(
-                                      node.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: detail.isEmpty
-                                        ? null
-                                        : Consumer(
-                                            builder: (context, ref, _) {
-                                              final country = ref.watch(
-                                                outboundIpProbeProvider.select(
-                                                  (state) => state
-                                                      .valueOf(node.id)
-                                                      ?.countryCode,
+                                        selection.node == node.id;
+                                    final flag = _configFlagColors(country);
+                                    final scheme = context.colorScheme;
+                                    final responsive =
+                                        delay != null && delay > 0;
+                                    final detail = [
+                                      if (type.isNotEmpty)
+                                        TextSpan(text: type.toUpperCase()),
+                                      if (address.isNotEmpty)
+                                        TextSpan(
+                                          text: address,
+                                          style: flag == null
+                                              ? null
+                                              : TextStyle(
+                                                  color: Color.alphaBlend(
+                                                    Color(
+                                                      flag.$1,
+                                                    ).withValues(alpha: 0.30),
+                                                    scheme.onSurface,
+                                                  ),
                                                 ),
-                                              );
-                                              return Text(
-                                                country == null
-                                                    ? detail
-                                                    : '${country.countryFlagEmoji} $detail',
+                                        ),
+                                      if (delay != null)
+                                        TextSpan(
+                                          text: responsive
+                                              ? '$delay ms'
+                                              : delayFailureText(delay, l10n),
+                                          style: TextStyle(
+                                            color: responsive
+                                                ? scheme.success
+                                                : scheme.error,
+                                          ),
+                                        ),
+                                    ];
+                                    final item = Card(
+                                      radius: AppCorner.md,
+                                      fill: flag == null
+                                          ? null
+                                          : const Color(0x00000000),
+                                      onPressed: () => _select(node),
+                                      isSelected: selected,
+                                      child: ListRow(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        title: Text(
+                                          node.name,
+                                          style: responsive
+                                              ? TextStyle(color: scheme.success)
+                                              : null,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: detail.isEmpty
+                                            ? null
+                                            : Text.rich(
+                                                TextSpan(
+                                                  children: [
+                                                    if (country != null)
+                                                      TextSpan(
+                                                        text:
+                                                            '${country.countryFlagEmoji} ',
+                                                      ),
+                                                    for (final (index, span)
+                                                        in detail.indexed) ...[
+                                                      if (index > 0)
+                                                        const TextSpan(
+                                                          text: ' · ',
+                                                        ),
+                                                      span,
+                                                    ],
+                                                  ],
+                                                ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                              );
-                                            },
-                                          ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (!compact)
-                                          IconButton(
-                                            tooltip: l10n.copyLink,
-                                            onPressed: _testing
-                                                ? null
-                                                : () => _share(node),
-                                            icon: const GlyphIcon(
-                                              AppGlyphs.link,
-                                            ),
-                                          ),
-                                        if (!compact && node.local)
-                                          IconButton(
-                                            tooltip: l10n.edit,
-                                            onPressed: _testing
-                                                ? null
-                                                : () => _edit(node),
-                                            icon: const GlyphIcon(
-                                              AppGlyphs.edit,
-                                            ),
-                                          ),
-                                        if (!compact && node.local)
-                                          IconButton(
-                                            tooltip: l10n.delete,
-                                            onPressed: _testing
-                                                ? null
-                                                : () => _remove([node]),
-                                            icon: GlyphIcon(
-                                              AppGlyphs.delete,
-                                              color: context.colorScheme.error,
-                                            ),
-                                          ),
-                                        IconButton(
-                                          tooltip: l10n.configTestDelay,
-                                          onPressed: _testing
-                                              ? null
-                                              : () => _test([node]),
-                                          icon: const GlyphIcon(AppGlyphs.bolt),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  final menu = ContextMenuRegion(
-                                    menuItems: _testing
-                                        ? null
-                                        : [
-                                            PopupMenuItem(
-                                              glyph: AppGlyphs.link,
-                                              label: l10n.copyLink,
-                                              onPressed: () => _share(node),
-                                            ),
-                                            if (node.local)
-                                              PopupMenuItem(
-                                                glyph: AppGlyphs.edit,
-                                                label: l10n.edit,
-                                                onPressed: () => _edit(node),
+                                                textDirection:
+                                                    TextDirection.ltr,
                                               ),
-                                            PopupMenuItem(
-                                              glyph: AppGlyphs.bolt,
-                                              label: l10n.configTestDelay,
-                                              onPressed: () => _test([node]),
-                                            ),
-                                            if (node.local)
-                                              PopupMenuItem(
-                                                glyph: AppGlyphs.delete,
-                                                label: l10n.delete,
-                                                danger: true,
-                                                onPressed: () =>
-                                                    _remove([node]),
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (selected)
+                                              const SelectionBadge(size: 18),
+                                            if (!compact)
+                                              IconButton(
+                                                tooltip: l10n.copyLink,
+                                                onPressed: _testing
+                                                    ? null
+                                                    : () => _share(node),
+                                                icon: const GlyphIcon(
+                                                  AppGlyphs.link,
+                                                ),
                                               ),
+                                            if (!compact && node.local)
+                                              IconButton(
+                                                tooltip: l10n.edit,
+                                                onPressed: _testing
+                                                    ? null
+                                                    : () => _edit(node),
+                                                icon: const GlyphIcon(
+                                                  AppGlyphs.edit,
+                                                ),
+                                              ),
+                                            if (!compact && node.local)
+                                              IconButton(
+                                                tooltip: l10n.delete,
+                                                onPressed: _testing
+                                                    ? null
+                                                    : () => _remove([node]),
+                                                icon: GlyphIcon(
+                                                  AppGlyphs.delete,
+                                                  color:
+                                                      context.colorScheme.error,
+                                                ),
+                                              ),
+                                            IconButton(
+                                              tooltip: l10n.configTestDelay,
+                                              onPressed: _testing
+                                                  ? null
+                                                  : () => _test([node]),
+                                              icon: const GlyphIcon(
+                                                AppGlyphs.bolt,
+                                              ),
+                                            ),
                                           ],
-                                    child: item,
-                                  );
-                                  if (!system.isAndroid) return menu;
-                                  return Dismissible(
-                                    key: ValueKey(node.id),
-                                    direction: _testing
-                                        ? DismissDirection.none
-                                        : node.local
-                                        ? DismissDirection.horizontal
-                                        : DismissDirection.startToEnd,
-                                    background: ColoredBox(
-                                      color:
-                                          context.colorScheme.primaryContainer,
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 20,
-                                          ),
-                                          child: GlyphIcon(
-                                            AppGlyphs.bolt,
-                                            color: context
-                                                .colorScheme
-                                                .onPrimaryContainer,
+                                        ),
+                                      ),
+                                    );
+                                    final menu = ContextMenuRegion(
+                                      menuItems: _testing
+                                          ? null
+                                          : [
+                                              PopupMenuItem(
+                                                glyph: AppGlyphs.link,
+                                                label: l10n.copyLink,
+                                                onPressed: () => _share(node),
+                                              ),
+                                              if (node.local)
+                                                PopupMenuItem(
+                                                  glyph: AppGlyphs.edit,
+                                                  label: l10n.edit,
+                                                  onPressed: () => _edit(node),
+                                                ),
+                                              PopupMenuItem(
+                                                glyph: AppGlyphs.bolt,
+                                                label: l10n.configTestDelay,
+                                                onPressed: () => _test([node]),
+                                              ),
+                                              if (node.local)
+                                                PopupMenuItem(
+                                                  glyph: AppGlyphs.delete,
+                                                  label: l10n.delete,
+                                                  danger: true,
+                                                  onPressed: () =>
+                                                      _remove([node]),
+                                                ),
+                                            ],
+                                      child: flag == null
+                                          ? item
+                                          : _flagRowFill(context, flag, item),
+                                    );
+                                    if (!system.isAndroid) return menu;
+                                    return Dismissible(
+                                      key: ValueKey(node.id),
+                                      direction: _testing
+                                          ? DismissDirection.none
+                                          : node.local
+                                          ? DismissDirection.horizontal
+                                          : DismissDirection.startToEnd,
+                                      background: ColoredBox(
+                                        color: context
+                                            .colorScheme
+                                            .primaryContainer,
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 20,
+                                            ),
+                                            child: GlyphIcon(
+                                              AppGlyphs.bolt,
+                                              color: context
+                                                  .colorScheme
+                                                  .onPrimaryContainer,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                    secondaryBackground: node.local
-                                        ? ColoredBox(
-                                            color: context
-                                                .colorScheme
-                                                .errorContainer,
-                                            child: Align(
-                                              alignment: AlignmentDirectional
-                                                  .centerEnd,
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 20,
-                                                    ),
-                                                child: GlyphIcon(
-                                                  AppGlyphs.delete,
-                                                  color: context
-                                                      .colorScheme
-                                                      .onErrorContainer,
+                                      secondaryBackground: node.local
+                                          ? ColoredBox(
+                                              color: context
+                                                  .colorScheme
+                                                  .errorContainer,
+                                              child: Align(
+                                                alignment: AlignmentDirectional
+                                                    .centerEnd,
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 20,
+                                                      ),
+                                                  child: GlyphIcon(
+                                                    AppGlyphs.delete,
+                                                    color: context
+                                                        .colorScheme
+                                                        .onErrorContainer,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          )
-                                        : null,
-                                    confirmDismiss: (direction) async {
-                                      if (direction ==
-                                          DismissDirection.startToEnd) {
-                                        unawaited(_test([node]));
-                                      } else {
-                                        await _remove([node]);
-                                      }
-                                      return false;
-                                    },
-                                    child: menu,
-                                  );
-                                },
-                              );
-                            },
-                          ),
+                                            )
+                                          : null,
+                                      confirmDismiss: (direction) async {
+                                        if (direction ==
+                                            DismissDirection.startToEnd) {
+                                          unawaited(_test([node]));
+                                        } else {
+                                          await _remove([node]);
+                                        }
+                                        return false;
+                                      },
+                                      child: menu,
+                                    );
+                                  },
+                                );
+                              },
+                            );
+                          },
                         ),
-                      if (shown.length < nodes.length || _showAll)
-                        TextButton(
-                          onPressed: () => setState(() => _showAll = !_showAll),
-                          child: Text(
-                            _showAll ? l10n.showLess : l10n.configShowAll,
-                          ),
+                      ),
+                    if (canShowLess)
+                      TextButton(
+                        onPressed: () => setState(() => _showAll = !_showAll),
+                        child: Text(
+                          _showAll ? l10n.showLess : l10n.configShowAll,
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
+    return ClipRSuperellipse(borderRadius: AppRadius.xl, child: card);
   }
+}
+
+final _flagInConfigName = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true);
+
+String? _flagCountryIn(String name) {
+  final emoji = _flagInConfigName.firstMatch(name)?.group(0);
+  if (emoji == null) return null;
+  return String.fromCharCodes(emoji.runes.map((rune) => rune - 0x1F1E6 + 65));
+}
+
+(int, int)? _configFlagColors(String? country) => switch (country) {
+  'DE' => (0xFFD00000, 0xFFFFCE00),
+  'IR' => (0xFF239F40, 0xFFDA0000),
+  'BR' => (0xFF009739, 0xFFFFDF00),
+  'IN' => (0xFFFF9933, 0xFF138808),
+  'UA' => (0xFF0057B7, 0xFFFFD700),
+  'SE' => (0xFF006AA7, 0xFFFECC00),
+  'ES' => (0xFFAA151B, 0xFFF1BF00),
+  'IT' => (0xFF009246, 0xFFCE2B37),
+  'US' ||
+  'GB' ||
+  'AU' ||
+  'FR' ||
+  'NL' ||
+  'RU' ||
+  'CZ' => (0xFFBD1832, 0xFF25498A),
+  'FI' || 'GR' || 'IL' => (0xFF184B9A, 0xFFE2ECFF),
+  'TR' ||
+  'PL' ||
+  'CA' ||
+  'JP' ||
+  'CH' ||
+  'AT' ||
+  'SG' ||
+  'HK' => (0xFFCE2435, 0xFFFFE7EC),
+  _ => null,
+};
+
+Widget _flagRowFill(BuildContext context, (int, int) flag, Widget child) {
+  final base = context.raisedSurfaceLevel.colorOf(context.colorScheme);
+  return DecoratedBox(
+    decoration: ShapeDecoration(
+      shape: AppShape.all(AppCorner.md),
+      gradient: LinearGradient(
+        begin: AlignmentDirectional.centerStart,
+        end: AlignmentDirectional.centerEnd,
+        colors: [
+          Color.alphaBlend(Color(flag.$1).withValues(alpha: 0.16), base),
+          Color.alphaBlend(Color(flag.$2).withValues(alpha: 0.11), base),
+          base,
+        ],
+      ),
+    ),
+    child: child,
+  );
 }
 
 class _ConfigNodeForm extends StatefulWidget {

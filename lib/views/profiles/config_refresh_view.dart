@@ -12,20 +12,12 @@ import 'package:ubique/state.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/widgets/widgets.dart';
 
-Future<void> showConfigRefresh(BuildContext context) async {
-  await dialogs.showCommonDialog<void>(
-    context: context,
-    dismissible: false,
-    child: const _ConfigRefreshDialog(),
-  );
-}
-
-class _ConfigRefreshDialog extends ConsumerStatefulWidget {
-  const _ConfigRefreshDialog();
+class ConfigRefreshButton extends ConsumerStatefulWidget {
+  const ConfigRefreshButton({super.key});
 
   @override
-  ConsumerState<_ConfigRefreshDialog> createState() =>
-      _ConfigRefreshDialogState();
+  ConsumerState<ConfigRefreshButton> createState() =>
+      _ConfigRefreshButtonState();
 }
 
 enum _RefreshChoice {
@@ -40,7 +32,11 @@ enum _RefreshChoice {
   };
 }
 
-class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
+class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
+  bool _running = false;
+  Completer<void>? _cancelConfirmation;
+  StateSetter? _dialogUpdate;
+  BuildContext? _dialogContext;
   bool _cancelled = false;
   bool _finished = false;
   bool _applying = false;
@@ -53,18 +49,11 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
   int _defaultTotal = 0;
   int _subscriptionTotal = 0;
   bool _loaded = false;
-  bool _hasSubscriptions = false;
   final _cachedDelays = <String, int?>{};
   final _delays = <String, int?>{};
   final _errors = <String>[];
   List<ConfigNode> _before = [];
   List<ConfigNode> _after = [];
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(Future.microtask(_run));
-  }
 
   @override
   void dispose() {
@@ -76,7 +65,9 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
   }
 
   void _update(VoidCallback update) {
-    if (mounted) setState(update);
+    if (!mounted) return;
+    setState(update);
+    _dialogUpdate?.call(() {});
   }
 
   Future<void> _discard(List<StagedConfigSource> stages) async {
@@ -87,7 +78,24 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
   }
 
   Future<void> _run() async {
-    if (!mounted) return;
+    if (!mounted || _running) return;
+    setState(() {
+      _running = true;
+      _finished = false;
+      _cancelled = false;
+      _loaded = false;
+      _applying = false;
+      _choices.clear();
+      _cachedDelays.clear();
+      _delays.clear();
+      _errors.clear();
+      _before = [];
+      _after = [];
+      _defaultRemaining = 0;
+      _subscriptionRemaining = 0;
+      _defaultTotal = 0;
+      _subscriptionTotal = 0;
+    });
     final action = _action;
     final l10n = context.appLocalizations;
     try {
@@ -100,21 +108,9 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
       _cachedDelays.addAll(
         ref.read(delayDataSourceProvider)[url] ?? const <String, int>{},
       );
-      final sourceIds = {
-        ...ref.read(configSelectionProvider).sources,
-        for (final node in before.nodes) node.source.id,
-      };
-      final sources = ref
-          .read(profilesProvider)
-          .where(
-            (profile) =>
-                profile.type == ProfileType.url &&
-                sourceIds.contains(profile.id),
-          )
-          .toList();
+      final sources = before.subscriptions;
       _update(() {
         _loaded = true;
-        _hasSubscriptions = sources.isNotEmpty;
         _defaultRemaining = _before
             .where((node) => node.source.type != ProfileType.url)
             .length;
@@ -152,7 +148,6 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
         _subscriptionRemaining = _after.length - _defaultRemaining;
         _defaultTotal = _defaultRemaining;
         _subscriptionTotal = _subscriptionRemaining;
-        _hasSubscriptions = _hasSubscriptions || _subscriptionTotal > 0;
       });
       if (!_cancelled) {
         await action.probeConfigNodes(
@@ -173,12 +168,38 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
     } catch (error) {
       _errors.add(userFacingErrorMessage(error, l10n));
     } finally {
+      await _cancelConfirmation?.future;
       _update(() => _finished = true);
+      if (mounted) {
+        if (!_cancelled &&
+            _errors.isEmpty &&
+            _defaultRemaining + _subscriptionRemaining == 0) {
+          await Future<void>.delayed(context.motionDuration(commonDuration));
+        }
+        if (mounted) {
+          await dialogs.showCommonDialog<void>(
+            context: context,
+            dismissible: false,
+            child: StatefulBuilder(
+              builder: (context, update) {
+                _dialogContext = context;
+                _dialogUpdate = update;
+                return _buildReview(context);
+              },
+            ),
+          );
+        }
+        _dialogUpdate = null;
+        _dialogContext = null;
+        await _discard(_stages.toList());
+        _stages.clear();
+        _update(() => _running = false);
+      }
     }
   }
 
   Future<void> _apply() async {
-    setState(() => _applying = true);
+    _update(() => _applying = true);
     final oldIds = _before.map((node) => node.id).toSet();
     final proposedIds = _after.map((node) => node.id).toSet();
     final chosen = ref.read(configSelectionProvider).node;
@@ -210,25 +231,33 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
     if (!mounted) return;
     if (saved == true) {
       _stages.clear();
-      Navigator.of(context).pop();
+      final dialogContext = _dialogContext;
+      if (dialogContext != null) Navigator.of(dialogContext).pop();
     } else {
-      setState(() => _applying = false);
+      _update(() => _applying = false);
     }
   }
 
   Future<void> _requestCancel() async {
-    final confirmed = await dialogs.showMessage(
-      context: context,
-      message: TextSpan(
-        text: context.appLocalizations.configRefreshCancelConfirm,
-      ),
-      confirmText: context.appLocalizations.confirm,
-    );
-    if (confirmed == true && mounted) setState(() => _cancelled = true);
+    if (_cancelConfirmation != null) return;
+    final pending = Completer<void>();
+    _cancelConfirmation = pending;
+    try {
+      final confirmed = await dialogs.showMessage(
+        context: context,
+        message: TextSpan(
+          text: context.appLocalizations.configRefreshCancelConfirm,
+        ),
+        confirmText: context.appLocalizations.confirm,
+      );
+      if (confirmed == true && mounted) setState(() => _cancelled = true);
+    } finally {
+      _cancelConfirmation = null;
+      pending.complete();
+    }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildReview(BuildContext context) {
     final l10n = context.appLocalizations;
     final oldIds = _finished
         ? _before.map((node) => node.id).toSet()
@@ -299,57 +328,31 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!_finished) ...[
-              if (!_loaded)
-                const ActivityIndicator(size: 24)
-              else
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _RefreshCounter(
-                      remaining: _defaultRemaining,
-                      total: _defaultTotal,
-                      color: context.colorScheme.primary,
-                    ),
-                    if (_hasSubscriptions) ...[
-                      const SizedBox(width: 24),
-                      _RefreshCounter(
-                        remaining: _subscriptionRemaining,
-                        total: _subscriptionTotal,
-                        color: context.colorScheme.success,
-                      ),
-                    ],
-                  ],
-                ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.configRefreshProgress(
-                  _defaultRemaining,
-                  _subscriptionRemaining,
-                ),
-              ),
-            ],
             if (_finished) ...[
               if (succeeded)
                 GlyphIcon(
                   AppGlyphs.checkCircle,
                   color: context.colorScheme.success,
                 ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '${l10n.configRefreshAdded}: $added',
-                    style: TextStyle(color: context.colorScheme.success),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    '${l10n.configRefreshRemoved}: $removed',
-                    style: TextStyle(color: context.colorScheme.error),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
+              if (added > 0 || removed > 0) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 16,
+                  children: [
+                    if (added > 0)
+                      Text(
+                        '${l10n.configRefreshAdded}: $added',
+                        style: TextStyle(color: context.colorScheme.success),
+                      ),
+                    if (removed > 0)
+                      Text(
+                        '${l10n.configRefreshRemoved}: $removed',
+                        style: TextStyle(color: context.colorScheme.error),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
             ],
             if (_finished && (rows.isNotEmpty || _errors.isNotEmpty))
               SizedBox(
@@ -358,6 +361,7 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
                   (rows.length + _errors.length) * 56.0,
                 ),
                 child: ListView.builder(
+                  padding: EdgeInsets.zero,
                   itemCount: rows.length + _errors.length,
                   itemBuilder: (context, index) {
                     if (index >= rows.length) {
@@ -376,7 +380,7 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
                     return DecorationListItem(
                       onPressed: _applying
                           ? null
-                          : () => setState(() {
+                          : () => _update(() {
                               final choices = _RefreshChoice.values;
                               _choices[node.id] =
                                   choices[(choice.index + 1) % choices.length];
@@ -413,6 +417,67 @@ class _ConfigRefreshDialogState extends ConsumerState<_ConfigRefreshDialog> {
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final success =
+        _finished &&
+        !_cancelled &&
+        _errors.isEmpty &&
+        _defaultRemaining + _subscriptionRemaining == 0;
+    final showDefault = _defaultRemaining > 0;
+    final showSubscription = _subscriptionRemaining > 0;
+    final split = showDefault && showSubscription;
+    return IconButton(
+      tooltip: context.appLocalizations.configRefresh,
+      onPressed: _running ? (_finished ? null : _requestCancel) : _run,
+      icon: AnimatedSwitcher(
+        duration: context.motionDuration(commonDuration),
+        transitionBuilder: (child, animation) => ScaleTransition(
+          scale: animation,
+          child: FadeTransition(opacity: animation, child: child),
+        ),
+        child: !_running
+            ? const GlyphIcon(AppGlyphs.bolt, key: ValueKey('idle'))
+            : success
+            ? GlyphIcon(
+                AppGlyphs.checkCircle,
+                key: const ValueKey('complete'),
+                color: context.colorScheme.success,
+              )
+            : !_loaded || (!showDefault && !showSubscription)
+            ? const ActivityIndicator(key: ValueKey('loading'), size: 22)
+            : SizedBox(
+                key: const ValueKey('progress'),
+                width: split ? 38 : 24,
+                height: 24,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (showDefault)
+                      Positioned(
+                        left: 0,
+                        child: _RefreshCounter(
+                          remaining: _defaultRemaining,
+                          total: _defaultTotal,
+                          color: context.colorScheme.primary,
+                        ),
+                      ),
+                    if (showSubscription)
+                      Positioned(
+                        right: 0,
+                        child: _RefreshCounter(
+                          remaining: _subscriptionRemaining,
+                          total: _subscriptionTotal,
+                          color: context.colorScheme.success,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
 }
 
 class _RefreshCounter extends StatelessWidget {
@@ -431,13 +496,13 @@ class _RefreshCounter extends StatelessWidget {
     tween: Tween(end: total == 0 ? 1 : (total - remaining) / total),
     duration: context.motionDuration(commonDuration),
     builder: (context, progress, child) => SizedBox.square(
-      dimension: 64,
+      dimension: 24,
       child: CustomPaint(
         painter: _RefreshRingPainter(progress: progress, color: color),
         child: Center(child: child),
       ),
     ),
-    child: Text('$remaining', style: AppTextStyle.headline.of(context)),
+    child: Text('$remaining', style: AppTextStyle.caption2.of(context)),
   );
 }
 
@@ -449,10 +514,10 @@ class _RefreshRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(3);
+    final rect = (Offset.zero & size).deflate(1.5);
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
+      ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
       ..color = color.withValues(alpha: .2);
     canvas.drawOval(rect, paint);

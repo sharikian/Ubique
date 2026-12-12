@@ -37,7 +37,14 @@ bool _standaloneConfig(Map<String, dynamic> definition) =>
     );
 
 extension ConfigPoolAction on ProfilesAction {
-  Future<({List<ConfigNode> nodes, Set<int> local, Set<int> managed})>
+  Future<
+    ({
+      List<ConfigNode> nodes,
+      Set<int> local,
+      Set<int> managed,
+      List<Profile> subscriptions,
+    })
+  >
   readConfigPool({
     Map<int, Profile> replacements = const {},
     bool includeExcluded = false,
@@ -53,6 +60,7 @@ extension ConfigPoolAction on ProfilesAction {
     };
     final local = <int>{};
     final nodes = <String, ConfigNode>{};
+    final subscriptions = <Profile>[];
     for (final profile in _configRef.read(profilesProvider)) {
       if (profile.id == selection.poolId ||
           profile.type == ProfileType.custom) {
@@ -65,6 +73,7 @@ extension ConfigPoolAction on ProfilesAction {
           (profile.type != ProfileType.file || profile.scriptId != null)) {
         continue;
       }
+      if (profile.type == ProfileType.url) subscriptions.add(profile);
       final file = await (replacements[profile.id] ?? profile).file;
       final Object? raw;
       try {
@@ -109,7 +118,12 @@ extension ConfigPoolAction on ProfilesAction {
         );
       }
     }
-    return (nodes: nodes.values.toList(), local: local, managed: managed);
+    return (
+      nodes: nodes.values.toList(),
+      local: local,
+      managed: managed,
+      subscriptions: subscriptions,
+    );
   }
 
   Future<StagedConfigSource> stageConfigSource(Profile source) async {
@@ -202,7 +216,7 @@ extension ConfigPoolAction on ProfilesAction {
           .setNodeInclusions(inclusions);
     }
     if (stages.isNotEmpty || inclusions.isNotEmpty) {
-      await refreshActiveConfigPool();
+      await refreshActiveConfigPool(stopIfUnavailable: true);
     }
   }
 
@@ -542,11 +556,13 @@ extension ConfigPoolAction on ProfilesAction {
 
   Future<void> removePoolNodes(Set<String> ids, {bool all = false}) async {
     final pool = await readConfigPool();
+    var changed = false;
     for (final sourceId in pool.local) {
       final source = _configRef.read(profilesProvider).getProfile(sourceId);
       if (source == null) continue;
       if (all) {
         await deleteProfile(sourceId);
+        changed = true;
         continue;
       }
       final definitions = await _localDefinitions(source);
@@ -560,8 +576,14 @@ extension ConfigPoolAction on ProfilesAction {
       } else {
         await _savePoolImport(source, keep);
       }
+      changed = true;
     }
-    await refreshActiveConfigPool();
+    if (!changed) return;
+    final selection = _configRef.read(configSelectionProvider);
+    if (selection.manual && ids.contains(selection.node)) {
+      await _configRef.read(configSelectionProvider.notifier).setManual(false);
+    }
+    await refreshActiveConfigPool(stopIfUnavailable: true);
   }
 
   Future<List<Map<String, dynamic>>?> _localDefinitions(Profile profile) async {
@@ -613,7 +635,13 @@ extension ConfigPoolAction on ProfilesAction {
     }
     definitions[index] = definition;
     await _savePoolImport(source, definitions);
-    await refreshActiveConfigPool();
+    final selection = _configRef.read(configSelectionProvider);
+    if (selection.manual && selection.node == node.id) {
+      await _configRef
+          .read(configSelectionProvider.notifier)
+          .setNode(_configNodeId(definition));
+    }
+    await refreshActiveConfigPool(stopIfUnavailable: true);
   }
 
   Future<void> retryConfigApp(String package, String previous) async {

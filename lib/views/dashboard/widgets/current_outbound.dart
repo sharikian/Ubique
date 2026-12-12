@@ -16,6 +16,7 @@ import 'package:ubique/views/access.dart';
 import 'package:ubique/views/dashboard/layout.dart';
 import 'package:ubique/views/dashboard/style.dart';
 import 'package:ubique/views/profiles/config_pool_view.dart';
+import 'package:ubique/widgets/lan_endpoint.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -236,9 +237,7 @@ class _MobileStatusControls extends ConsumerWidget {
     final allowLan = ref.watch(
       patchClashConfigProvider.select((state) => state.allowLan),
     );
-    void change(bool value) => ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(allowLan: value));
+    Future<void> change(bool value) => changeLanAccess(context, ref, value);
     final manual = ref.watch(
       configSelectionProvider.select((state) => state.manual),
     );
