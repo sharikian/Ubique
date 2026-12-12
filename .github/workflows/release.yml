@@ -12,12 +12,21 @@ on:
         description: Create the tag and publish a GitHub Release
         default: true
         type: boolean
+      release_kind:
+        description: Semantic version change for a published release
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag }}-${{ inputs.publish_release }}
+  group: ${{ inputs.publish_release && 'release-publish' || format('build-{0}', inputs.tag) }}
   cancel-in-progress: false
 
 env:
@@ -27,17 +36,60 @@ env:
 jobs:
   preflight:
     runs-on: ubuntu-24.04
+    outputs:
+      build_sha: ${{ steps.version.outputs.build_sha }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate version
+        id: version
         env:
           TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish_release }}
+          RELEASE_KIND: ${{ inputs.release_kind }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+([+-][0-9A-Za-z.-]+)?$ ]]
-          if [[ "$PUBLISH" == true ]]; then test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"; fi
+          existing=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [[ "$PUBLISH" == true ]]; then
+            test -z "$existing"
+          elif [[ -n "$existing" ]]; then
+            git fetch --no-tags origin "refs/tags/$TAG"
+            git checkout --detach FETCH_HEAD
+          fi
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
           test "$TAG" = "v$version"
+          echo "build_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$PUBLISH" == true ]]; then
+            previous=$(gh release view --json tagName --jq .tagName)
+            gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$previous" --jq .content | base64 --decode > "$RUNNER_TEMP/previous-pubspec.yaml"
+            python3 - "$previous" "$TAG" "$RELEASE_KIND" "$RUNNER_TEMP/previous-pubspec.yaml" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          previous, tag, kind, previous_file = sys.argv[1:]
+          pattern = r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+          old = re.fullmatch(pattern, previous)
+          new = re.fullmatch(pattern, tag)
+          if not old or not new:
+              sys.exit('Published releases must use stable MAJOR.MINOR.PATCH tags')
+          major, minor, patch = map(int, old.groups())
+          expected = {'major': (major + 1, 0, 0), 'minor': (major, minor + 1, 0), 'patch': (major, minor, patch + 1)}
+          if kind not in expected or tuple(map(int, new.groups())) != expected[kind]:
+              sys.exit(f'{tag} is not the requested {kind} bump from {previous}')
+          def build_code(path):
+              match = re.search(r'^version:\s*[^+\s]+\+(\d+)\s*$', Path(path).read_text(), re.MULTILINE)
+              if not match:
+                  sys.exit(f'Missing numeric build code in {path}')
+              return int(match.group(1))
+          old_code = build_code(previous_file)
+          new_code = build_code('pubspec.yaml')
+          # Flutter 3.50 adds up to 2000 to the ARM split APK version code.
+          if not old_code + 2000 < new_code <= 2099998000:
+              sys.exit(f'Build code {new_code} must exceed the prior ARM split code {old_code + 2000} and leave room below 2100000000')
+          PY
+          fi
 
   build:
     needs: preflight
@@ -61,6 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.preflight.outputs.build_sha }}
           submodules: recursive
       - uses: actions/setup-go@v5
         with:
@@ -165,10 +218,18 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk artifacts/ubique-android-arm64-v8a-recommended.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk artifacts/ubique-android-armeabi-v7a.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           if [[ -z "$signer" ]]; then
             echo "::error::Android SDK apksigner is missing"
             exit 1
           fi
+          if [[ -z "$aapt" ]]; then
+            echo "::error::Android SDK aapt is missing"
+            exit 1
+          fi
+          version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
+          build_code=$(sed -n 's/^version: [^+]*+\([0-9]*\).*/\1/p' pubspec.yaml)
+          [[ "$build_code" =~ ^[0-9]+$ ]]
           release_digest=$(keytool -exportcert -alias "$UBQ_ANDROID_KEY_ALIAS" -keystore android/app/keystore.jks -storepass "$UBQ_ANDROID_STORE_PASSWORD" | sha256sum | awk '{print tolower($1)}')
           if [[ ! "$release_digest" =~ ^[[:xdigit:]]{64}$ ]]; then
             echo "::error::Could not derive the Android release certificate fingerprint"
@@ -179,10 +240,15 @@ jobs:
             echo "Validating Android package: $apk_name"
             unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files"
             case "$apk" in
-              *universal*) abis=(armeabi-v7a arm64-v8a) ;;
-              *arm64-v8a*) abis=(arm64-v8a) ;;
-              *) abis=(armeabi-v7a) ;;
+              *universal*) abis=(armeabi-v7a arm64-v8a); offset=0 ;;
+              *arm64-v8a*) abis=(arm64-v8a); offset=2000 ;;
+              *) abis=(armeabi-v7a); offset=1000 ;;
             esac
+            package_info=$("$aapt" dump badging "$apk" | sed -n '1p')
+            if [[ "$package_info" != *"versionCode='$((build_code + offset))'"* || "$package_info" != *"versionName='$version'"* ]]; then
+              echo "::error::Unexpected version in $apk_name: $package_info"
+              exit 1
+            fi
             for abi in "${abis[@]}"; do
               for lib in libapp.so libflutter.so libclash.so librust_api.so; do
                 if ! grep -Fxq "lib/$abi/$lib" "$RUNNER_TEMP/apk-files"; then

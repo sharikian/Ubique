@@ -7,6 +7,7 @@ one-line form, and its explanation lives in the linked `.agents/` file.
 
 Read these files before making changes:
 
+- [FEATURES.md](FEATURES.md): requested product goals and acceptance backlog.
 - [.agents/project.md](.agents/project.md): project overview, versions, and build dependencies.
 - [.agents/commands.md](.agents/commands.md): build, development, code generation, and test commands.
 - [.agents/rules.md](.agents/rules.md): lint, testing, generated-code, and workflow rules.
@@ -43,6 +44,8 @@ Read these only when the task touches their area:
 - Desktop Core process convergence belongs to `lib/core/desktop/` and Android service intent arbitration to
   `ServiceState`; UI and providers request transitions, never own them. Keep start/stop/restart latest-intent-safe.
   See Lifecycle Rules in [rules.md](.agents/rules.md).
+- Release versions use SemVer: MAJOR for incompatible scope, MINOR for backward-compatible features, PATCH for fixes;
+  build codes increase monotonically, independently of release retries and snapshots.
 - Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as
   regular commits. See Commit Messages in [rules.md](.agents/rules.md).
 - Never write machine-local identifiers into the repository: the home directory or user name, an absolute checkout
