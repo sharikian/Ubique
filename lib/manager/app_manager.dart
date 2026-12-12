@@ -68,6 +68,9 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref.read(setupActionProvider.notifier).syncSuspend();
       }
     });
+    ref.listenManual(isStartProvider, (prev, next) {
+      if (next && prev != true) control.retryOnConnection();
+    });
     if (system.isMacOS && !safeModeBuild) {
       unawaited(restoreLegacySystemDns());
     }
@@ -135,9 +138,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       }
       if (changed && mounted) {
         await globalState.safeRun(
-          () => action.refreshActiveConfigPool(
-            stopIfUnavailable: retiredSource,
-          ),
+          () =>
+              action.refreshActiveConfigPool(stopIfUnavailable: retiredSource),
           silence: true,
         );
       }

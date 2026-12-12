@@ -42,7 +42,13 @@ void main() {
         await FlClashHttpOverrides.trustCoreRoots();
         HttpOverrides.global = FlClashHttpOverrides(container);
         request.attach(container.read);
-        unawaited(control.start(globalState.packageInfo.version));
+        unawaited(
+          control.start(
+            globalState.packageInfo.version,
+            findProxy: (uri) =>
+                FlClashHttpOverrides.findProxyFor(container, uri),
+          ),
+        );
         runApp(
           UncontrolledProviderScope(
             container: container,
