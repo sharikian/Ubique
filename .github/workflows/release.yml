@@ -194,11 +194,13 @@ jobs:
           grep -q '^distributionUrl=.*services\.gradle\.org/distributions/' "$wrapper"
       - name: Build ARM64 Android debug APK
         if: matrix.platform == 'android' && inputs.debug_apk
+        id: android_debug
+        continue-on-error: true
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: flutter build apk --debug --no-pub --dart-define-from-file=control-client.json --target-platform android-arm64 -Pdisable-abi-filtering=true
+        run: bash .github/scripts/build-android-apk.sh --debug --target-platform android-arm64
       - uses: actions/upload-artifact@v4
-        if: matrix.platform == 'android' && inputs.debug_apk
+        if: steps.android_debug.outcome == 'success'
         with:
           name: debug-android-arm64
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -213,24 +215,10 @@ jobs:
           UBQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           : "${UBQ_ANDROID_STORE_PASSWORD:?}" "${UBQ_ANDROID_KEY_PASSWORD:?}" "${UBQ_ANDROID_KEY_ALIAS:?}"
-          build_apk() {
-            local build_log="$RUNNER_TEMP/android-build.log" retry_delay=60
-            for attempt in 1 2 3 4; do
-              if flutter build apk --release --no-pub --dart-define-from-file=control-client.json --target-platform android-arm,android-arm64 -Pdisable-abi-filtering=true "$@" 2>&1 | tee "$build_log"; then
-                return 0
-              fi
-              if [[ "$attempt" -eq 4 ]] || ! grep -qiE 'status code 429|Too Many Requests' "$build_log"; then
-                return 1
-              fi
-              echo "Maven or Gradle returned HTTP 429. Retrying in ${retry_delay}s."
-              sleep "$retry_delay"
-              retry_delay=$((retry_delay * 2))
-            done
-          }
           mkdir -p artifacts
-          build_apk
+          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/ubique-android-arm-universal.apk
-          build_apk --split-per-abi
+          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64 --split-per-abi
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk artifacts/ubique-android-arm64-v8a-recommended.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk artifacts/ubique-android-armeabi-v7a.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)

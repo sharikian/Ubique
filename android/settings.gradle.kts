@@ -10,6 +10,14 @@ pluginManagement {
 
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "org.jetbrains.kotlin.android") {
+                requested.version?.let { useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:$it") }
+            }
+        }
+    }
+
     repositories {
         if (System.getenv("GITHUB_ACTIONS") != "true") {
             maven { url = uri("https://maven.myket.ir/") }
