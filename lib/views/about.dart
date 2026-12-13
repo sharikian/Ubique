@@ -211,16 +211,8 @@ class AboutView extends ConsumerWidget {
                       subtitle: Text(
                         _text(
                           context,
-                          !control.consent
-                              ? 'Share anonymous install and ad events, plus sanitized crash reports, after consent.'
-                              : control.registrationConfirmed
-                              ? 'Anonymous installation confirmed today.'
-                              : 'Registration pending. Sync to try again.',
-                          !control.consent
-                              ? 'پس از رضایت، شناسهٔ تصادفی نصب، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا ارسال می‌شود.'
-                              : control.registrationConfirmed
-                              ? 'ثبت ناشناس نصب امروز تأیید شد.'
-                              : 'ثبت نصب در انتظار است. برای تلاش دوباره همگام‌سازی کنید.',
+                          'Send VPN session totals, ad events, and sanitized crash reports.',
+                          'خلاصهٔ مصرف اتصال، رویدادهای تبلیغ و گزارش پاک‌سازی‌شدهٔ خطا را ارسال می‌کند.',
                         ),
                       ),
                       trailing: Switch(
@@ -229,7 +221,27 @@ class AboutView extends ConsumerWidget {
                             unawaited(control.setConsent(value)),
                       ),
                     ),
-                  if (manifest != null)
+                  if (control.canChooseConsent)
+                    ListItem(
+                      title: Text(
+                        _text(
+                          context,
+                          'Installation registration',
+                          'ثبت نصب برنامه',
+                        ),
+                      ),
+                      subtitle: Text(
+                        control.registrationConfirmed
+                            ? _text(context, 'Registered', 'ثبت شده')
+                            : _text(
+                                context,
+                                'Pending · Tap to sync',
+                                'در انتظار · برای همگام‌سازی بزنید',
+                              ),
+                      ),
+                      onTap: () => unawaited(control.refresh()),
+                    ),
+                  if (control.canChooseConsent)
                     ListItem(
                       title: Text(
                         _text(

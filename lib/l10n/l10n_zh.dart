@@ -1248,8 +1248,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get disclaimerPrivacyTitle => '数据收集与隐私';
 
   @override
-  String get disclaimerPrivacyContent =>
-      '本软件不会收集或上传你的订阅地址、节点信息、配置内容、访问的网站、连接记录、流量内容和日志，这些数据仅保存在你的设备本地，开发者无法获取。\n\n本软件只会在你使用相应功能时访问外部网络，例如更新订阅时访问你提供的订阅地址、检查更新时访问 GitHub。\n\n本软件在所有平台上均未集成任何数据统计或崩溃上报服务。';
+  String get disclaimerPrivacyContent => '你将计入本应用的用户统计，并收到我们更新的配置。';
 
   @override
   String get disclaimerLicenseTitle => '开源协议';

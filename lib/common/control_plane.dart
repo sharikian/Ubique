@@ -15,7 +15,7 @@ const _cache = 'control.manifest';
 const _nextFetch = 'control.nextFetch';
 const _consent = 'control.telemetryConsent';
 const _managedConsent = 'control.managedSubscriptionsConsent';
-const _joined = 'control.joinAcknowledged';
+const _joined = 'control.presenceAcknowledgedAt';
 const _lastSync = 'control.lastSync';
 const _installIdKey = 'control.installId';
 const _etagKey = 'control.manifestEtag';
@@ -278,7 +278,7 @@ class ControlPlane extends ChangeNotifier {
   SharedPreferences? _preferences;
   ControlManifest? _manifest;
   bool _started = false;
-  bool _appOpenReported = false;
+  bool _policyAccepted = false;
   bool _sending = false;
   bool _refreshing = false;
   bool _registering = false;
@@ -294,12 +294,15 @@ class ControlPlane extends ChangeNotifier {
   String Function(Uri)? _findProxy;
   bool _retryAfterRoute = false;
   bool _retryJoinAfterRoute = false;
+  DateTime? _presenceRetryAt;
+  DateTime? _lastRouteRetryAt;
+  DateTime? _lastSessionFlush;
 
   ControlManifest? get manifest => _manifest;
-  bool get consent => _preferences?.getBool(_consent) ?? false;
+  bool get consent => _preferences?.getBool(_consent) ?? true;
   bool get canChooseConsent => _preferences != null;
   bool get registrationConfirmed =>
-      consent && _preferences?.getString(_joined) == _joinStamp();
+      _policyAccepted && _preferences?.getInt(_joined) != null;
   bool get refreshing => _refreshing;
   DateTime? get lastSync {
     final value = _preferences?.getInt(_lastSync);
@@ -309,7 +312,7 @@ class ControlPlane extends ChangeNotifier {
   Future<bool> refresh() async {
     if (_preferences == null || _refreshing) return false;
     await _refresh();
-    unawaited(_registerJoin());
+    unawaited(_registerJoin(routeChanged: true));
     return _failedRefreshes == 0;
   }
 
@@ -325,14 +328,30 @@ class ControlPlane extends ChangeNotifier {
     if (_registering) {
       _retryJoinAfterRoute = true;
     } else {
-      unawaited(_registerJoin());
+      unawaited(_registerJoin(routeChanged: true));
     }
   }
 
-  bool get managedConsent => _preferences?.getBool(_managedConsent) ?? false;
+  void acceptPolicy() {
+    if (_policyAccepted) return;
+    _policyAccepted = true;
+    notifyListeners();
+    unawaited(_registerJoin());
+  }
+
+  bool get managedConsent =>
+      _policyAccepted && (_preferences?.getBool(_managedConsent) ?? true);
   bool get _enabled => _publicKey.isNotEmpty && _aesKey.isNotEmpty;
   bool get _canSend =>
-      consent && _manifest?.monitoring == true && _installId != null;
+      _policyAccepted &&
+      consent &&
+      _manifest?.monitoring == true &&
+      _installId != null;
+  bool get canRecordSession =>
+      _policyAccepted &&
+      consent &&
+      _preferences != null &&
+      _manifest?.monitoring != false;
 
   Future<void> start(String version, {String Function(Uri)? findProxy}) async {
     if (_started ||
@@ -381,7 +400,6 @@ class ControlPlane extends ChangeNotifier {
       }
       _scheduleCampaigns();
       notifyListeners();
-      _reportAppOpen();
       unawaited(_registerJoin());
       _eventsTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         unawaited(_flush());
@@ -421,7 +439,6 @@ class ControlPlane extends ChangeNotifier {
       );
       if (response.statusCode == HttpStatus.notModified) {
         _failedRefreshes = 0;
-        _reportAppOpen();
         delay = _syncDelay(syncMinutes);
       } else {
         final next = await _decode(response.body);
@@ -438,10 +455,9 @@ class ControlPlane extends ChangeNotifier {
         if (previous?.revision != next.revision) {
           _manifest = next;
           _scheduleCampaigns();
-          if (!_canSend) await _discardQueuedEvents();
+          if (!consent || !next.monitoring) await _discardQueuedEvents();
           notifyListeners();
         }
-        _reportAppOpen();
         _failedRefreshes = 0;
         delay = _syncDelay(next.syncIntervalMinutes);
       }
@@ -558,7 +574,12 @@ class ControlPlane extends ChangeNotifier {
   }) async {
     final client = _ControlHttp().createHttpClient(null)
       ..connectionTimeout = const Duration(seconds: 8);
-    if (_findProxy case final findProxy?) client.findProxy = findProxy;
+    if (_findProxy case final findProxy?) {
+      client.findProxy = (uri) {
+        final route = findProxy(uri);
+        return route.startsWith('PROXY ') ? '$route; DIRECT' : route;
+      };
+    }
     try {
       final uri = Uri.parse('$_baseUrl$path');
       final request = await client
@@ -610,50 +631,51 @@ class ControlPlane extends ChangeNotifier {
       _crashes.clear();
     }
     notifyListeners();
-    _reportAppOpen();
-    if (value) unawaited(_registerJoin());
+    if (value) unawaited(_flush());
   }
 
-  String _joinStamp() {
-    final day = DateTime.now().toUtc().add(
-      const Duration(hours: 3, minutes: 30),
-    );
-    return '$_version:${day.year}-${day.month}-${day.day}';
-  }
-
-  Future<void> _registerJoin() async {
+  Future<void> _registerJoin({bool routeChanged = false}) async {
     final preferences = _preferences;
-    final stamp = _joinStamp();
-    if (!consent ||
+    final now = DateTime.now();
+    final previous = preferences?.getInt(_joined);
+    if (!_policyAccepted ||
         _installId == null ||
         preferences == null ||
         _registering ||
-        preferences.getString(_joined) == stamp)
+        (previous != null &&
+            now.difference(DateTime.fromMillisecondsSinceEpoch(previous)) <
+                const Duration(days: 3))) {
       return;
+    }
+    if (routeChanged) {
+      final last = _lastRouteRetryAt;
+      if (last != null && now.difference(last) < const Duration(minutes: 5))
+        return;
+      _lastRouteRetryAt = now;
+    } else if (_presenceRetryAt?.isAfter(now) == true) {
+      return;
+    }
     _registering = true;
     try {
       await _request(
-        '/api/join',
+        '/api/presence',
         data: {
-          'consent': true,
-          'batch': _uuid().replaceAll('-', ''),
+          'policyAccepted': true,
           'installId': _installId,
           'version': _version,
           'platform': Platform.operatingSystem,
-          'events': [
-            {'name': 'appOpen'},
-          ],
         },
       );
-      await preferences.setString(_joined, stamp);
+      await preferences.setInt(_joined, now.millisecondsSinceEpoch);
+      _presenceRetryAt = null;
       notifyListeners();
     } on Object {
-      // Retry on the next timer or app launch.
+      _presenceRetryAt = now.add(const Duration(minutes: 15));
     } finally {
       _registering = false;
       if (_retryJoinAfterRoute) {
         _retryJoinAfterRoute = false;
-        unawaited(_registerJoin());
+        unawaited(_registerJoin(routeChanged: true));
       }
     }
   }
@@ -663,10 +685,27 @@ class ControlPlane extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _reportAppOpen() {
-    if (!_appOpenReported && _canSend) {
-      _appOpenReported = true;
-      _add({'name': 'appOpen'});
+  void recordVpnSession({
+    required int seconds,
+    required int upload,
+    required int download,
+    int? delay,
+  }) {
+    if (!canRecordSession || seconds <= 0) return;
+    final now = DateTime.now();
+    _add({
+      'name': 'vpnSession',
+      'id': _uuid(),
+      'durationSeconds': seconds.clamp(1, 2678400),
+      'endedAt': now.millisecondsSinceEpoch,
+      'uploadBytes': upload.clamp(0, 1 << 50),
+      'downloadBytes': download.clamp(0, 1 << 50),
+      if (delay != null && delay > 0) 'delayMs': delay.clamp(1, 30000),
+    }, session: true);
+    final last = _lastSessionFlush;
+    if (last == null || now.difference(last) >= const Duration(minutes: 1)) {
+      _lastSessionFlush = now;
+      unawaited(_flush());
     }
   }
 
@@ -699,14 +738,9 @@ class ControlPlane extends ChangeNotifier {
     });
   }
 
-  void _add(Map<String, Object?> event) {
-    if (!_canSend || _events.length >= 50) return;
-    if (_pendingBatchId == null) {
-      _pendingBatchId = _uuid().replaceAll('-', '');
-      _pendingBatchCount = 0;
-    }
+  void _add(Map<String, Object?> event, {bool session = false}) {
+    if ((!session && !_canSend) || _events.length >= 50) return;
     _events.add(event);
-    if (!_sending) _pendingBatchCount++;
     unawaited(_persistQueue());
   }
 
@@ -722,7 +756,11 @@ class ControlPlane extends ChangeNotifier {
         await preferences.remove(_batchCountKey);
       } else {
         await preferences.setString(_eventsKey, events);
-        if (batch != null) await preferences.setString(_batchKey, batch);
+        if (batch == null) {
+          await preferences.remove(_batchKey);
+        } else {
+          await preferences.setString(_batchKey, batch);
+        }
         await preferences.setInt(_batchCountKey, _pendingBatchCount);
       }
     });
@@ -742,7 +780,9 @@ class ControlPlane extends ChangeNotifier {
     try {
       await _queueWrite;
       if (_events.isEmpty) return;
-      if (_pendingBatchCount <= 0) _pendingBatchCount = _events.length;
+      if (_pendingBatchCount <= 0 || _pendingBatchCount > _events.length) {
+        _pendingBatchCount = _events.length.clamp(1, 20);
+      }
       final events = List<Map<String, Object?>>.of(
         _events.take(_pendingBatchCount),
       );
@@ -762,11 +802,12 @@ class ControlPlane extends ChangeNotifier {
       );
       if (!_canSend) {
         await _discardQueuedEvents();
-      } else if (response.statusCode == HttpStatus.noContent ||
-          response.statusCode == HttpStatus.ok) {
-        _events.removeRange(0, _pendingBatchCount);
-        _pendingBatchCount = _events.length;
-        _pendingBatchId = _events.isEmpty ? null : _uuid().replaceAll('-', '');
+      } else if (_pendingBatchId == batch &&
+          (response.statusCode == HttpStatus.noContent ||
+              response.statusCode == HttpStatus.ok)) {
+        _events.removeRange(0, events.length);
+        _pendingBatchCount = 0;
+        _pendingBatchId = null;
         await _persistQueue();
       }
     } on Object {
@@ -818,7 +859,8 @@ class ControlPlane extends ChangeNotifier {
   }
 
   bool shouldShowNotice(ControlNotice notice, String channel) {
-    if (!notice.enabled ||
+    if (!_policyAccepted ||
+        !notice.enabled ||
         _manifest?.flags['announcements'] == false ||
         !_matchesAudience(notice.audience))
       return false;

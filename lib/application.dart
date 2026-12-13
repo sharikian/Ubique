@@ -81,7 +81,9 @@ class ApplicationState extends ConsumerState<Application>
     control.addListener(_scheduleControlNotices);
     SystemNavigator.setFrameworkHandlesBack(true);
     unawaited(_initializeNotifications());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleControlNotices());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scheduleControlNotices(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (globalState.navigatorKey.currentContext != null) {
         await bootstrap.attach();
@@ -131,11 +133,14 @@ class ApplicationState extends ConsumerState<Application>
             !_announcementsVisible ||
             !control.shouldShowNotice(notice, 'popup'))
           continue;
-        await dialogs.showCommonDialog<void>(
-          dismissible: true,
+        final timed = notice.restrictClose && notice.waitSeconds > 0;
+        final completed = await dialogs.showCommonDialog<bool>(
+          dismissible: !timed,
           child: _ControlAnnouncementDialog(notice: notice),
         );
-        await control.markNoticeShown(notice, 'popup');
+        if (!timed || completed == true) {
+          await control.markNoticeShown(notice, 'popup');
+        }
       }
     } on Object {
       // Control Plane failures must never interrupt the VPN application.
@@ -216,7 +221,9 @@ class ApplicationState extends ConsumerState<Application>
               requestBadgePermission: false,
               requestSoundPermission: false,
             ),
-            linux: LinuxInitializationSettings(defaultActionName: 'Open Ubique'),
+            linux: LinuxInitializationSettings(
+              defaultActionName: 'Open Ubique',
+            ),
             windows: WindowsInitializationSettings(
               appName: 'Ubique',
               appUserModelId: 'dev.sharik.ubique',
@@ -240,7 +247,8 @@ class ApplicationState extends ConsumerState<Application>
   Future<void> _openNotificationLink(String? payload) async {
     try {
       final link = controlHttps(payload);
-      if (link != null) await launchUrl(link, mode: LaunchMode.externalApplication);
+      if (link != null)
+        await launchUrl(link, mode: LaunchMode.externalApplication);
     } on Object {
       // The app remains usable when the external link handler is unavailable.
     }
@@ -254,65 +262,68 @@ class ApplicationState extends ConsumerState<Application>
   }
 
   void _initLink() {
-    linkManager.initAppLinksListen((url) async {
-      unawaited(window?.show());
-      final message = currentAppLocalizations.createProfileFromUrlTip(url);
-      final parts = message.split(url);
-      final res = await dialogs.showMessage(
-        title: currentAppLocalizations.addProfile,
-        message: TextSpan(
-          children: [
-            TextSpan(text: parts.first),
-            TextSpan(
-              text: url,
-              style: TextStyle(
-                color: context.colorScheme.primary,
-                decoration: TextDecoration.underline,
-                decorationColor: context.colorScheme.primary,
+    linkManager.initAppLinksListen(
+      (url) async {
+        unawaited(window?.show());
+        final message = currentAppLocalizations.createProfileFromUrlTip(url);
+        final parts = message.split(url);
+        final res = await dialogs.showMessage(
+          title: currentAppLocalizations.addProfile,
+          message: TextSpan(
+            children: [
+              TextSpan(text: parts.first),
+              TextSpan(
+                text: url,
+                style: TextStyle(
+                  color: context.colorScheme.primary,
+                  decoration: TextDecoration.underline,
+                  decorationColor: context.colorScheme.primary,
+                ),
               ),
-            ),
-            if (parts.length > 1) TextSpan(text: parts.last),
-          ],
-        ),
-      );
-      if (res != true) return;
-      unawaited(
-        ref.read(profilesActionProvider.notifier).addProfileFromLink(url),
-      );
-    }, fileCallBack: (path) async {
-      unawaited(window?.show());
-      final file = File(path);
-      try {
-        if (await file.length() > 64 * 1024 * 1024) {
-          throw const FileSystemException('File is too large');
-        }
-        final bytes = await file.readAsBytes();
-        final currentContext = globalState.navigatorKey.currentContext;
-        if (currentContext == null || !mounted) return;
-        await importProfileFileBytes(
-          currentContext,
-          ref,
-          fileName: path.split(Platform.pathSeparator).last,
-          bytes: bytes,
+              if (parts.length > 1) TextSpan(text: parts.last),
+            ],
+          ),
         );
-      } on Exception {
-        final currentContext = globalState.navigatorKey.currentContext;
-        if (currentContext != null && mounted) {
-          await dialogs.showMessage(
-            context: currentContext,
-            message: TextSpan(
-              text: currentAppLocalizations.importConfigInvalid,
-            ),
+        if (res != true) return;
+        unawaited(
+          ref.read(profilesActionProvider.notifier).addProfileFromLink(url),
+        );
+      },
+      fileCallBack: (path) async {
+        unawaited(window?.show());
+        final file = File(path);
+        try {
+          if (await file.length() > 64 * 1024 * 1024) {
+            throw const FileSystemException('File is too large');
+          }
+          final bytes = await file.readAsBytes();
+          final currentContext = globalState.navigatorKey.currentContext;
+          if (currentContext == null || !mounted) return;
+          await importProfileFileBytes(
+            currentContext,
+            ref,
+            fileName: path.split(Platform.pathSeparator).last,
+            bytes: bytes,
           );
+        } on Exception {
+          final currentContext = globalState.navigatorKey.currentContext;
+          if (currentContext != null && mounted) {
+            await dialogs.showMessage(
+              context: currentContext,
+              message: TextSpan(
+                text: currentAppLocalizations.importConfigInvalid,
+              ),
+            );
+          }
+        } finally {
+          if (system.isAndroid &&
+              file.parent.path.endsWith('/imports') &&
+              file.uri.pathSegments.last.startsWith('ubique-import-')) {
+            await file.safeDelete();
+          }
         }
-      } finally {
-        if (system.isAndroid &&
-            file.parent.path.endsWith('/imports') &&
-            file.uri.pathSegments.last.startsWith('ubique-import-')) {
-          await file.safeDelete();
-        }
-      }
-    });
+      },
+    );
   }
 
   void _autoUpdateProfilesTask() {
@@ -439,34 +450,50 @@ class _ControlAnnouncementDialog extends StatefulWidget {
       _ControlAnnouncementDialogState();
 }
 
-class _ControlAnnouncementDialogState
-    extends State<_ControlAnnouncementDialog> {
+class _ControlAnnouncementDialogState extends State<_ControlAnnouncementDialog>
+    with WidgetsBindingObserver {
   Timer? _timer;
-  DateTime? _closeAt;
+  final _exposure = Stopwatch();
+  Duration get _wait => Duration(
+    seconds: widget.notice.restrictClose ? widget.notice.waitSeconds : 0,
+  );
 
-  bool get _locked =>
-      _closeAt != null && DateTime.now().isBefore(_closeAt!);
+  bool get _locked => _exposure.elapsed < _wait;
 
-  int get _secondsLeft => _locked
-      ? (_closeAt!.difference(DateTime.now()).inMilliseconds / 1000).ceil()
-      : 0;
+  int get _secondsLeft =>
+      _locked ? ((_wait - _exposure.elapsed).inMilliseconds / 1000).ceil() : 0;
 
   @override
   void initState() {
     super.initState();
-    if (widget.notice.restrictClose && widget.notice.waitSeconds > 0) {
-      _closeAt = DateTime.now().add(
-        Duration(seconds: widget.notice.waitSeconds),
-      );
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!_locked) _timer?.cancel();
-        if (mounted) setState(() {});
-      });
+    WidgetsBinding.instance.addObserver(this);
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _resumeCountdown();
+    }
+  }
+
+  void _resumeCountdown() {
+    if (!_locked || _exposure.isRunning) return;
+    _exposure.start();
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!_locked) _timer?.cancel();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _resumeCountdown();
+    } else {
+      _exposure.stop();
+      _timer?.cancel();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -477,7 +504,7 @@ class _ControlAnnouncementDialogState
     final close = persian ? 'بستن' : 'Close';
     final remaining = _secondsLeft;
     return PopScope(
-      canPop: !_locked,
+      canPop: _wait == Duration.zero,
       child: AlertDialog(
         title: widget.notice.title,
         child: Column(
@@ -487,7 +514,9 @@ class _ControlAnnouncementDialogState
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
-                onPressed: _locked ? null : () => Navigator.of(context).pop(),
+                onPressed: _locked
+                    ? null
+                    : () => Navigator.of(context).pop(true),
                 child: const Text('×'),
               ),
             ),
@@ -505,13 +534,12 @@ class _ControlAnnouncementDialogState
         actions: [
           if (widget.notice.link != null)
             TextButton(
-              onPressed: () => unawaited(
-                dialogs.openUrl(widget.notice.link.toString()),
-              ),
+              onPressed: () =>
+                  unawaited(dialogs.openUrl(widget.notice.link.toString())),
               child: Text(persian ? 'باز کردن لینک' : 'Open link'),
             ),
           TextButton(
-            onPressed: _locked ? null : () => Navigator.of(context).pop(),
+            onPressed: _locked ? null : () => Navigator.of(context).pop(true),
             child: Text(_locked ? '$close ($remaining)' : close),
           ),
         ],

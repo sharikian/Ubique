@@ -1302,7 +1302,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get disclaimerPrivacyContent =>
-      'El Software no recopila ni sube tus URL de suscripción, los detalles de los nodos, el contenido de las configuraciones, los sitios web visitados, los registros de conexión, el contenido del tráfico ni los registros. Estos datos permanecen en tu dispositivo y los desarrolladores no tienen acceso a ellos.\n\nEl Software solo accede a la red cuando usas una función que lo necesita, como obtener la URL de suscripción que indicaste al actualizar un perfil o conectarse a GitHub al buscar actualizaciones.\n\nEl Software no incluye ningún servicio de analítica ni de informes de fallos en ninguna plataforma.';
+      'Se te contará como usuario de esta aplicación y recibirás nuestras configuraciones actualizadas.';
 
   @override
   String get disclaimerLicenseTitle => 'Licencia de código abierto';
