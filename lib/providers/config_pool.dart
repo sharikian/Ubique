@@ -13,6 +13,7 @@ class ConfigSelection {
     this.appChoices = const {},
     this.sources = const {},
     this.excludedNodes = const {},
+    this.promotedNodes = const {},
   });
 
   final int? poolId;
@@ -21,6 +22,7 @@ class ConfigSelection {
   final Map<String, String> appChoices;
   final Set<int> sources;
   final Set<String> excludedNodes;
+  final Set<String> promotedNodes;
 
   ConfigSelection copyWith({
     int? poolId,
@@ -29,6 +31,7 @@ class ConfigSelection {
     Map<String, String>? appChoices,
     Set<int>? sources,
     Set<String>? excludedNodes,
+    Set<String>? promotedNodes,
   }) => ConfigSelection(
     poolId: poolId ?? this.poolId,
     manual: manual ?? this.manual,
@@ -36,6 +39,7 @@ class ConfigSelection {
     appChoices: appChoices ?? this.appChoices,
     sources: sources ?? this.sources,
     excludedNodes: excludedNodes ?? this.excludedNodes,
+    promotedNodes: promotedNodes ?? this.promotedNodes,
   );
 }
 
@@ -127,6 +131,16 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
         excludedNodes: (data['excludedNodes'] as List? ?? [])
             .whereType<String>()
             .toSet(),
+        promotedNodes:
+            (data['promotedNodes'] as List?)?.whereType<String>().toSet() ??
+            {
+              if (data['node'] case final String id
+                  when data['manual'] == true && id.isNotEmpty)
+                id,
+              for (final id
+                  in (data['apps'] as Map? ?? {}).values.whereType<String>())
+                if (id.isNotEmpty) id,
+            },
         appChoices: Map<String, String>.from(data['apps'] as Map? ?? {}),
       );
     } on FormatException {
@@ -149,6 +163,7 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
         'node': next.node,
         'sources': next.sources.toList(),
         'excludedNodes': next.excludedNodes.toList(),
+        'promotedNodes': next.promotedNodes.toList(),
         'apps': next.appChoices,
       }),
     );
@@ -169,16 +184,20 @@ class ConfigSelectionNotifier extends Notifier<ConfigSelection> {
   Future<void> setNodeInclusions(Map<String, bool> inclusions) =>
       _update((current) {
         final excluded = {...current.excludedNodes};
+        final promoted = {...current.promotedNodes};
         for (final entry in inclusions.entries) {
           if (entry.value) {
             excluded.remove(entry.key);
+            promoted.add(entry.key);
           } else {
             excluded.add(entry.key);
+            promoted.remove(entry.key);
           }
         }
         final keepManual = !excluded.contains(current.node);
         return current.copyWith(
           excludedNodes: excluded,
+          promotedNodes: promoted,
           manual: current.manual && keepManual,
         );
       });

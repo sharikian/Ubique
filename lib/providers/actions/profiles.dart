@@ -3,12 +3,39 @@ part of '../action.dart';
 @Riverpod(keepAlive: true)
 class ProfilesAction extends _$ProfilesAction {
   final _managedImports = <String, Future<void>>{};
+  Timer? _subscriptionProbeTimer;
+  bool _subscriptionProbeRunning = false;
+  int _foregroundProbeRuns = 0;
+  bool _recoveringConfigAuto = false;
+  DateTime? _lastAutoRecovery;
 
   CoreController get _core => ref.read(coreHandlerProvider);
   Ref get _configRef => ref;
 
   @override
-  void build() {}
+  void build() {
+    ref.onDispose(() => _subscriptionProbeTimer?.cancel());
+    ref.listen(coreStatusProvider, (_, next) {
+      if (next == CoreStatus.connected) queueSubscriptionProbes();
+    });
+    ref.listen(configConnectingProvider, (previous, next) {
+      if (previous == true && !next) queueSubscriptionProbes();
+    });
+    ref.listen(profilesProvider, (previous, next) {
+      List<(int, DateTime?)> subscriptions(List<Profile> profiles) => [
+        for (final profile in profiles)
+          if (profile.type == ProfileType.url)
+            (profile.id, profile.lastUpdateDate),
+      ];
+      if (!listEquals(
+        subscriptions(previous ?? const []),
+        subscriptions(next),
+      )) {
+        queueSubscriptionProbes();
+      }
+    });
+    queueSubscriptionProbes();
+  }
 
   void updateCurrentSelectedMap(String groupName, String proxyName) {
     final currentProfile = ref.read(currentProfileProvider);
