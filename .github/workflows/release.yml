@@ -12,6 +12,9 @@ on:
         description: Create the tag and publish a GitHub Release
         default: true
         type: boolean
+      source_run_id:
+        description: Reuse the artifacts from a successful full build
+        type: string
       debug_apk:
         description: Upload an ARM64 Android debug APK for device verification
         default: false
@@ -44,6 +47,9 @@ env:
 jobs:
   preflight:
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
     outputs:
       build_sha: ${{ steps.version.outputs.build_sha }}
     steps:
@@ -54,6 +60,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish_release }}
           DESKTOP_ONLY: ${{ inputs.desktop_only }}
+          SOURCE_RUN: ${{ inputs.source_run_id }}
           RELEASE_KIND: ${{ inputs.release_kind }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,6 +70,24 @@ jobs:
             exit 1
           fi
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+([+-][0-9A-Za-z.-]+)?$ ]]
+          if [[ -n "$SOURCE_RUN" ]]; then
+            if [[ "$PUBLISH" != true || ! "$SOURCE_RUN" =~ ^[0-9]+$ ]]; then
+              echo 'Reusing a build requires publication and a numeric source run ID.'
+              exit 1
+            fi
+            source_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
+              jq -er --arg repo "$GITHUB_REPOSITORY" '
+                select(.conclusion == "success" and .event == "workflow_dispatch"
+                  and .path == ".github/workflows/release.yml"
+                  and .head_repository.full_name == $repo)
+                | .head_sha | select(test("^[a-f0-9]{40}$"))')
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" |
+              jq -e '
+                [.artifacts[] | select(.expired == false) | .name] as $available
+                | (["android","linux","macos","windows"] - $available | length) == 0'
+            git fetch --no-tags origin "$source_sha"
+            git checkout --detach "$source_sha"
+          fi
           existing=$(git ls-remote --tags origin "refs/tags/$TAG")
           if [[ "$PUBLISH" == true ]]; then
             test -z "$existing"
