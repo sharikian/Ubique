@@ -16,6 +16,10 @@ on:
         description: Upload an ARM64 Android debug APK for device verification
         default: false
         type: boolean
+      desktop_only:
+        description: Build desktop test artifacts without publishing a release
+        default: false
+        type: boolean
       release_kind:
         description: Semantic version change for a published release
         required: true
@@ -49,10 +53,15 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish_release }}
+          DESKTOP_ONLY: ${{ inputs.desktop_only }}
           RELEASE_KIND: ${{ inputs.release_kind }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ "$DESKTOP_ONLY" == true && "$PUBLISH" == true ]]; then
+            echo 'Desktop-only builds cannot publish a multi-platform release.'
+            exit 1
+          fi
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+([+-][0-9A-Za-z.-]+)?$ ]]
           existing=$(git ls-remote --tags origin "refs/tags/$TAG")
           if [[ "$PUBLISH" == true ]]; then
@@ -97,20 +106,11 @@ jobs:
 
   build:
     needs: preflight
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON('{"android":"ubuntu-24.04","linux":"ubuntu-22.04","windows":"windows-2022","macos":"macos-15-intel"}')[matrix.platform] }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: android
-            runner: ubuntu-24.04
-          - platform: linux
-            runner: ubuntu-22.04
-          - platform: windows
-            runner: windows-2022
-          - platform: macos
-            runner: macos-15-intel
-            arch: amd64
+        platform: ${{ fromJSON(inputs.desktop_only && '["linux","windows","macos"]' || '["android","linux","windows","macos"]') }}
     defaults:
       run:
         shell: bash
