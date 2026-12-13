@@ -877,6 +877,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testUrl => 'Test URL';
 
   @override
+  String get configProbeTarget => 'Successful ping target';
+
+  @override
   String get delayTestTimeout => 'Delay test timeout';
 
   @override

@@ -846,6 +846,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testUrl => '测速链接';
 
   @override
+  String get configProbeTarget => '成功延迟测试目标数';
+
+  @override
   String get delayTestTimeout => '延迟测试超时';
 
   @override

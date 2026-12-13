@@ -21,6 +21,7 @@ final _catalog = FutureProvider.autoDispose((ref) {
   ref.watch(profilesProvider);
   ref.watch(configSelectionProvider.select((state) => state.sources));
   ref.watch(configSelectionProvider.select((state) => state.excludedNodes));
+  ref.watch(configSelectionProvider.select((state) => state.promotedNodes));
   return ref.read(profilesActionProvider.notifier).readConfigPool();
 });
 
@@ -125,7 +126,7 @@ Future<void> showConfigSources(BuildContext context, WidgetRef ref) async {
             profile.id != state.poolId &&
             !catalog.local.contains(profile.id) &&
             !catalog.managed.contains(profile.id) &&
-            profile.type != ProfileType.custom,
+            profile.type == ProfileType.file,
       )
       .toList();
   if (profiles.isEmpty) return;
@@ -428,7 +429,11 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
               ),
               onPressed: () async {
                 final chosen = nodes
-                    .where((node) => _selected.contains(node.id) && node.local)
+                    .where(
+                      (node) =>
+                          _selected.contains(node.id) &&
+                          (node.local || node.source.type == ProfileType.url),
+                    )
                     .toList();
                 if (chosen.isEmpty) return;
                 final removed = await _remove(chosen);
@@ -470,7 +475,6 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     final url = configProbeUrlOf(ref.watch(realTestUrlProvider()));
     final delays =
         ref.watch(delayDataSourceProvider)[url] ?? const <String, int>{};
-    final failed = nodes.where((node) => (delays[node.id] ?? 0) < 0).toList();
     final healthy = nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
       ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
     final picked = nodes.where((node) => node.id == activeNode).firstOrNull;
@@ -540,29 +544,6 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (failed.isNotEmpty)
-                      DecorationListItem(
-                        title: Text(
-                          '${l10n.delayFailed} · ${failed.length}',
-                          style: TextStyle(color: context.colorScheme.error),
-                        ),
-                        trailing: failed.any((node) => node.local)
-                            ? IconButton(
-                                tooltip: l10n.delete,
-                                onPressed: _testing
-                                    ? null
-                                    : () => _remove(
-                                        failed
-                                            .where((node) => node.local)
-                                            .toList(),
-                                      ),
-                                icon: GlyphIcon(
-                                  AppGlyphs.delete,
-                                  color: context.colorScheme.error,
-                                ),
-                              )
-                            : null,
-                      ),
                     if (shown.isNotEmpty)
                       SizedBox(
                         height: _showAll && shown.length > 5
@@ -743,7 +724,9 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                                                     onPressed: () =>
                                                         _test([node]),
                                                   ),
-                                                  if (node.local)
+                                                  if (node.local ||
+                                                      node.source.type ==
+                                                          ProfileType.url)
                                                     PopupMenuItem(
                                                       glyph: AppGlyphs.delete,
                                                       label: l10n.delete,

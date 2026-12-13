@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/config_probe_target.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/config_pool.dart';
@@ -55,6 +56,8 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
   final _errors = <String>[];
   List<ConfigNode> _before = [];
   List<ConfigNode> _after = [];
+  final _recentSubscriptionDelays = <String, int>{};
+  int _target = 8;
 
   @override
   void dispose() {
@@ -89,6 +92,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       _choices.clear();
       _cachedDelays.clear();
       _delays.clear();
+      _recentSubscriptionDelays.clear();
       _errors.clear();
       _before = [];
       _after = [];
@@ -100,9 +104,8 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final action = _action;
     final l10n = context.appLocalizations;
     try {
-      final before = await action.readConfigPool(
-        includePersonalSubscriptions: true,
-      );
+      _target = await readConfigProbeTarget();
+      final before = await action.readConfigPool();
       if (!mounted) return;
       _before = before.nodes;
       _after = before.nodes;
@@ -111,16 +114,14 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       _cachedDelays.addAll(
         ref.read(delayDataSourceProvider)[url] ?? const <String, int>{},
       );
-      final sources = before.subscriptions;
-      _update(() {
-        _loaded = true;
-        _defaultRemaining = _before
-            .where((node) => node.source.type != ProfileType.url)
-            .length;
-        _subscriptionRemaining = _before.length - _defaultRemaining;
-        _defaultTotal = _defaultRemaining;
-        _subscriptionTotal = _subscriptionRemaining;
-      });
+      final refreshBefore = DateTime.now().subtract(
+        const Duration(minutes: 20),
+      );
+      final sources = before.subscriptions
+          .where(
+            (source) => source.lastUpdateDate?.isAfter(refreshBefore) != true,
+          )
+          .take(2);
       for (final source in sources) {
         if (_cancelled) break;
         try {
@@ -145,17 +146,38 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
         },
       )).nodes;
       if (!mounted) return;
+      _recentSubscriptionDelays.addAll(
+        await action.recentSubscriptionDelays(_after),
+      );
+      if (!mounted) return;
+      _cachedDelays.addAll(_recentSubscriptionDelays);
+      final local = _after.where((node) => node.source.type != ProfileType.url);
+      final remote =
+          _after.where((node) => node.source.type == ProfileType.url).toList()
+            ..sort(
+              (a, b) => (_recentSubscriptionDelays[a.id] ?? 100000).compareTo(
+                _recentSubscriptionDelays[b.id] ?? 100000,
+              ),
+            );
+      final candidates = [
+        ...local.take(_target),
+        ...remote.take(_target),
+        ...local.skip(_target).take(_target * 2),
+        ...remote.skip(_target).take(_target * 2),
+      ].take(_target * 3).toList();
       _update(() {
-        _defaultRemaining = _after
+        _loaded = true;
+        _defaultRemaining = candidates
             .where((node) => node.source.type != ProfileType.url)
             .length;
-        _subscriptionRemaining = _after.length - _defaultRemaining;
+        _subscriptionRemaining = candidates.length - _defaultRemaining;
         _defaultTotal = _defaultRemaining;
         _subscriptionTotal = _subscriptionRemaining;
       });
       if (!_cancelled) {
         await action.probeConfigNodes(
-          _after,
+          candidates,
+          stopAfterSuccesses: _target,
           stillCurrent: () => mounted && !_cancelled,
           onResult: (node, result) {
             _update(() {
@@ -174,7 +196,10 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     } finally {
       await _cancelConfirmation?.future;
       _update(() => _finished = true);
-      if (mounted && _cancelled) await _review();
+      if (mounted) {
+        action.queueSubscriptionProbes();
+        await _review();
+      }
     }
   }
 
@@ -272,15 +297,31 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final newIds = _finished
         ? _after.map((node) => node.id).toSet()
         : <String>{};
+    final recentIds =
+        (_recentSubscriptionDelays.entries.toList()
+              ..sort((a, b) => a.value.compareTo(b.value)))
+            .where((entry) => (_delays[entry.key] ?? entry.value) > 0)
+            .take(_target)
+            .map((entry) => entry.key)
+            .toSet();
     final rows = [
       if (_finished) ...[
-        for (final node in _after)
-          (
-            node,
-            oldIds.contains(node.id) || _excluded.contains(node.id)
-                ? _RefreshChoice.unchanged
-                : _RefreshChoice.added,
-          ),
+        for (final node in [
+          ..._after.where((node) => recentIds.contains(node.id)),
+          ..._after.where((node) => !recentIds.contains(node.id)),
+        ])
+          if (node.source.type != ProfileType.url ||
+              oldIds.contains(node.id) ||
+              (_delays[node.id] ?? 0) > 0 ||
+              recentIds.contains(node.id))
+            (
+              node,
+              node.source.type == ProfileType.url ||
+                      oldIds.contains(node.id) ||
+                      _excluded.contains(node.id)
+                  ? _RefreshChoice.unchanged
+                  : _RefreshChoice.added,
+            ),
         for (final node in _before)
           if (!newIds.contains(node.id)) (node, _RefreshChoice.removed),
       ],
@@ -295,17 +336,12 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final added = selected.difference(oldIds).length;
     final removed = oldIds.difference(selected).length;
     final canSave = _finished && (_stages.isNotEmpty || _choices.isNotEmpty);
-    final succeeded =
-        _finished &&
-        !_cancelled &&
-        _errors.isEmpty &&
-        _defaultRemaining + _subscriptionRemaining == 0;
+    final succeeded = _finished && !_cancelled && _errors.isEmpty;
     return AlertDialog(
       title: _finished
           ? (_cancelled
                 ? l10n.configRefreshCancelled
-                : _errors.isNotEmpty ||
-                      _defaultRemaining + _subscriptionRemaining > 0
+                : _errors.isNotEmpty
                 ? l10n.serviceFailed
                 : l10n.configRefreshComplete)
           : l10n.configRefresh,
@@ -427,11 +463,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
 
   @override
   Widget build(BuildContext context) {
-    final success =
-        _finished &&
-        !_cancelled &&
-        _errors.isEmpty &&
-        _defaultRemaining + _subscriptionRemaining == 0;
+    final success = _finished && !_cancelled && _errors.isEmpty;
     final showDefault = _defaultRemaining > 0;
     final showSubscription = _subscriptionRemaining > 0;
     final split = showDefault && showSubscription;

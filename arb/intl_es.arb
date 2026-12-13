@@ -270,6 +270,7 @@
   "clipboardWriteFailed": "No se pudo copiar al portapapeles. Puede que la selección sea demasiado grande",
   "paste": "Pegar",
   "testUrl": "URL de prueba",
+  "configProbeTarget": "Número objetivo de pruebas exitosas",
   "delayTestTimeout": "Tiempo de espera de la prueba de latencia",
   "sync": "Sincronizar",
   "exclude": "Ocultar de aplicaciones recientes",

@@ -320,6 +320,7 @@
   "clipboardWriteFailed": "در کلیپ بورد کپی نشد. ",
   "paste": "چسباندن",
   "testUrl": "نشانی آزمون",
+  "configProbeTarget": "تعداد پینگ موفق",
   "delayTestTimeout": "زمان تست تاخیر",
   "sync": "همگام سازی",
   "exclude": "از کارهای اخیر پنهان شوید",
