@@ -140,6 +140,7 @@ final class HelperClient {
   }
 
   static String _defaultHelperPath() {
+    if (system.isAppImage) return appImageHelperPath;
     final context = _pathContext;
     return context.join(
       context.dirname(Platform.resolvedExecutable),
