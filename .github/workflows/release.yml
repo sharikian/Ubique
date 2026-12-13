@@ -131,6 +131,7 @@ jobs:
 
   build:
     needs: preflight
+    if: inputs.source_run_id == ''
     runs-on: ${{ fromJSON('{"android":"ubuntu-24.04","linux":"ubuntu-22.04","windows":"windows-2022","macos":"macos-15-intel"}')[matrix.platform] }}
     strategy:
       fail-fast: false
@@ -375,10 +376,14 @@ jobs:
         run: rm -f android/app/keystore.jks
 
   publish:
-    if: inputs.publish_release
-    needs: build
+    if: >-
+      ${{ !cancelled() && inputs.publish_release && needs.preflight.result == 'success' &&
+          (needs.build.result == 'success' ||
+           (inputs.source_run_id != '' && needs.build.result == 'skipped')) }}
+    needs: [preflight, build]
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -387,11 +392,13 @@ jobs:
           path: release-assets
           pattern: '[almw]*'
           merge-multiple: true
+          github-token: ${{ inputs.source_run_id != '' && github.token || '' }}
+          run-id: ${{ inputs.source_run_id || github.run_id }}
       - name: Publish six verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ needs.preflight.outputs.build_sha }}
         run: |
           files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-android-arm64-v8a-recommended.apk release-assets/ubique-android-armeabi-v7a.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-x86_64.dmg)
           for f in "${files[@]}"; do test -s "$f"; done
