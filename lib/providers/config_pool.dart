@@ -48,6 +48,55 @@ final configConnectingProvider = NotifierProvider<ConfigConnecting, bool>(
   ConfigConnecting.new,
 );
 
+final configCountriesProvider =
+    NotifierProvider<ConfigCountries, Map<String, String>>(ConfigCountries.new);
+
+class ConfigCountries extends Notifier<Map<String, String>> {
+  static const _key = 'ubique.configCountries';
+  Future<SharedPreferences>? _loading;
+
+  @override
+  Map<String, String> build() {
+    Future.microtask(_preferences);
+    return const {};
+  }
+
+  Future<SharedPreferences> _preferences() => _loading ??= _load();
+
+  Future<SharedPreferences> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final entries = prefs.getStringList(_key) ?? const [];
+    if (ref.mounted) {
+      state = {
+        for (final entry in entries)
+          if (entry.length > 3 && entry[2] == ':')
+            entry.substring(3): entry.substring(0, 2),
+      };
+    }
+    return prefs;
+  }
+
+  Future<void> putAll(Map<String, String> countries) async {
+    if (countries.isEmpty) return;
+    final prefs = await _preferences();
+    if (!ref.mounted) return;
+    final next = {...state};
+    for (final entry in countries.entries) {
+      if (next[entry.key] == entry.value) continue;
+      next.remove(entry.key);
+      next[entry.key] = entry.value;
+    }
+    if (next.length > 2048) {
+      final old = next.keys.take(next.length - 2048).toList();
+      old.forEach(next.remove);
+    }
+    state = next;
+    await prefs.setStringList(_key, [
+      for (final entry in next.entries) '${entry.value}:${entry.key}',
+    ]);
+  }
+}
+
 class ConfigConnecting extends Notifier<bool> {
   @override
   bool build() => false;

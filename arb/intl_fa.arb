@@ -375,6 +375,7 @@
   "ruleSetEmptyTip": "مجموعه قوانین هیچ ورودی قابل استفاده ندارد",
   "ruleSetMixedTip": "مجموعه قوانین دامنه ها و محدوده IP را با هم ترکیب می کند، بنابراین نوع آن را نمی توان گفت",
   "ruleSetInvalidTip": "این فایل mrs قابل خواندن نیست",
+  "subscriptionsHeading": "اشتراک‌ها",
   "subscriptionInfo": "اطلاعات اشتراک",
   "server": "سرور",
   "ntpInterval": "فاصله همگام سازی (دقیقه)",
@@ -1457,5 +1458,11 @@
   "configRefreshAdded": "اضافه شد",
   "configRefreshRemoved": "حذف شد",
   "configRefreshUnchanged": "بدون تغییر",
-  "configRefreshPending": "آزمایش نشده"
+  "configRefreshPending": "آزمایش نشده",
+  "trafficToday": "امروز",
+  "trafficWeek": "این هفته",
+  "trafficAllTime": "همه زمان‌ها",
+  "trafficReport": "گزارش",
+  "trafficHistoryEmpty": "ترافیکی ثبت نشده است",
+  "trafficHistoryResetConfirm": "تاریخچه ترافیک بازنشانی شود؟"
 }

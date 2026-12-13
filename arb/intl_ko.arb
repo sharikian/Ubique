@@ -325,6 +325,7 @@
   "ruleSetEmptyTip": "규칙 세트에 사용할 수 있는 항목이 없습니다",
   "ruleSetMixedTip": "규칙 세트에 도메인과 IP 범위가 섞여 있어 유형을 판별할 수 없습니다",
   "ruleSetInvalidTip": "이 mrs 파일을 읽을 수 없습니다",
+  "subscriptionsHeading": "구독",
   "subscriptionInfo": "구독 정보",
   "server": "서버",
   "ntpInterval": "동기화 간격(분)",
@@ -1270,5 +1271,11 @@
   "configRefreshAdded": "추가됨",
   "configRefreshRemoved": "삭제됨",
   "configRefreshUnchanged": "변경 없음",
-  "configRefreshPending": "테스트하지 않음"
+  "configRefreshPending": "테스트하지 않음",
+  "trafficToday": "오늘",
+  "trafficWeek": "이번 주",
+  "trafficAllTime": "전체 기간",
+  "trafficReport": "보고서",
+  "trafficHistoryEmpty": "기록된 트래픽이 없습니다",
+  "trafficHistoryResetConfirm": "트래픽 기록을 초기화하시겠습니까?"
 }

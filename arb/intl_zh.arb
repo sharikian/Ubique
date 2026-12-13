@@ -325,6 +325,7 @@
   "ruleSetEmptyTip": "规则集中没有可用的条目",
   "ruleSetMixedTip": "规则集同时包含域名和 IP 段，无法判断类型",
   "ruleSetInvalidTip": "无法读取该 mrs 文件",
+  "subscriptionsHeading": "订阅",
   "subscriptionInfo": "订阅信息",
   "server": "服务器",
   "ntpInterval": "同步间隔（分钟）",
@@ -1270,5 +1271,11 @@
   "configRefreshAdded": "已添加",
   "configRefreshRemoved": "已移除",
   "configRefreshUnchanged": "未更改",
-  "configRefreshPending": "未测试"
+  "configRefreshPending": "未测试",
+  "trafficToday": "今天",
+  "trafficWeek": "本周",
+  "trafficAllTime": "全部时间",
+  "trafficReport": "报告",
+  "trafficHistoryEmpty": "暂无流量记录",
+  "trafficHistoryResetConfirm": "重置流量历史记录？"
 }

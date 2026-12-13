@@ -1011,6 +1011,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ruleSetInvalidTip => '无法读取该 mrs 文件';
 
   @override
+  String get subscriptionsHeading => '订阅';
+
+  @override
   String get subscriptionInfo => '订阅信息';
 
   @override
@@ -4125,4 +4128,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get configRefreshPending => '未测试';
+
+  @override
+  String get trafficToday => '今天';
+
+  @override
+  String get trafficWeek => '本周';
+
+  @override
+  String get trafficAllTime => '全部时间';
+
+  @override
+  String get trafficReport => '报告';
+
+  @override
+  String get trafficHistoryEmpty => '暂无流量记录';
+
+  @override
+  String get trafficHistoryResetConfirm => '重置流量历史记录？';
 }

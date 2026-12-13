@@ -2,16 +2,21 @@ package core
 
 import (
 	"context"
-	"github.com/metacubex/mihomo/adapter"
 	"maps"
+	"net"
+	"net/netip"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/common/utils"
+	"github.com/metacubex/mihomo/component/mmdb"
+	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 )
@@ -109,6 +114,35 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 	return result
 }
 
+func proxyEndpointCountry(ctx context.Context, server string) string {
+	if _, err := os.Stat(constant.Path.MMDB()); err != nil {
+		return ""
+	}
+	server = strings.Trim(strings.TrimSpace(server), "[]")
+	if server == "" {
+		return ""
+	}
+	address, err := netip.ParseAddr(server)
+	if err != nil {
+		lookup, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
+		defer cancel()
+		address, err = resolver.ResolveIP(lookup, server)
+		if err != nil {
+			return ""
+		}
+	}
+	address = address.Unmap()
+	if !address.IsGlobalUnicast() || address.IsPrivate() || sharedAddressSpace.Contains(address) {
+		return ""
+	}
+	for _, code := range mmdb.IPInstance().LookupCode(net.IP(address.AsSlice())) {
+		if country := normalizeRegion(code); country != "" {
+			return country
+		}
+	}
+	return ""
+}
+
 type testTimeoutProvider interface {
 	TestTimeout(url string) (time.Duration, bool)
 }
@@ -187,5 +221,8 @@ func handleTestProxyDefinition(params *TestProxyDefinitionParams) *Delay {
 		delay = 0
 	}
 	result.Value = delayValue(delay, ctx.Err() != nil)
+	if server, ok := params.Definition["server"].(string); ok {
+		result.Country = proxyEndpointCountry(ctx, server)
+	}
 	return result
 }

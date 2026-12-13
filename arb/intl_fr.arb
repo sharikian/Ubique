@@ -325,6 +325,7 @@
   "ruleSetEmptyTip": "Le jeu de règles ne contient aucune entrée exploitable",
   "ruleSetMixedTip": "Le jeu de règles mélange des domaines et des plages d’IP : son type est indéterminable",
   "ruleSetInvalidTip": "Ce fichier mrs est illisible",
+  "subscriptionsHeading": "Abonnements",
   "subscriptionInfo": "Infos d’abonnement",
   "server": "Serveur",
   "ntpInterval": "Intervalle de synchronisation (minutes)",
@@ -1270,5 +1271,11 @@
   "configRefreshAdded": "Ajouté",
   "configRefreshRemoved": "Supprimé",
   "configRefreshUnchanged": "Inchangé",
-  "configRefreshPending": "Non testé"
+  "configRefreshPending": "Non testé",
+  "trafficToday": "Aujourd’hui",
+  "trafficWeek": "Cette semaine",
+  "trafficAllTime": "Depuis toujours",
+  "trafficReport": "Rapport",
+  "trafficHistoryEmpty": "Aucun trafic enregistré",
+  "trafficHistoryResetConfirm": "Réinitialiser l’historique du trafic ?"
 }

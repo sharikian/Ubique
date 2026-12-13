@@ -1045,6 +1045,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ruleSetInvalidTip => 'Не удаётся прочитать этот файл mrs';
 
   @override
+  String get subscriptionsHeading => 'Подписки';
+
+  @override
   String get subscriptionInfo => 'Информация о подписке';
 
   @override
@@ -4377,4 +4380,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get configRefreshPending => 'Не проверено';
+
+  @override
+  String get trafficToday => 'Сегодня';
+
+  @override
+  String get trafficWeek => 'На этой неделе';
+
+  @override
+  String get trafficAllTime => 'За всё время';
+
+  @override
+  String get trafficReport => 'Отчёт';
+
+  @override
+  String get trafficHistoryEmpty => 'Нет записей о трафике';
+
+  @override
+  String get trafficHistoryResetConfirm => 'Сбросить историю трафика?';
 }

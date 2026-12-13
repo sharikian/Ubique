@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ubique/common/common.dart';
 import 'package:ubique/enum/enum.dart';
-import 'package:ubique/features/form/form.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/outbound_ip.dart';
@@ -15,7 +14,7 @@ import 'package:ubique/state.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/widgets/widgets.dart';
 
-import 'edit.dart';
+import 'config_node_editor.dart';
 import 'preview.dart';
 
 final _catalog = FutureProvider.autoDispose((ref) {
@@ -97,83 +96,16 @@ Future<void> showProfileContents(
   Profile profile, {
   required VoidCallback onSelect,
 }) async {
-  final outlines = await globalState.safeRun(
-    () => ref.read(coreHandlerProvider).getProfileOutbounds(profile.id),
-  );
-  if (!context.mounted || outlines == null) return;
-  final l10n = context.appLocalizations;
-  final proxies = outlines['proxies'] as List? ?? const [];
-  final picked = await dialogs.showCommonDialog<String>(
-    context: context,
-    child: Builder(
-      builder: (dialogContext) => AlertDialog(
-        title: profile.realLabel,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('code'),
-            child: const Text('YAML'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('form'),
-            child: Text(l10n.edit),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('use'),
-            child: Text(l10n.select),
-          ),
-        ],
-        child: Builder(
-          builder: (context) => SizedBox(
-            width: 460,
-            height: math.min(
-              MediaQuery.sizeOf(context).height * .42,
-              (proxies.length + (profile.url.isEmpty ? 0 : 1)) * 56.0,
-            ),
-            child: ListView(
-              children: [
-                if (profile.url.isNotEmpty)
-                  DecorationListItem(
-                    onPressed: () =>
-                        Clipboard.setData(ClipboardData(text: profile.url)),
-                    title: Text(l10n.copyLink),
-                    subtitle: Text(
-                      profile.url,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: TextDirection.ltr,
-                    ),
-                    trailing: const GlyphIcon(AppGlyphs.link),
-                  ),
-                for (final item in proxies.whereType<Map>())
-                  DecorationListItem(
-                    title: Text(
-                      '${item['name']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text('${item['type']}'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  await showNestedSheet<void>(
+    context,
+    builder: (sheetContext) => ProfileContentsView(
+      profile: profile,
+      onSelect: () {
+        Navigator.of(sheetContext).pop();
+        onSelect();
+      },
     ),
   );
-  if (!context.mounted) return;
-  switch (picked) {
-    case 'use':
-      onSelect();
-    case 'form':
-      await showNestedExtend(
-        context,
-        builder: (_) => EditProfileView(profile: profile),
-      );
-    case 'code':
-      await pushNestedPage<void>(context, PreviewProfileView(profile: profile));
-    default:
-      break;
-  }
 }
 
 Future<void> showConfigSources(BuildContext context, WidgetRef ref) async {
@@ -263,7 +195,9 @@ Future<void> showAppConfigRoute(
 }
 
 class ConfigPoolPanel extends ConsumerStatefulWidget {
-  const ConfigPoolPanel({super.key});
+  const ConfigPoolPanel({super.key, required this.batchActions});
+
+  final ValueNotifier<Widget?> batchActions;
 
   @override
   ConsumerState<ConfigPoolPanel> createState() => _ConfigPoolPanelState();
@@ -273,19 +207,42 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
   bool _expanded = true;
   bool _showAll = true;
   bool _testing = false;
+  final Set<String> _selected = {};
+  final Set<String> _testingNodes = {};
+  final Set<String> _dismissed = {};
+
+  void _toggleSelection(ConfigNode node) {
+    setState(() {
+      if (!_selected.add(node.id)) _selected.remove(node.id);
+    });
+    _syncBatchActions();
+  }
+
+  void _syncBatchActions() {
+    final nodes = ref.read(_catalog).value?.nodes ?? const <ConfigNode>[];
+    widget.batchActions.value = _selected.isEmpty ? null : _batchActions(nodes);
+  }
 
   Future<void> _test(List<ConfigNode> nodes) async {
-    setState(() => _testing = true);
+    setState(() {
+      _testing = true;
+      _testingNodes.addAll(nodes.map((node) => node.id));
+    });
     try {
       await globalState.safeRun(
         () => ref.read(profilesActionProvider.notifier).probeConfigNodes(nodes),
       );
     } finally {
-      if (mounted) setState(() => _testing = false);
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testingNodes.removeAll(nodes.map((node) => node.id));
+        });
+      }
     }
   }
 
-  Future<void> _remove(List<ConfigNode> nodes, {bool all = false}) async {
+  Future<bool> _remove(List<ConfigNode> nodes, {bool all = false}) async {
     final l10n = context.appLocalizations;
     final count = nodes.length;
     final ok = await dialogs.showMessage(
@@ -298,13 +255,15 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
       confirmText: l10n.delete,
       destructive: true,
     );
-    if (ok != true || !mounted) return;
-    await globalState.safeRun(
-      () => ref
+    if (ok != true || !mounted) return false;
+    final removed = await globalState.safeRun(() async {
+      await ref
           .read(profilesActionProvider.notifier)
-          .removePoolNodes(nodes.map((node) => node.id).toSet(), all: all),
-    );
+          .removePoolNodes(nodes.map((node) => node.id).toSet(), all: all);
+      return true;
+    });
     if (mounted) ref.invalidate(_catalog);
+    return removed == true;
   }
 
   Future<void> _select(ConfigNode node) async {
@@ -326,6 +285,21 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     });
   }
 
+  Future<void> _showShare(ConfigNode node) async {
+    await globalState.safeRun(() async {
+      final links = await ref.read(coreHandlerProvider).encodeShareLinks([
+        {...node.definition, 'name': node.name},
+      ]);
+      if (links.isNotEmpty && mounted) {
+        await dialogs.showQrCode(
+          title: node.name,
+          data: links.first,
+          message: context.appLocalizations.shareQrcodeTip,
+        );
+      }
+    });
+  }
+
   Future<void> _selectAuto() async {
     final action = ref.read(profilesActionProvider.notifier);
     await globalState.safeRun(() async {
@@ -335,9 +309,9 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
   }
 
   Future<void> _edit(ConfigNode node) async {
-    final definition = await dialogs.showCommonDialog<Map<String, dynamic>>(
+    final definition = await showFormSheet<Map<String, dynamic>>(
       context: context,
-      child: _ConfigNodeForm(node: node),
+      builder: (_) => ConfigNodeEditor(node: node),
     );
     if (definition == null || !mounted) return;
     await globalState.safeRun(
@@ -348,25 +322,135 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     if (mounted) ref.invalidate(_catalog);
   }
 
+  Widget _batchActions(List<ConfigNode> nodes) {
+    final l10n = context.appLocalizations;
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: LiquidGlass(
+        style: LiquidGlassStyle.pill(context.colorScheme),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: l10n.qrcode,
+              icon: const GlyphIcon(AppGlyphs.qrCode),
+              onPressed: () async {
+                final chosen = nodes.where(
+                  (node) => _selected.contains(node.id),
+                );
+                await globalState.safeRun(() async {
+                  final links = await ref
+                      .read(coreHandlerProvider)
+                      .encodeShareLinks([
+                        for (final node in chosen)
+                          {...node.definition, 'name': node.name},
+                      ]);
+                  if (links.isNotEmpty && mounted) {
+                    await dialogs.showQrCode(
+                      title: l10n.configs,
+                      data: links.join('\n'),
+                      message: l10n.shareQrcodeTip,
+                    );
+                  }
+                });
+              },
+            ),
+            IconButton(
+              tooltip: l10n.copy,
+              icon: const GlyphIcon(AppGlyphs.copy),
+              onPressed: () async {
+                final chosen = nodes.where(
+                  (node) => _selected.contains(node.id),
+                );
+                await globalState.safeRun(() async {
+                  final links = await ref
+                      .read(coreHandlerProvider)
+                      .encodeShareLinks([
+                        for (final node in chosen)
+                          {...node.definition, 'name': node.name},
+                      ]);
+                  await Clipboard.setData(
+                    ClipboardData(text: links.join('\n')),
+                  );
+                  if (mounted) dialogs.showBanner(l10n.copySuccess);
+                });
+              },
+            ),
+            IconButton(
+              tooltip: l10n.select,
+              icon: const GlyphIcon(AppGlyphs.check),
+              onPressed: _selected.length == 1
+                  ? () async {
+                      await _select(
+                        nodes.firstWhere((node) => _selected.contains(node.id)),
+                      );
+                      if (mounted) {
+                        setState(() => _selected.clear());
+                        _syncBatchActions();
+                      }
+                    }
+                  : null,
+            ),
+            IconButton(
+              tooltip: l10n.delete,
+              icon: GlyphIcon(
+                AppGlyphs.delete,
+                color: context.colorScheme.error,
+              ),
+              onPressed: () async {
+                final chosen = nodes
+                    .where((node) => _selected.contains(node.id) && node.local)
+                    .toList();
+                if (chosen.isEmpty) return;
+                final removed = await _remove(chosen);
+                if (removed && mounted) {
+                  setState(() => _selected.clear());
+                  _syncBatchActions();
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(_catalog).value;
-    final nodes = catalog?.nodes ?? const <ConfigNode>[];
+    final nodes = (catalog?.nodes ?? const <ConfigNode>[])
+        .where((node) => !_dismissed.contains(node.id))
+        .toList();
     final l10n = context.appLocalizations;
     final selection = ref.watch(configSelectionProvider);
     final activeId = ref.watch(currentProfileIdProvider);
+    final autoNode = activeId == selection.poolId && !selection.manual
+        ? ref.watch(
+            groupsProvider.select(
+              (groups) => groups.getGroup(configPoolAutoGroup)?.realNow,
+            ),
+          )
+        : null;
+    final activeNode = activeId == selection.poolId
+        ? selection.manual
+              ? selection.node
+              : autoNode
+        : null;
     final url = configProbeUrlOf(ref.watch(realTestUrlProvider()));
     final delays =
         ref.watch(delayDataSourceProvider)[url] ?? const <String, int>{};
     final failed = nodes.where((node) => (delays[node.id] ?? 0) < 0).toList();
     final healthy = nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
       ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
-    final shown = _showAll || healthy.isEmpty
-        ? nodes
-        : healthy.take(5).toList();
-    final canShowLess =
-        healthy.isNotEmpty &&
-        (nodes.length > 5 || healthy.length < nodes.length);
+    final picked = nodes.where((node) => node.id == activeNode).firstOrNull;
+    final preview = [
+      if (picked != null) picked,
+      ...(healthy.isEmpty ? nodes : healthy).where(
+        (node) => node.id != activeNode,
+      ),
+    ].take(5).toList();
+    final shown = _showAll ? nodes : preview;
+    final canShowLess = preview.length < nodes.length;
     final imported = nodes.where((node) => node.local).toList();
     final card = Card(
       radius: AppCorner.xl,
@@ -450,13 +534,17 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                       ),
                     if (shown.isNotEmpty)
                       SizedBox(
-                        height: math.min(
-                          MediaQuery.sizeOf(context).height * .34,
-                          shown.length * 52.0,
-                        ),
+                        height: _showAll && shown.length > 5
+                            ? MediaQuery.sizeOf(context).height * .34
+                            : null,
                         child: ListView.builder(
                           padding: EdgeInsets.zero,
                           primary: false,
+                          shrinkWrap: !_showAll || shown.length <= 5,
+                          physics: !_showAll || shown.length <= 5
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          key: ValueKey(_showAll),
                           itemCount: shown.length,
                           itemBuilder: (_, index) {
                             final node = shown[index];
@@ -482,14 +570,20 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                                           ),
                                         )
                                         ?.toUpperCase() ??
+                                    ref
+                                        .watch(
+                                          configCountriesProvider.select(
+                                            (countries) => countries[node.id],
+                                          ),
+                                        )
+                                        ?.toUpperCase() ??
                                     _flagCountryIn(node.name);
                                 return LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final compact = constraints.maxWidth < 420;
-                                    final selected =
-                                        activeId == selection.poolId &&
-                                        selection.manual &&
-                                        selection.node == node.id;
+                                  builder: (context, _) {
+                                    final batchSelected = _selected.contains(
+                                      node.id,
+                                    );
+                                    final selected = activeNode == node.id;
                                     final flag = _configFlagColors(country);
                                     final scheme = context.colorScheme;
                                     final responsive =
@@ -528,8 +622,19 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                                       fill: flag == null
                                           ? null
                                           : const Color(0x00000000),
-                                      onPressed: () => _select(node),
-                                      isSelected: selected,
+                                      onPressed: _selected.isEmpty
+                                          ? () => _select(node)
+                                          : () => _toggleSelection(node),
+                                      shape: selected
+                                          ? AppShape.all(AppCorner.md).copyWith(
+                                              side: BorderSide(
+                                                color: scheme.primary,
+                                                width: 2,
+                                              ),
+                                            )
+                                          : null,
+                                      isSelected: batchSelected,
+                                      fillsSelection: batchSelected,
                                       child: ListRow(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 14,
@@ -547,11 +652,11 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                                             : Text.rich(
                                                 TextSpan(
                                                   children: [
-                                                    if (country != null)
-                                                      TextSpan(
-                                                        text:
-                                                            '${country.countryFlagEmoji} ',
-                                                      ),
+                                                    TextSpan(
+                                                      text: country == null
+                                                          ? '🌐 '
+                                                          : '${country.countryFlagEmoji} ',
+                                                    ),
                                                     for (final (index, span)
                                                         in detail.indexed) ...[
                                                       if (index > 0)
@@ -570,145 +675,121 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            if (selected)
+                                            if (batchSelected)
                                               const SelectionBadge(size: 18),
-                                            if (!compact)
-                                              IconButton(
-                                                tooltip: l10n.copyLink,
-                                                onPressed: _testing
-                                                    ? null
-                                                    : () => _share(node),
-                                                icon: const GlyphIcon(
-                                                  AppGlyphs.link,
-                                                ),
-                                              ),
-                                            if (!compact && node.local)
-                                              IconButton(
-                                                tooltip: l10n.edit,
-                                                onPressed: _testing
-                                                    ? null
-                                                    : () => _edit(node),
-                                                icon: const GlyphIcon(
-                                                  AppGlyphs.edit,
-                                                ),
-                                              ),
-                                            if (!compact && node.local)
-                                              IconButton(
-                                                tooltip: l10n.delete,
-                                                onPressed: _testing
-                                                    ? null
-                                                    : () => _remove([node]),
-                                                icon: GlyphIcon(
-                                                  AppGlyphs.delete,
-                                                  color:
-                                                      context.colorScheme.error,
-                                                ),
-                                              ),
+                                            if (_testingNodes.contains(node.id))
+                                              const ActivityIndicator(size: 20),
                                             IconButton(
-                                              tooltip: l10n.configTestDelay,
+                                              tooltip: l10n.qrcode,
                                               onPressed: _testing
                                                   ? null
-                                                  : () => _test([node]),
+                                                  : () => _showShare(node),
                                               icon: const GlyphIcon(
-                                                AppGlyphs.bolt,
+                                                AppGlyphs.qrCode,
+                                              ),
+                                            ),
+                                            PopupAnchor(
+                                              targetBuilder: (open) =>
+                                                  IconButton(
+                                                    tooltip: l10n.more,
+                                                    onPressed: _testing
+                                                        ? null
+                                                        : open,
+                                                    icon: const GlyphIcon(
+                                                      AppGlyphs.more,
+                                                    ),
+                                                  ),
+                                              popupBuilder: (_) => PopupMenu(
+                                                items: [
+                                                  PopupMenuItem(
+                                                    glyph: AppGlyphs.copy,
+                                                    label: l10n.copyLink,
+                                                    onPressed: () =>
+                                                        _share(node),
+                                                  ),
+                                                  if (node.local)
+                                                    PopupMenuItem(
+                                                      glyph: AppGlyphs.edit,
+                                                      label: l10n.edit,
+                                                      onPressed: () =>
+                                                          _edit(node),
+                                                    ),
+                                                  PopupMenuItem(
+                                                    glyph: AppGlyphs.bolt,
+                                                    label: l10n.configTestDelay,
+                                                    onPressed: () =>
+                                                        _test([node]),
+                                                  ),
+                                                  if (node.local)
+                                                    PopupMenuItem(
+                                                      glyph: AppGlyphs.delete,
+                                                      label: l10n.delete,
+                                                      danger: true,
+                                                      onPressed: () =>
+                                                          _remove([node]),
+                                                    ),
+                                                ],
                                               ),
                                             ),
                                           ],
                                         ),
                                       ),
                                     );
-                                    final menu = ContextMenuRegion(
-                                      menuItems: _testing
-                                          ? null
-                                          : [
-                                              PopupMenuItem(
-                                                glyph: AppGlyphs.link,
-                                                label: l10n.copyLink,
-                                                onPressed: () => _share(node),
-                                              ),
-                                              if (node.local)
-                                                PopupMenuItem(
-                                                  glyph: AppGlyphs.edit,
-                                                  label: l10n.edit,
-                                                  onPressed: () => _edit(node),
-                                                ),
-                                              PopupMenuItem(
-                                                glyph: AppGlyphs.bolt,
-                                                label: l10n.configTestDelay,
-                                                onPressed: () => _test([node]),
-                                              ),
-                                              if (node.local)
-                                                PopupMenuItem(
-                                                  glyph: AppGlyphs.delete,
-                                                  label: l10n.delete,
-                                                  danger: true,
-                                                  onPressed: () =>
-                                                      _remove([node]),
-                                                ),
-                                            ],
+                                    final menu = GestureDetector(
+                                      onLongPress: () => _toggleSelection(node),
                                       child: flag == null
                                           ? item
                                           : _flagRowFill(context, flag, item),
                                     );
                                     if (!system.isAndroid) return menu;
+                                    final rtl =
+                                        Directionality.of(context) ==
+                                        TextDirection.rtl;
+                                    final testDirection = rtl
+                                        ? DismissDirection.startToEnd
+                                        : DismissDirection.endToStart;
                                     return Dismissible(
                                       key: ValueKey(node.id),
                                       direction: _testing
                                           ? DismissDirection.none
                                           : node.local
                                           ? DismissDirection.horizontal
-                                          : DismissDirection.startToEnd,
-                                      background: ColoredBox(
-                                        color: context
-                                            .colorScheme
-                                            .primaryContainer,
-                                        child: Align(
-                                          alignment:
-                                              AlignmentDirectional.centerStart,
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 20,
-                                            ),
-                                            child: GlyphIcon(
-                                              AppGlyphs.bolt,
-                                              color: context
-                                                  .colorScheme
-                                                  .onPrimaryContainer,
-                                            ),
-                                          ),
-                                        ),
+                                          : testDirection,
+                                      background: _swipeFeedback(
+                                        context,
+                                        ping: node.local ? rtl : true,
+                                        atStart: node.local || rtl,
                                       ),
                                       secondaryBackground: node.local
-                                          ? ColoredBox(
-                                              color: context
-                                                  .colorScheme
-                                                  .errorContainer,
-                                              child: Align(
-                                                alignment: AlignmentDirectional
-                                                    .centerEnd,
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 20,
-                                                      ),
-                                                  child: GlyphIcon(
-                                                    AppGlyphs.delete,
-                                                    color: context
-                                                        .colorScheme
-                                                        .onErrorContainer,
-                                                  ),
-                                                ),
-                                              ),
+                                          ? _swipeFeedback(
+                                              context,
+                                              ping: !rtl,
+                                              atStart: false,
                                             )
                                           : null,
                                       confirmDismiss: (direction) async {
-                                        if (direction ==
-                                            DismissDirection.startToEnd) {
+                                        if (direction == testDirection) {
                                           unawaited(_test([node]));
-                                        } else {
-                                          await _remove([node]);
+                                          return false;
                                         }
-                                        return false;
+                                        return true;
+                                      },
+                                      onDismissed: (_) async {
+                                        setState(() => _dismissed.add(node.id));
+                                        await globalState.safeRun(() async {
+                                          await ref
+                                              .read(
+                                                profilesActionProvider.notifier,
+                                              )
+                                              .removePoolNodes({node.id});
+                                        });
+                                        if (mounted) {
+                                          await ref.refresh(_catalog.future);
+                                          if (mounted)
+                                            setState(
+                                              () => _dismissed.remove(node.id),
+                                            );
+                                        }
                                       },
                                       child: menu,
                                     );
@@ -755,6 +836,11 @@ String? _flagCountryIn(String name) {
   'SE' => (0xFF006AA7, 0xFFFECC00),
   'ES' => (0xFFAA151B, 0xFFF1BF00),
   'IT' => (0xFF009246, 0xFFCE2B37),
+  'KR' => (0xFFCD2E3A, 0xFF0047A0),
+  'CN' || 'VN' => (0xFFDA251D, 0xFFFFDE00),
+  'RO' || 'MD' => (0xFF002B7F, 0xFFFCD116),
+  'BE' => (0xFFF1BE32, 0xFFDA2128),
+  'PT' || 'MX' => (0xFF006847, 0xFFCE1126),
   'US' ||
   'GB' ||
   'AU' ||
@@ -774,6 +860,29 @@ String? _flagCountryIn(String name) {
   _ => null,
 };
 
+Widget _swipeFeedback(
+  BuildContext context, {
+  required bool ping,
+  required bool atStart,
+}) {
+  final scheme = context.colorScheme;
+  return ColoredBox(
+    color: ping ? scheme.primaryContainer : scheme.errorContainer,
+    child: Align(
+      alignment: atStart
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: GlyphIcon(
+          ping ? AppGlyphs.bolt : AppGlyphs.delete,
+          color: ping ? scheme.onPrimaryContainer : scheme.onErrorContainer,
+        ),
+      ),
+    ),
+  );
+}
+
 Widget _flagRowFill(BuildContext context, (int, int) flag, Widget child) {
   final base = context.raisedSurfaceLevel.colorOf(context.colorScheme);
   return DecoratedBox(
@@ -791,100 +900,6 @@ Widget _flagRowFill(BuildContext context, (int, int) flag, Widget child) {
     ),
     child: child,
   );
-}
-
-class _ConfigNodeForm extends StatefulWidget {
-  const _ConfigNodeForm({required this.node});
-
-  final ConfigNode node;
-
-  @override
-  State<_ConfigNodeForm> createState() => _ConfigNodeFormState();
-}
-
-class _ConfigNodeFormState extends State<_ConfigNodeForm> {
-  late final _name = TextEditingController(text: widget.node.name);
-  late final _server = TextEditingController(
-    text: '${widget.node.definition['server'] ?? ''}',
-  );
-  late final _port = TextEditingController(
-    text: '${widget.node.definition['port'] ?? ''}',
-  );
-  bool _invalid = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _server.dispose();
-    _port.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final port = int.tryParse(_port.text.trim());
-    if (port == null ||
-        port < 1 ||
-        port > 65535 ||
-        _server.text.trim().isEmpty ||
-        _name.text.trim().isEmpty) {
-      setState(() => _invalid = true);
-      return;
-    }
-    Navigator.of(context).pop({
-      ...widget.node.definition,
-      'name': _name.text.trim(),
-      'server': _server.text.trim(),
-      'port': port,
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.appLocalizations;
-    return AlertDialog(
-      title: '${l10n.edit} · ${widget.node.definition['type']}',
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        TextButton(onPressed: _save, child: Text(l10n.save)),
-      ],
-      child: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FormRow(
-              title: l10n.name,
-              trailing: FormRowTextField(controller: _name),
-            ),
-            FormRow(
-              title: l10n.server,
-              trailing: FormRowTextField(
-                controller: _server,
-                autocorrect: false,
-                enableSuggestions: false,
-              ),
-            ),
-            FormRow(
-              title: l10n.port,
-              trailing: FormRowTextField(
-                controller: _port,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              ),
-            ),
-            if (_invalid)
-              Text(
-                l10n.importConfigInvalid,
-                style: TextStyle(color: context.colorScheme.error),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _ChoiceDialog<T> extends StatefulWidget {

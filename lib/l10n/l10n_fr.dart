@@ -1058,6 +1058,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get ruleSetInvalidTip => 'Ce fichier mrs est illisible';
 
   @override
+  String get subscriptionsHeading => 'Abonnements';
+
+  @override
   String get subscriptionInfo => 'Infos d’abonnement';
 
   @override
@@ -4431,4 +4434,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get configRefreshPending => 'Non testé';
+
+  @override
+  String get trafficToday => 'Aujourd’hui';
+
+  @override
+  String get trafficWeek => 'Cette semaine';
+
+  @override
+  String get trafficAllTime => 'Depuis toujours';
+
+  @override
+  String get trafficReport => 'Rapport';
+
+  @override
+  String get trafficHistoryEmpty => 'Aucun trafic enregistré';
+
+  @override
+  String get trafficHistoryResetConfirm =>
+      'Réinitialiser l’historique du trafic ?';
 }

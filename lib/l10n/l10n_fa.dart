@@ -1038,6 +1038,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get ruleSetInvalidTip => 'این فایل mrs قابل خواندن نیست';
 
   @override
+  String get subscriptionsHeading => 'اشتراک‌ها';
+
+  @override
   String get subscriptionInfo => 'اطلاعات اشتراک';
 
   @override
@@ -4341,4 +4344,22 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get configRefreshPending => 'آزمایش نشده';
+
+  @override
+  String get trafficToday => 'امروز';
+
+  @override
+  String get trafficWeek => 'این هفته';
+
+  @override
+  String get trafficAllTime => 'همه زمان‌ها';
+
+  @override
+  String get trafficReport => 'گزارش';
+
+  @override
+  String get trafficHistoryEmpty => 'ترافیکی ثبت نشده است';
+
+  @override
+  String get trafficHistoryResetConfirm => 'تاریخچه ترافیک بازنشانی شود؟';
 }

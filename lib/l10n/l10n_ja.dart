@@ -1015,6 +1015,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ruleSetInvalidTip => 'この mrs ファイルを読み込めません';
 
   @override
+  String get subscriptionsHeading => 'サブスクリプション';
+
+  @override
   String get subscriptionInfo => 'サブスクリプション情報';
 
   @override
@@ -4172,4 +4175,22 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get configRefreshPending => '未テスト';
+
+  @override
+  String get trafficToday => '今日';
+
+  @override
+  String get trafficWeek => '今週';
+
+  @override
+  String get trafficAllTime => '全期間';
+
+  @override
+  String get trafficReport => 'レポート';
+
+  @override
+  String get trafficHistoryEmpty => '記録された通信量はありません';
+
+  @override
+  String get trafficHistoryResetConfirm => '通信量の履歴をリセットしますか？';
 }
