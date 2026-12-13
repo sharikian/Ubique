@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ubique/bootstrap.dart';
@@ -122,10 +123,8 @@ class ApplicationState extends ConsumerState<Application>
             notice,
             requestPermission: _announcementsVisible,
           );
-          if (!delivered && _announcementsVisible) {
-            dialogs.showBanner('${notice.title}: ${notice.message}');
-          }
-          if (delivered || _announcementsVisible) {
+          if (delivered) {
+            control.recordNoticeView(notice.id, 'notification');
             await control.markNoticeShown(notice, 'notification');
           }
         }
@@ -197,7 +196,10 @@ class ApplicationState extends ConsumerState<Application>
           linux: LinuxNotificationDetails(),
           windows: WindowsNotificationDetails(),
         ),
-        payload: notice.link?.toString(),
+        payload: jsonEncode({
+          'noticeId': notice.id,
+          'url': notice.link?.toString(),
+        }),
       );
       return true;
     } on Object {
@@ -246,7 +248,15 @@ class ApplicationState extends ConsumerState<Application>
 
   Future<void> _openNotificationLink(String? payload) async {
     try {
-      final link = controlHttps(payload);
+      var url = payload;
+      if (payload?.startsWith('{') == true) {
+        final data = jsonDecode(payload!) as Map<String, dynamic>;
+        if (data['noticeId'] case final String id) {
+          control.recordNoticeView(id, 'opened');
+        }
+        url = data['url'] as String?;
+      }
+      final link = controlHttps(url);
       if (link != null)
         await launchUrl(link, mode: LaunchMode.externalApplication);
     } on Object {
@@ -467,6 +477,9 @@ class _ControlAnnouncementDialogState extends State<_ControlAnnouncementDialog>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) control.recordNoticeView(widget.notice.id, 'popup');
+    });
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       _resumeCountdown();
     }

@@ -22,6 +22,7 @@ export type Announcement = {
   audience: 'all' | 'android' | 'windows' | 'linux' | 'macos';
   minimumVersion: string; maximumVersion: string;
   frequency: 'once' | 'everyLaunch'; link: string; createdAt: string;
+  maxDisplays?: number;
 };
 export type ManagedSubscription = {
   id: string; name: string; url: string; enabled: boolean;
@@ -180,6 +181,7 @@ export function normalizeDraft(value: unknown, env: ManifestDefaults): Draft {
       minimumVersion: typeof item.minimumVersion === 'string' ? item.minimumVersion : '',
       maximumVersion: typeof item.maximumVersion === 'string' ? item.maximumVersion : '',
       frequency: item.frequency === 'everyLaunch' ? 'everyLaunch' : 'once',
+      maxDisplays: typeof item.maxDisplays === 'number' ? item.maxDisplays : item.frequency === 'everyLaunch' ? 0 : 1,
       link: typeof item.link === 'string' ? item.link : '', createdAt,
     };
   });
@@ -260,8 +262,10 @@ export function validateDraft(v: unknown): Draft {
   if (!Array.isArray(root.announcements) || root.announcements.length > 32) invalid();
   const announcementIds = new Set<string>();
   for (const raw of root.announcements) {
+    const rawNotice = record(raw);
     const a = keys(raw, 'id', 'title', 'message', 'endsAt', 'enabled', 'display', 'restrictClose', 'waitSeconds',
-      'audience', 'minimumVersion', 'maximumVersion', 'frequency', 'link', 'createdAt');
+      'audience', 'minimumVersion', 'maximumVersion', 'frequency', 'link', 'createdAt',
+      ...('maxDisplays' in rawNotice ? ['maxDisplays'] : []));
     const key = str(a.id, 80, 1); id(key); if (announcementIds.has(key)) invalid(); announcementIds.add(key);
     str(a.title, 80, 1); str(a.message, 1000, 1); timestamp(a.endsAt, true); timestamp(a.createdAt);
     bool(a.enabled); bool(a.restrictClose); range(a.waitSeconds, 0, 60);
@@ -269,6 +273,7 @@ export function validateDraft(v: unknown): Draft {
         !['all', 'android', 'windows', 'linux', 'macos'].includes(String(a.audience)) ||
         !['once', 'everyLaunch'].includes(String(a.frequency))) invalid();
     supportedVersion(a.minimumVersion); supportedVersion(a.maximumVersion); https(a.link, true);
+    if ('maxDisplays' in a) range(a.maxDisplays, 0, 10);
   }
   if (!Array.isArray(root.subscriptions) || root.subscriptions.length > 32) invalid();
   const subscriptionIds = new Set<string>();

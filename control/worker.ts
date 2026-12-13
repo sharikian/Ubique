@@ -1,7 +1,7 @@
 import { cachedEnvelope, controlState } from './database.ts';
 import type { D1Database } from './database.ts';
 import type { Envelope } from './manifest.ts';
-import { metrics, pruneData, readLimited, digest, registerPresence, userStats } from './metrics.ts';
+import { metrics, pruneData, readLimited, digest, registerPresence, registerNoticeViews, userStats } from './metrics.ts';
 import { bot } from './bot.ts';
 
 export interface KV {
@@ -37,14 +37,26 @@ export type Env = {
   AADS_DESKTOP_DASHBOARD_URL?: string;
 };
 
+export class TelegramApiError extends Error {
+  readonly status: number;
+  readonly description: string;
+
+  constructor(status: number, description: string) {
+    super(`Telegram request failed (${status})`);
+    this.status = status;
+    this.description = description;
+  }
+}
+
 export async function telegram(env: Env, method: string, body: unknown) {
+  const form = body instanceof FormData;
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
+    method: 'POST', headers: form ? undefined : { 'content-type': 'application/json' },
+    body: form ? body : JSON.stringify(body), signal: AbortSignal.timeout(8000),
   });
   const result = await response.json() as { ok: boolean; description?: string; result?: unknown };
   if ((!response.ok || !result.ok) && !result.description?.includes('message is not modified'))
-    throw new Error(`Telegram ${method} failed (${response.status})`);
+    throw new TelegramApiError(response.status, result.description ?? '');
   return result.result;
 }
 
@@ -136,6 +148,16 @@ export default {
         return jsonResponse(403, { status: 'forbidden' });
       try {
         const [{ manifest }, stats] = await Promise.all([controlState(env), userStats(env)]);
+        let webhook;
+        if (url.searchParams.get('telegram') === '1') {
+          const [info, account] = await Promise.all([
+            telegram(env, 'getWebhookInfo', {}) as Promise<{url?: string; pending_update_count?: number; last_error_date?: number}>,
+            telegram(env, 'getMe', {}) as Promise<{username?: string}>,
+          ]);
+          webhook = { configured: info.url === new URL('/telegram/webhook',url).href,
+            pending: info.pending_update_count ?? 0, lastErrorAt: info.last_error_date ?? null,
+            username: account.username };
+        }
         return jsonResponse(200, {
           status: 'ok', revision: manifest.revision, installations: stats.total,
           recentVisits: stats.activeInPeriod, activeVpnInstallations: stats.sessionUsers,
@@ -143,12 +165,17 @@ export default {
           managedSubscriptions: manifest.subscriptions.filter(item => item.enabled).length,
           activeAnnouncements: manifest.announcements.filter(item =>
             item.enabled && (!item.endsAt || Date.parse(item.endsAt) > Date.now())).length,
+          ...(webhook ? {webhook} : {}),
         });
       } catch {
         return jsonResponse(503, { status: 'degraded' });
       }
     }
     if (url.pathname === '/api/presence' && request.method === 'POST') return registerPresence(request, env);
+    if (url.pathname === '/api/notice-reach' && request.method === 'POST') {
+      try { return await registerNoticeViews(request, env); }
+      catch { return jsonResponse(503, { status: 'degraded' }); }
+    }
     if (url.pathname === '/api/join' && request.method === 'POST') return metrics(request, env, false, true);
     if (url.pathname === '/api/events' && request.method === 'POST') return metrics(request, env, false);
     if (url.pathname === '/api/feedback' && request.method === 'POST') return metrics(request, env, true);

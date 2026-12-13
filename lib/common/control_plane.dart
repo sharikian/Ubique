@@ -22,6 +22,8 @@ const _etagKey = 'control.manifestEtag';
 const _eventsKey = 'control.pendingEvents';
 const _batchKey = 'control.pendingBatch';
 const _batchCountKey = 'control.pendingBatchCount';
+const _pendingNoticeViewsKey = 'control.pendingNoticeViews';
+const _sentNoticeViewsKey = 'control.sentNoticeViews';
 const _maxEnvelope = 128000;
 
 enum AdProvider { aads, adivery, direct, none }
@@ -149,6 +151,8 @@ class ControlNotice {
       minimumVersion = json['minimumVersion'] as String,
       maximumVersion = json['maximumVersion'] as String,
       frequency = json['frequency'] as String,
+      maxDisplays =
+          json['maxDisplays'] as int? ?? (json['frequency'] == 'once' ? 1 : 0),
       link = controlHttps(json['link'] as String);
 
   final String id;
@@ -163,6 +167,7 @@ class ControlNotice {
   final String minimumVersion;
   final String maximumVersion;
   final String frequency;
+  final int maxDisplays;
   final Uri? link;
 }
 
@@ -289,6 +294,10 @@ class ControlPlane extends ChangeNotifier {
   int _failedRefreshes = 0;
   Timer? _refreshTimer;
   Timer? _eventsTimer;
+  Timer? _noticeViewsTimer;
+  bool _sendingNoticeViews = false;
+  final _pendingNoticeViews = <String>{};
+  final _sentNoticeViews = <String>{};
   Timer? _campaignTimer;
   String _version = '';
   String Function(Uri)? _findProxy;
@@ -366,6 +375,13 @@ class ControlPlane extends ChangeNotifier {
     _findProxy = findProxy;
     try {
       final preferences = _preferences = await SharedPreferences.getInstance();
+      _sentNoticeViews.addAll(
+        preferences.getStringList(_sentNoticeViewsKey) ?? const [],
+      );
+      _pendingNoticeViews.addAll(
+        preferences.getStringList(_pendingNoticeViewsKey) ?? const [],
+      );
+      _pendingNoticeViews.removeAll(_sentNoticeViews);
       _installId = preferences.getString(_installIdKey);
       if (_installId == null) {
         _installId = _uuid();
@@ -404,6 +420,7 @@ class ControlPlane extends ChangeNotifier {
       _eventsTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         unawaited(_flush());
         unawaited(_registerJoin());
+        unawaited(_flushNoticeViews());
       });
       final now = DateTime.now().millisecondsSinceEpoch;
       final next = _manifest == null
@@ -496,6 +513,7 @@ class ControlPlane extends ChangeNotifier {
 
   Future<void> onForeground() async {
     unawaited(_registerJoin());
+    unawaited(_flushNoticeViews());
     final next = _preferences?.getInt(_nextFetch) ?? 0;
     if (DateTime.now().millisecondsSinceEpoch >= next) await _refresh();
   }
@@ -668,6 +686,7 @@ class ControlPlane extends ChangeNotifier {
       );
       await preferences.setInt(_joined, now.millisecondsSinceEpoch);
       _presenceRetryAt = null;
+      unawaited(_flushNoticeViews());
       notifyListeners();
     } on Object {
       _presenceRetryAt = now.add(const Duration(minutes: 15));
@@ -875,15 +894,82 @@ class ControlPlane extends ChangeNotifier {
     if (channel == 'popup' && notice.display == 'notification') return false;
     if (channel == 'notification' && notice.display == 'popup') return false;
     final key = '${notice.id}:$channel';
-    if (notice.frequency == 'everyLaunch') return !_shownThisRun.contains(key);
-    return _preferences?.getBool('control.notice.$key') != true;
+    if (_shownThisRun.contains(key)) return false;
+    if (notice.maxDisplays <= 0) return true;
+    return _noticeDisplayCount(key) < notice.maxDisplays;
   }
+
+  int _noticeDisplayCount(String key) =>
+      _preferences?.getInt('control.notice.count.$key') ??
+      (_preferences?.getBool('control.notice.$key') == true ? 1 : 0);
 
   Future<void> markNoticeShown(ControlNotice notice, String channel) async {
     final key = '${notice.id}:$channel';
-    _shownThisRun.add(key);
-    if (notice.frequency == 'once') {
-      await _preferences?.setBool('control.notice.$key', true);
+    if (!_shownThisRun.add(key)) return;
+    await _preferences?.setInt(
+      'control.notice.count.$key',
+      _noticeDisplayCount(key) + 1,
+    );
+  }
+
+  void recordNoticeView(String id, String channel) {
+    if (id.isEmpty || id.length > 80) return;
+    final key = '$channel:$id';
+    if (_sentNoticeViews.contains(key) || !_pendingNoticeViews.add(key)) return;
+    if (_pendingNoticeViews.length > 96)
+      _pendingNoticeViews.remove(_pendingNoticeViews.first);
+    if (_preferences case final prefs?) {
+      unawaited(
+        prefs.setStringList(
+          _pendingNoticeViewsKey,
+          _pendingNoticeViews.toList(),
+        ),
+      );
+    }
+    _noticeViewsTimer ??= Timer(const Duration(seconds: 5), () {
+      _noticeViewsTimer = null;
+      unawaited(_flushNoticeViews());
+    });
+  }
+
+  Future<void> _flushNoticeViews() async {
+    final prefs = _preferences;
+    if (prefs == null ||
+        !registrationConfirmed ||
+        _sendingNoticeViews ||
+        _pendingNoticeViews.isEmpty)
+      return;
+    _sendingNoticeViews = true;
+    try {
+      final sent = _pendingNoticeViews.take(32).toList();
+      await _request(
+        '/api/notice-reach',
+        data: {
+          'installId': _installId,
+          'views': [
+            for (final item in sent)
+              if (item.indexOf(':') case final split when split > 0)
+                {
+                  'channel': item.substring(0, split),
+                  'id': item.substring(split + 1),
+                },
+          ],
+        },
+      );
+      _pendingNoticeViews.removeAll(sent);
+      _sentNoticeViews.addAll(sent);
+      while (_sentNoticeViews.length > 192) {
+        _sentNoticeViews.remove(_sentNoticeViews.first);
+      }
+      await prefs.setStringList(_sentNoticeViewsKey, _sentNoticeViews.toList());
+      await prefs.setStringList(
+        _pendingNoticeViewsKey,
+        _pendingNoticeViews.toList(),
+      );
+    } on Object {
+      // The next control-plane tick retries the pending receipts.
+    } finally {
+      _sendingNoticeViews = false;
     }
   }
 
@@ -904,6 +990,7 @@ class ControlPlane extends ChangeNotifier {
   void dispose() {
     _refreshTimer?.cancel();
     _eventsTimer?.cancel();
+    _noticeViewsTimer?.cancel();
     _campaignTimer?.cancel();
     super.dispose();
   }
