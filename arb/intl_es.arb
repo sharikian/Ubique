@@ -325,6 +325,7 @@
   "ruleSetEmptyTip": "El conjunto de reglas no tiene entradas utilizables",
   "ruleSetMixedTip": "El conjunto de reglas mezcla dominios y rangos de IP, por lo que no se puede determinar su tipo",
   "ruleSetInvalidTip": "No se puede leer este archivo mrs",
+  "subscriptionsHeading": "Suscripciones",
   "subscriptionInfo": "Información de la suscripción",
   "server": "Servidor",
   "ntpInterval": "Intervalo de sincronización (minutos)",
@@ -1270,5 +1271,11 @@
   "configRefreshAdded": "Añadido",
   "configRefreshRemoved": "Eliminado",
   "configRefreshUnchanged": "Sin cambios",
-  "configRefreshPending": "Sin probar"
+  "configRefreshPending": "Sin probar",
+  "trafficToday": "Hoy",
+  "trafficWeek": "Esta semana",
+  "trafficAllTime": "Todo el tiempo",
+  "trafficReport": "Informe",
+  "trafficHistoryEmpty": "No hay tráfico registrado",
+  "trafficHistoryResetConfirm": "¿Restablecer el historial de tráfico?"
 }

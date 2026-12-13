@@ -325,6 +325,7 @@
   "ruleSetEmptyTip": "ルールセットに使用できるエントリがありません",
   "ruleSetMixedTip": "ルールセットにドメインと IP 範囲が混在しているため、種類を判別できません",
   "ruleSetInvalidTip": "この mrs ファイルを読み込めません",
+  "subscriptionsHeading": "サブスクリプション",
   "subscriptionInfo": "サブスクリプション情報",
   "server": "サーバー",
   "ntpInterval": "同期間隔（分）",
@@ -1270,5 +1271,11 @@
   "configRefreshAdded": "追加",
   "configRefreshRemoved": "削除",
   "configRefreshUnchanged": "変更なし",
-  "configRefreshPending": "未テスト"
+  "configRefreshPending": "未テスト",
+  "trafficToday": "今日",
+  "trafficWeek": "今週",
+  "trafficAllTime": "全期間",
+  "trafficReport": "レポート",
+  "trafficHistoryEmpty": "記録された通信量はありません",
+  "trafficHistoryResetConfirm": "通信量の履歴をリセットしますか？"
 }

@@ -14,6 +14,10 @@ This document records requested behavior, including historical goals. It is a ba
 - Hide empty sections, unavailable source selectors, and zero progress counts. Cache contributor availability and use known country colors and ping state in configuration rows.
 - Make Cloudflare-managed subscriptions and ad enablement operable; diagnose Telegram user-list, logging, and ad activation failures end to end on the user's device. Paginate bot lists and respect callback and inline current-chat constraints as data grows.
 - Debug promptly, request a build or release when authorized, and report actual results. Prefer preserving features and avoid unnecessary heavy changes. The user requested efficient delegation and direct ownership of sensitive services.
+- Make dashboard cards interactive. Show per-outbound download and upload in a mobile sheet or desktop popup, with resettable daily, weekly, and lifetime reports. Put session totals and switches in the persistent Android notification, with the verified exit country in its expanded view.
+- Keep ping progress in the config header and on a row during swipe testing. Use distinct visual states for the active route and batch selection, animate the batch toolbar above navigation, and support QR sharing, copying, deleting, and activating one selected node.
+- Distinguish subscriptions by name, URL file basename, and last update. Provide nested profile sections for servers, groups, rules, and providers, with validated editing. Preserve unedited protocol settings when presenting TLS, transport, and outbound controls.
+- Show a prominent cancellable connection preloader, keep the last verified network details for the same route when a lookup fails, and resolve row countries from tested endpoint addresses and verified exits.
 
 ## Historical product goals
 

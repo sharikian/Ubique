@@ -48,6 +48,7 @@ extension ConfigPoolAction on ProfilesAction {
   readConfigPool({
     Map<int, Profile> replacements = const {},
     bool includeExcluded = false,
+    bool includePersonalSubscriptions = false,
   }) async {
     final notifier = _configRef.read(configSelectionProvider.notifier);
     await notifier.ensureLoaded();
@@ -68,7 +69,9 @@ extension ConfigPoolAction on ProfilesAction {
       }
       final selected = managed.contains(profile.id)
           ? liveManaged.contains(profile.id)
-          : selection.sources.contains(profile.id);
+          : selection.sources.contains(profile.id) ||
+                (includePersonalSubscriptions &&
+                    profile.type == ProfileType.url);
       if (!selected &&
           (profile.type != ProfileType.file || profile.scriptId != null)) {
         continue;
@@ -275,12 +278,13 @@ extension ConfigPoolAction on ProfilesAction {
         timeout ?? _configRef.read(appSettingProvider).delayTestTimeout;
     final queue = nodes.iterator;
     final results = <Delay>[];
+    final countries = <String, String>{};
     Future<void> worker() async {
       while (stillCurrent?.call() != false && queue.moveNext()) {
         final node = queue.current;
-        final Delay result;
+        final ({Delay delay, String? country}) tested;
         try {
-          result = await _core.testProxyDefinition(
+          tested = await _core.testProxyDefinition(
             node.definition,
             url,
             budget,
@@ -290,6 +294,8 @@ extension ConfigPoolAction on ProfilesAction {
           return;
         }
         if (stillCurrent?.call() == false) return;
+        final result = tested.delay;
+        if (tested.country case final country?) countries[node.id] = country;
         _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
         results.add(result);
         onResult?.call(node, result);
@@ -300,6 +306,9 @@ extension ConfigPoolAction on ProfilesAction {
       for (var index = 0; index < parallel && index < nodes.length; index++)
         worker(),
     ]);
+    unawaited(
+      _configRef.read(configCountriesProvider.notifier).putAll(countries),
+    );
     return results;
   }
 

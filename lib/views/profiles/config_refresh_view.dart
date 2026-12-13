@@ -39,6 +39,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
   BuildContext? _dialogContext;
   bool _cancelled = false;
   bool _finished = false;
+  bool _reviewing = false;
   bool _applying = false;
   late final _action = ref.read(profilesActionProvider.notifier);
   final _stages = <StagedConfigSource>[];
@@ -99,7 +100,9 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final action = _action;
     final l10n = context.appLocalizations;
     try {
-      final before = await action.readConfigPool();
+      final before = await action.readConfigPool(
+        includePersonalSubscriptions: true,
+      );
       if (!mounted) return;
       _before = before.nodes;
       _after = before.nodes;
@@ -136,6 +139,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       if (!mounted) return;
       _after = (await action.readConfigPool(
         includeExcluded: true,
+        includePersonalSubscriptions: true,
         replacements: {
           for (final stage in _stages) stage.original.id: stage.staged,
         },
@@ -170,31 +174,34 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     } finally {
       await _cancelConfirmation?.future;
       _update(() => _finished = true);
-      if (mounted) {
-        if (!_cancelled &&
-            _errors.isEmpty &&
-            _defaultRemaining + _subscriptionRemaining == 0) {
-          await Future<void>.delayed(context.motionDuration(commonDuration));
-        }
-        if (mounted) {
-          await dialogs.showCommonDialog<void>(
-            context: context,
-            dismissible: false,
-            child: StatefulBuilder(
-              builder: (context, update) {
-                _dialogContext = context;
-                _dialogUpdate = update;
-                return _buildReview(context);
-              },
-            ),
-          );
-        }
-        _dialogUpdate = null;
-        _dialogContext = null;
-        await _discard(_stages.toList());
-        _stages.clear();
-        _update(() => _running = false);
-      }
+      if (mounted && _cancelled) await _review();
+    }
+  }
+
+  Future<void> _review() async {
+    if (_reviewing || !mounted) return;
+    _reviewing = true;
+    try {
+      await dialogs.showCommonDialog<void>(
+        context: context,
+        dismissible: false,
+        child: StatefulBuilder(
+          builder: (context, update) {
+            _dialogContext = context;
+            _dialogUpdate = update;
+            return _buildReview(context);
+          },
+        ),
+      );
+    } finally {
+      _dialogUpdate = null;
+      _dialogContext = null;
+      await _discard(_stages.toList());
+      _stages.clear();
+      _update(() {
+        _running = false;
+        _reviewing = false;
+      });
     }
   }
 
@@ -429,8 +436,10 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final showSubscription = _subscriptionRemaining > 0;
     final split = showDefault && showSubscription;
     return IconButton(
-      tooltip: context.appLocalizations.configRefresh,
-      onPressed: _running ? (_finished ? null : _requestCancel) : _run,
+      tooltip: _finished && _running
+          ? context.appLocalizations.configRefreshComplete
+          : context.appLocalizations.configRefresh,
+      onPressed: _running ? (_finished ? _review : _requestCancel) : _run,
       icon: AnimatedSwitcher(
         duration: context.motionDuration(commonDuration),
         transitionBuilder: (child, animation) => ScaleTransition(
@@ -444,6 +453,12 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
                 AppGlyphs.checkCircle,
                 key: const ValueKey('complete'),
                 color: context.colorScheme.success,
+              )
+            : _finished
+            ? GlyphIcon(
+                AppGlyphs.status,
+                key: const ValueKey('review'),
+                color: context.colorScheme.onSurfaceVariant,
               )
             : !_loaded || (!showDefault && !showSubscription)
             ? const ActivityIndicator(key: ValueKey('loading'), size: 22)

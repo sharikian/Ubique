@@ -2066,6 +2066,12 @@ abstract class AppLocalizations {
   /// **'This mrs file cannot be read'**
   String get ruleSetInvalidTip;
 
+  /// No description provided for @subscriptionsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get subscriptionsHeading;
+
   /// No description provided for @subscriptionInfo.
   ///
   /// In en, this message translates to:
@@ -7699,6 +7705,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not tested'**
   String get configRefreshPending;
+
+  /// No description provided for @trafficToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get trafficToday;
+
+  /// No description provided for @trafficWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get trafficWeek;
+
+  /// No description provided for @trafficAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get trafficAllTime;
+
+  /// No description provided for @trafficReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get trafficReport;
+
+  /// No description provided for @trafficHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recorded traffic'**
+  String get trafficHistoryEmpty;
+
+  /// No description provided for @trafficHistoryResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset traffic history?'**
+  String get trafficHistoryResetConfirm;
 }
 
 class _AppLocalizationsDelegate

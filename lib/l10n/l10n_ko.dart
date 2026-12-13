@@ -1015,6 +1015,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ruleSetInvalidTip => '이 mrs 파일을 읽을 수 없습니다';
 
   @override
+  String get subscriptionsHeading => '구독';
+
+  @override
   String get subscriptionInfo => '구독 정보';
 
   @override
@@ -4250,4 +4253,22 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get configRefreshPending => '테스트하지 않음';
+
+  @override
+  String get trafficToday => '오늘';
+
+  @override
+  String get trafficWeek => '이번 주';
+
+  @override
+  String get trafficAllTime => '전체 기간';
+
+  @override
+  String get trafficReport => '보고서';
+
+  @override
+  String get trafficHistoryEmpty => '기록된 트래픽이 없습니다';
+
+  @override
+  String get trafficHistoryResetConfirm => '트래픽 기록을 초기화하시겠습니까?';
 }

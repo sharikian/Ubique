@@ -189,11 +189,15 @@ Future<OutboundIpResult> lookupOutboundIp(
   CoreController core,
   String proxyName, {
   Duration timeout = outboundIpTimeoutDuration,
+  String? excluding,
 }) {
   return core.outboundIp(
     OutboundIpParams(
       proxyName: proxyName,
-      urls: ipInfoSources.keys.toList(),
+      urls: [
+        for (final url in ipInfoSources.keys)
+          if (url != excluding) url,
+      ],
       timeout: timeout.inMilliseconds,
     ),
   );

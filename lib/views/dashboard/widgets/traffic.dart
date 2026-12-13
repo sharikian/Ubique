@@ -6,6 +6,7 @@ import 'package:ubique/providers/providers.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/views/dashboard/layout.dart';
 import 'package:ubique/views/dashboard/style.dart';
+import 'package:ubique/views/dashboard/traffic_history.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -119,75 +120,79 @@ class SpeedCard extends ConsumerWidget {
       (peak, traffic) => math.max(peak, direction.of(traffic)),
     );
     final speed = current.traffic;
-    return DashboardCard(
-      padding: EdgeInsets.zero,
-      semanticLabel: direction.labelOf(context),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            left: -_chartBleed,
-            right: -_chartBleed,
-            bottom: -_chartBleed,
-            height: compact ? 62 : 88,
-            child: RepaintBoundary(
-              child: _SpeedChart(direction: direction, traffics: traffics),
+    return PopupAnchor(
+      targetBuilder: (open) => DashboardCard(
+        onTap: open,
+        padding: EdgeInsets.zero,
+        semanticLabel: direction.labelOf(context),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            Positioned(
+              left: -_chartBleed,
+              right: -_chartBleed,
+              bottom: -_chartBleed,
+              height: compact ? 62 : 88,
+              child: RepaintBoundary(
+                child: _SpeedChart(direction: direction, traffics: traffics),
+              ),
             ),
-          ),
-          Padding(
-            padding: padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  height: 24 * scale,
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      GlyphIcon(
-                        direction.glyph,
-                        size: 18,
-                        color: direction.glyphColorOf(context),
-                      ),
-                      Text(
-                        direction.labelOf(context),
-                        maxLines: 1,
-                        style: DashboardText.cardTitle(context),
-                      ),
-                      Expanded(
-                        child: Text(
-                          appLocalizations.trafficPeak(
-                            '${dashboardTraffic(peak)}/s',
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: DashboardText.label(context),
+            Padding(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: 24 * scale,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        GlyphIcon(
+                          direction.glyph,
+                          size: 18,
+                          color: direction.glyphColorOf(context),
                         ),
-                      ),
-                    ],
+                        Text(
+                          direction.labelOf(context),
+                          maxLines: 1,
+                          style: DashboardText.cardTitle(context),
+                        ),
+                        Expanded(
+                          child: Text(
+                            appLocalizations.trafficPeak(
+                              '${dashboardTraffic(peak)}/s',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: DashboardText.label(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(height: compact ? 6 : 10),
-                _Figure(
-                  show: speed,
-                  unit: _speedUnit(speed),
-                  style: compact
-                      ? AppTextStyle.largeTitle
-                      : AppTextStyle.display,
-                  unitStyle: AppTextStyle.subheadline,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  appLocalizations.trafficTotal(dashboardTraffic(total)),
-                  maxLines: 1,
-                  style: DashboardText.label(context),
-                ),
-              ],
+                  SizedBox(height: compact ? 6 : 10),
+                  _Figure(
+                    show: speed,
+                    unit: _speedUnit(speed),
+                    style: compact
+                        ? AppTextStyle.largeTitle
+                        : AppTextStyle.display,
+                    unitStyle: AppTextStyle.subheadline,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    appLocalizations.trafficTotal(dashboardTraffic(total)),
+                    maxLines: 1,
+                    style: DashboardText.label(context),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+      popupBuilder: (_) => const _TrafficReport(popup: true),
     );
   }
 }
@@ -203,11 +208,16 @@ class NetworkSpeedCard extends ConsumerWidget {
     final latest = traffics.list.safeLast(const Traffic());
     return DashboardCard(
       semanticLabel: context.appLocalizations.networkSpeed,
+      onTap: () => showNestedSheet<void>(
+        context,
+        builder: (_) => const _TrafficReport(),
+      ),
       child: Column(
         children: [
           DashboardCardHeader(
             glyph: AppGlyphs.speed,
             title: context.appLocalizations.networkSpeed,
+            chevron: true,
           ),
           const SizedBox(height: 12),
           Row(
@@ -324,6 +334,179 @@ class _SpeedTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+enum _TrafficPeriod { today, week, all }
+
+class _TrafficReport extends ConsumerStatefulWidget {
+  const _TrafficReport({this.popup = false});
+
+  final bool popup;
+
+  @override
+  ConsumerState<_TrafficReport> createState() => _TrafficReportState();
+}
+
+class _TrafficReportState extends ConsumerState<_TrafficReport> {
+  var _period = _TrafficPeriod.all;
+  var _showHistory = false;
+  late final _nodes = ref
+      .read(profilesActionProvider.notifier)
+      .readConfigPool();
+
+  Future<void> _reset() async {
+    final confirmed = await dialogs.showMessage(
+      title: context.appLocalizations.reset,
+      message: TextSpan(
+        text: context.appLocalizations.trafficHistoryResetConfirm,
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await ref.read(trafficHistoryProvider).reset();
+    }
+  }
+
+  void _toggleHistory() => setState(() {
+    _showHistory = !_showHistory;
+    if (!_showHistory) _period = _TrafficPeriod.all;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final history = ref.watch(trafficHistoryProvider);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final since = switch (_period) {
+      _TrafficPeriod.today => today,
+      _TrafficPeriod.week => today.subtract(Duration(days: today.weekday - 1)),
+      _TrafficPeriod.all => null,
+    };
+    final totals = history.totals(since: since);
+    final sum = totals.values.fold<Traffic>(
+      const Traffic(),
+      (sum, item) => Traffic(up: sum.up + item.up, down: sum.down + item.down),
+    );
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AnimatedSize(
+          duration: context.motionDuration(commonDuration),
+          curve: Easing.standard,
+          alignment: AlignmentDirectional.topStart,
+          child: !_showHistory
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SegmentedControl<_TrafficPeriod>(
+                      segments: [
+                        (_TrafficPeriod.today, l10n.trafficToday),
+                        (_TrafficPeriod.week, l10n.trafficWeek),
+                        (_TrafficPeriod.all, l10n.trafficAllTime),
+                      ],
+                      value: _period,
+                      onChanged: (value) => setState(() => _period = value),
+                    ),
+                    if (totals.isNotEmpty)
+                      ListItem(
+                        title: Text(l10n.totalTraffic),
+                        subtitle: Text(
+                          '↓ ${dashboardTraffic(sum.down)}  ·  ↑ ${dashboardTraffic(sum.up)}',
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 12),
+        if (totals.isEmpty)
+          ListItem(title: Text(l10n.trafficHistoryEmpty))
+        else
+          FutureBuilder(
+            future: _nodes,
+            builder: (context, snapshot) {
+              final names = {
+                for (final node in snapshot.data?.nodes ?? <ConfigNode>[])
+                  node.id: node.name,
+              };
+              return Column(
+                children: [
+                  for (final entry in totals.entries)
+                    ListItem(
+                      title: Text(names[entry.key] ?? entry.key),
+                      subtitle: Text(
+                        '${l10n.download}: ${dashboardTraffic(entry.value.down)}  ·  ${l10n.upload}: ${dashboardTraffic(entry.value.up)}',
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+    if (widget.popup) {
+      return Container(
+        width: 360,
+        constraints: const BoxConstraints(maxHeight: 480),
+        decoration: ShapeDecoration(
+          color: context.colorScheme.surfaceContainerHigh,
+          shape: AppShape.md,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.trafficUsage,
+                      style: AppTextStyle.headline.of(context),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _toggleHistory,
+                    child: Text(
+                      _showHistory ? l10n.configs : l10n.trafficReport,
+                    ),
+                  ),
+                  if (_showHistory && totals.isNotEmpty)
+                    TextButton(onPressed: _reset, child: Text(l10n.reset)),
+                ],
+              ),
+              Flexible(child: SingleChildScrollView(child: content)),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      title: l10n.trafficUsage,
+      iconActions: [
+        IconButtonData(
+          glyph: _showHistory ? AppGlyphs.close : AppGlyphs.status,
+          tooltip: _showHistory ? l10n.configs : l10n.trafficReport,
+          onPressed: _toggleHistory,
+        ),
+        if (_showHistory && totals.isNotEmpty)
+          IconButtonData(
+            glyph: AppGlyphs.broom,
+            tooltip: l10n.reset,
+            onPressed: _reset,
+          ),
+      ],
+      body: ListView(
+        padding: context.listInsets.page().copyWith(
+          top: context.contentTopPadding,
+          bottom: 20 + context.bottomInset,
+        ),
+        children: [content],
+      ),
     );
   }
 }

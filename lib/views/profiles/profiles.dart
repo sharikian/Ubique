@@ -40,6 +40,13 @@ class ProfilesView extends ConsumerStatefulWidget {
 
 class _ProfilesViewState extends ConsumerState<ProfilesView> {
   bool _isUpdating = false;
+  final _batchActions = ValueNotifier<Widget?>(null);
+
+  @override
+  void dispose() {
+    _batchActions.dispose();
+    super.dispose();
+  }
 
   Future<void> _updateProfiles(List<Profile> profiles) async {
     if (_isUpdating == true) {
@@ -129,7 +136,11 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
           actions: picker
               ? null
               : [
-                  if (pool.nodes || pool.subscriptions)
+                  if (pool.nodes ||
+                      pool.subscriptions ||
+                      profiles.any(
+                        (profile) => profile.type == ProfileType.url,
+                      ))
                     const ConfigRefreshButton(),
                   AddProfileMenu(
                     builder: (open) => IconButton(
@@ -139,58 +150,83 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                     ),
                   ),
                 ],
-          body: NullStatusSwitcher(
-            isEmpty: picker
-                ? state.profiles.isEmpty
-                : !showPool && profiles.isEmpty,
-            nullStatus: NullStatus(
-              label: appLocalizations.nullTip(appLocalizations.profiles),
-              description: appLocalizations.nullProfileDesc,
-              illustration: NullStatusIllustration.profile,
-              action: AddProfileMenu(
-                builder: (open) => TonalButton(
-                  size: TonalButtonSize.bar,
-                  glyph: AppGlyphs.addCircle,
-                  label: appLocalizations.addProfile,
-                  onPressed: open,
-                ),
-              ),
-            ),
-            child: Column(
-              children: [
-                if (showPool)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      context.listInsets.margin,
-                      context.contentTopPadding,
-                      context.listInsets.margin,
-                      8,
+          body: Stack(
+            children: [
+              NullStatusSwitcher(
+                isEmpty: picker
+                    ? state.profiles.isEmpty
+                    : !showPool && profiles.isEmpty,
+                nullStatus: NullStatus(
+                  label: appLocalizations.nullTip(appLocalizations.profiles),
+                  description: appLocalizations.nullProfileDesc,
+                  illustration: NullStatusIllustration.profile,
+                  action: AddProfileMenu(
+                    builder: (open) => TonalButton(
+                      size: TonalButtonSize.bar,
+                      glyph: AppGlyphs.addCircle,
+                      label: appLocalizations.addProfile,
+                      onPressed: open,
                     ),
-                    child: const ConfigPoolPanel(),
                   ),
-                if (showPool && profiles.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.listInsets.margin,
-                    ),
-                    child: SizedBox(
-                      height: 1,
-                      width: double.infinity,
-                      child: ColoredBox(
-                        color: context.colorScheme.onSurface.opacity15,
+                ),
+                child: Column(
+                  children: [
+                    if (showPool)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          context.listInsets.margin,
+                          context.contentTopPadding,
+                          context.listInsets.margin,
+                          8,
+                        ),
+                        child: ConfigPoolPanel(batchActions: _batchActions),
+                      ),
+                    if (!picker &&
+                        profiles.any(
+                          (profile) => profile.type == ProfileType.url,
+                        ))
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          context.listInsets.margin,
+                          showPool ? 0 : context.contentTopPadding,
+                          context.listInsets.margin,
+                          8,
+                        ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            appLocalizations.subscriptionsHeading,
+                            style: AppTextStyle.footnote.of(context).toLighter,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: _ProfilesGrid(
+                        profiles: profiles,
+                        currentProfileId: state.currentProfileId,
+                        spacing: spacing,
+                        revealsSelected: !picker,
+                        hasPool: !picker,
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: _ProfilesGrid(
-                    profiles: profiles,
-                    currentProfileId: state.currentProfileId,
-                    spacing: spacing,
-                    revealsSelected: !picker,
+                  ],
+                ),
+              ),
+              PositionedDirectional(
+                start: 0,
+                end: 0,
+                bottom: context.bottomInset + 8,
+                child: Center(
+                  child: ValueListenableBuilder<Widget?>(
+                    valueListenable: _batchActions,
+                    builder: (context, actions, _) => AnimatedSwitcher(
+                      duration: context.motionDuration(commonDuration),
+                      child: actions ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -204,12 +240,14 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
     required this.currentProfileId,
     required this.spacing,
     required this.revealsSelected,
+    this.hasPool = false,
   });
 
   final List<Profile> profiles;
   final int? currentProfileId;
   final double spacing;
   final bool revealsSelected;
+  final bool hasPool;
 
   @override
   ConsumerState<_ProfilesGrid> createState() => _ProfilesGridState();
@@ -242,7 +280,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   EdgeInsets get _padding => EdgeInsets.only(
     left: _horizontalPadding,
     right: _horizontalPadding,
-    top: context.contentTopPadding,
+    top: widget.hasPool ? 0 : context.contentTopPadding,
     bottom: 16 + context.bottomInset,
   );
 
@@ -416,6 +454,19 @@ class ProfileItem extends ConsumerWidget {
   SubscriptionInfo? get _subscriptionInfo =>
       profile.type == ProfileType.url ? profile.subscriptionInfo : null;
 
+  String get _displayName {
+    if (profile.type != ProfileType.url) return profile.realLabel;
+    final uri = Uri.tryParse(profile.url);
+    final filename = uri?.pathSegments.lastOrNull?.replaceFirst(
+      RegExp(r'\.[a-zA-Z0-9]{1,6}$'),
+      '',
+    );
+    if (filename == null || filename.isEmpty) return profile.realLabel;
+    return profile.realLabel == uri?.host
+        ? filename
+        : '${profile.realLabel} · $filename';
+  }
+
   String _subtitle(BuildContext context) {
     final info = _subscriptionInfo;
     if (info != null && info.usage != null) {
@@ -424,7 +475,11 @@ class ProfileItem extends ConsumerWidget {
     }
     final appLocalizations = context.appLocalizations;
     return switch (profile.type) {
-      ProfileType.url => appLocalizations.remote,
+      ProfileType.url =>
+        Uri.tryParse(
+              profile.url,
+            )?.host.takeFirstValid([appLocalizations.remote]) ??
+            appLocalizations.remote,
       ProfileType.file => appLocalizations.local,
       ProfileType.custom => appLocalizations.custom,
     };
@@ -628,7 +683,7 @@ class ProfileItem extends ConsumerWidget {
             ],
           ),
           title: ChipTitle(
-            title: profile.realLabel,
+            title: _displayName,
             expire: subscriptionInfo?.expireDate,
             style: AppTextStyle.headline.of(context),
           ),

@@ -1058,6 +1058,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ruleSetInvalidTip => 'No se puede leer este archivo mrs';
 
   @override
+  String get subscriptionsHeading => 'Suscripciones';
+
+  @override
   String get subscriptionInfo => 'Información de la suscripción';
 
   @override
@@ -4429,4 +4432,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get configRefreshPending => 'Sin probar';
+
+  @override
+  String get trafficToday => 'Hoy';
+
+  @override
+  String get trafficWeek => 'Esta semana';
+
+  @override
+  String get trafficAllTime => 'Todo el tiempo';
+
+  @override
+  String get trafficReport => 'Informe';
+
+  @override
+  String get trafficHistoryEmpty => 'No hay tráfico registrado';
+
+  @override
+  String get trafficHistoryResetConfirm =>
+      '¿Restablecer el historial de tráfico?';
 }

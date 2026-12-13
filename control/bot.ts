@@ -666,7 +666,7 @@ async function home(env: Env): Promise<Menu> {
   });
   return { text: [
     '🖥 Ubique Control Panel', '', '📊 کاربران',
-    `نصب‌های ثبت‌شده: ${formatNumber(users.total)}`,
+    `نصب‌های ثبت‌شده با رضایت: ${formatNumber(users.total)}`,
     `نصب جدید امروز: ${formatNumber(users.newToday)} (${percent(users.growthPercent)})`,
     `کاربران فعال امروز: ${formatNumber(users.dau)}`,
     '', '💰 تبلیغات',
@@ -685,6 +685,31 @@ async function home(env: Env): Promise<Menu> {
   ] };
 }
 
+function availableAdProviders(manifest: Draft, name: PlacementName): Provider[] {
+  const placement = manifest.ads.placements[name];
+  if (!manifest.ads.enabled || !placement.enabled) return [];
+  const android = name.startsWith('android');
+  const interstitial = name.endsWith('Interstitial');
+  return placement.priority.filter(provider => {
+    if (provider === 'aads') {
+      return !interstitial && manifest.featureFlags.aads !== false &&
+        (android ? manifest.providers.aads.androidBanner : manifest.providers.aads.desktop);
+    }
+    if (provider === 'adivery') {
+      const { appId, bannerId, interstitialId } = manifest.providers.adivery;
+      return android && manifest.featureFlags.adivery !== false &&
+        Boolean(appId && (interstitial ? interstitialId : bannerId));
+    }
+    if (provider === 'direct') {
+      const campaign = manifest.campaigns[placement.campaign];
+      const now = Date.now();
+      return manifest.featureFlags.directAds !== false && campaign?.enabled === true &&
+        Date.parse(campaign.startAt) <= now && now < Date.parse(campaign.endAt);
+    }
+    return false;
+  });
+}
+
 async function adsPage(env: Env): Promise<Menu> {
   const { manifest } = await controlState(env);
   const stats = await adStats(env, 'today');
@@ -693,7 +718,7 @@ async function adsPage(env: Env): Promise<Menu> {
     '📢 تبلیغات و پیام', '', `وضعیت کلی تبلیغات: ${manifest.ads.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     ...placementNames.map(name => {
       const p = manifest.ads.placements[name];
-      const effective = manifest.ads.enabled && p.enabled && p.priority[0] !== 'none';
+      const effective = availableAdProviders(manifest, name).length > 0;
       return `${effective ? '🟢' : '🔴'} ${names[name]} — ${providerName[p.priority[0]]}${p.priority[1] ? ` → ${providerName[p.priority[1]]}` : ''}`;
     }), '', `📨 پیام فعال: ${activeNotices.length}`,
     `Impression امروز: ${(['aads', 'adivery', 'direct'] as Provider[]).map(provider =>
@@ -711,7 +736,8 @@ async function adsPage(env: Env): Promise<Menu> {
 async function placementPage(env: Env, name: PlacementName): Promise<Menu> {
   const { manifest } = await controlState(env);
   const placement = manifest.ads.placements[name];
-  const effective = manifest.ads.enabled && placement.enabled && placement.priority[0] !== 'none';
+  const available = availableAdProviders(manifest, name);
+  const effective = available.length > 0;
   const stats = await adStats(env, 'today');
   const providerMetrics = placement.priority.map(provider => {
     if (provider === 'none') return '';
@@ -736,6 +762,7 @@ async function placementPage(env: Env, name: PlacementName): Promise<Menu> {
   return page([
     `📢 ${names[name]}`, '', `وضعیت تنظیم‌شده: ${placement.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     `وضعیت موثر: ${effective ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    ...(available.length ? [`مسیر قابل نمایش: ${available.map(provider => providerName[provider]).join(' → ')}`] : []),
     `Provider: ${providerName[placement.priority[0]]}`,
     `Fallback: ${providerName[placement.priority[1] || 'none']}`,
     ...(cooldown ? [`فاصله نمایش: ${placement.cooldownSeconds} ثانیه`, `محدودیت روزانه: ${placement.dailyLimit}`] : []),
@@ -989,7 +1016,7 @@ async function statsPage(env: Env, period: Period): Promise<Menu> {
   const data = await userStats(env, period);
   const platformLabels: Record<string, string> = { android: '📱 Android', windows: '🖥 Windows', linux: '🐧 Linux', macos: '🍎 macOS' };
   const lines = [
-    '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده: ${formatNumber(data.total)}`,
+    '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده با رضایت: ${formatNumber(data.total)}`,
     `نصب جدید امروز (تا این لحظه): ${formatNumber(data.newToday)}`,
     `نصب جدید دیروز (روز کامل): ${formatNumber(data.newYesterday)}`,
     `نصب دیروز تا همین ساعت: ${formatNumber(data.newYesterdayToNow)}`,

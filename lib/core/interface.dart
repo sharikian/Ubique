@@ -226,14 +226,20 @@ abstract class CoreHandlerInterface {
     );
   }
 
-  Future<Delay> testProxyDefinition(
+  Future<({Delay delay, String? country})> testProxyDefinition(
     Map<String, dynamic> definition,
     String testUrl,
     int timeout,
   ) {
     return _query(
       CoreMethod.proxyTestDefinition,
-      _model(Delay.fromJson),
+      (data) {
+        final json = Map<String, Object?>.from(data as Map);
+        return (
+          delay: Delay.fromJson(json),
+          country: json['country'] as String?,
+        );
+      },
       arguments: {
         'definition': definition,
         'test-url': testUrl,

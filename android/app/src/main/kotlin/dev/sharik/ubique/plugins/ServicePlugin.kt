@@ -8,6 +8,7 @@ import dev.sharik.ubique.common.GlobalState
 import dev.sharik.ubique.core.Core
 import dev.sharik.ubique.models.SharedState
 import dev.sharik.ubique.service.NetworkObserver
+import dev.sharik.ubique.service.ServiceConfig
 import com.google.gson.Gson
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.BinaryMessenger
@@ -61,6 +62,13 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "shutdown" -> shutdown(result)
             "getRunTime" -> getRunTime(result)
             "syncState" -> syncState(call, result)
+            "notificationRoute" -> {
+                ServiceConfig.updateNotificationRoute(
+                    call.argument<Int>("switches") ?: 0,
+                    call.argument<String>("country").orEmpty(),
+                )
+                result.success(null)
+            }
             "start" -> start(call, result)
             "stop" -> stop(call, result)
             else -> result.notImplemented()
