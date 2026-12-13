@@ -151,71 +151,76 @@ class _ProfileContentsViewState extends ConsumerState<ProfileContentsView> {
           ),
         ),
       ],
-      body: FutureBuilder<Map<String, dynamic>>(
-        future: _config,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text('${snapshot.error}'));
-          }
-          if (!snapshot.hasData) {
-            return const NullStatusSwitcher(
-              isLoading: true,
-              child: SizedBox.shrink(),
-            );
-          }
-          final data = snapshot.data!;
-          final sections = <(String, List<String>, List<(String, String)>)>[
-            (l10n.proxies, ['proxies'], _namedItems(data['proxies'])),
-            (
-              l10n.proxyGroup,
-              ['proxy-groups'],
-              _namedItems(data['proxy-groups']),
-            ),
-            (l10n.rules, ['rules'], _ruleItems(data['rules'])),
-            (
-              l10n.resources,
-              ['proxy-providers', 'rule-providers'],
-              [
-                ..._providerItems(data['proxy-providers'], l10n.proxyProviders),
-                ..._providerItems(data['rule-providers'], l10n.ruleProviders),
-              ],
-            ),
-          ];
-          return ListView(
-            padding: context.listInsets.page().copyWith(
-              top: context.sectionsTopPadding,
-              bottom: 20 + context.bottomInset,
-            ),
-            children: [
-              generateGroup([
-                for (final (title, keys, items) in sections)
-                  if (items.isNotEmpty)
-                    ListItem(
-                      title: Text(title),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('${items.length}'),
-                          const GlyphIcon(AppGlyphs.chevronForward),
-                        ],
-                      ),
-                      onTap: () => showNestedSheet<void>(
-                        context,
-                        builder: (section) => _ProfileSection(
-                          title: title,
-                          items: items,
-                          onEdit: () => _editSection(section, title, keys),
+      body: Builder(
+        builder: (context) => FutureBuilder<Map<String, dynamic>>(
+          future: _config,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(child: Text('${snapshot.error}'));
+            }
+            if (!snapshot.hasData) {
+              return const NullStatusSwitcher(
+                isLoading: true,
+                child: SizedBox.shrink(),
+              );
+            }
+            final data = snapshot.data!;
+            final sections = <(String, List<String>, List<(String, String)>)>[
+              (l10n.proxies, ['proxies'], _namedItems(data['proxies'])),
+              (
+                l10n.proxyGroup,
+                ['proxy-groups'],
+                _namedItems(data['proxy-groups']),
+              ),
+              (l10n.rules, ['rules'], _ruleItems(data['rules'])),
+              (
+                l10n.resources,
+                ['proxy-providers', 'rule-providers'],
+                [
+                  ..._providerItems(
+                    data['proxy-providers'],
+                    l10n.proxyProviders,
+                  ),
+                  ..._providerItems(data['rule-providers'], l10n.ruleProviders),
+                ],
+              ),
+            ];
+            return ListView(
+              padding: context.listInsets.page().copyWith(
+                top: context.contentTopPadding,
+                bottom: 20 + context.bottomInset,
+              ),
+              children: [
+                generateGroup([
+                  for (final (title, keys, items) in sections)
+                    if (items.isNotEmpty)
+                      ListItem(
+                        title: Text(title),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('${items.length}'),
+                            const GlyphIcon(AppGlyphs.chevronForward),
+                          ],
+                        ),
+                        onTap: () => showNestedSheet<void>(
+                          context,
+                          builder: (section) => _ProfileSection(
+                            title: title,
+                            items: items,
+                            onEdit: () => _editSection(section, title, keys),
+                          ),
                         ),
                       ),
-                    ),
-              ]),
-              const ListSectionGap(),
-              generateGroup([
-                ListItem(title: Text(l10n.select), onTap: widget.onSelect),
-              ]),
-            ],
-          );
-        },
+                ]),
+                const ListSectionGap(),
+                generateGroup([
+                  ListItem(title: Text(l10n.select), onTap: widget.onSelect),
+                ]),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -258,21 +263,23 @@ class _ProfileSection extends StatelessWidget {
         onPressed: onEdit,
       ),
     ],
-    body: items.isEmpty
-        ? Center(child: Text(context.appLocalizations.noData))
-        : ListView.builder(
-            padding: context.listInsets.page().copyWith(
-              top: context.sectionsTopPadding,
-              bottom: 20 + context.bottomInset,
+    body: Builder(
+      builder: (context) => items.isEmpty
+          ? Center(child: Text(context.appLocalizations.noData))
+          : ListView.builder(
+              padding: context.listInsets.page().copyWith(
+                top: context.contentTopPadding,
+                bottom: 20 + context.bottomInset,
+              ),
+              itemCount: items.length,
+              itemBuilder: (_, index) {
+                final (name, detail) = items[index];
+                return DecorationListItem(
+                  title: Text(name),
+                  subtitle: detail.isEmpty ? null : Text(detail),
+                );
+              },
             ),
-            itemCount: items.length,
-            itemBuilder: (_, index) {
-              final (name, detail) = items[index];
-              return DecorationListItem(
-                title: Text(name),
-                subtitle: detail.isEmpty ? null : Text(detail),
-              );
-            },
-          ),
+    ),
   );
 }

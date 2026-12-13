@@ -7,15 +7,16 @@ import {
   controlState, restoreRevision, revisionList, updateManifest,
 } from './database.ts';
 import { adStats, crashItem, crashList, feedbackItem, feedbackList, feedbackUnread, newCrashCount, setCrashRead,
-  setFeedbackRead, deleteFeedback, userStats, installationList } from './metrics.ts';
+  setFeedbackRead, deleteFeedback, userStats, installationList, growthSeries, noticeReach } from './metrics.ts';
 import type { Period } from './metrics.ts';
-import { github, telegram } from './worker.ts';
+import { github, telegram, TelegramApiError } from './worker.ts';
 import type { Env } from './worker.ts';
+import { growthChart } from './growth_chart.ts';
 
 type Button = { text: string; callback_data: string } | { text: string; url: string } |
   { text: string; switch_inline_query_current_chat: string };
 type Menu = { text: string; rows: Button[][] };
-type Message = { message_id: number; chat: { id: number; type: string }; from?: { id: number }; text?: string };
+type Message = { message_id: number; chat: { id: number; type: string }; from?: { id: number }; text?: string; reply_to_message?: { message_id: number } };
 type Callback = { id: string; from: { id: number }; message?: Message; inline_message_id?: string; data?: string };
 type InlineQuery = { id: string; from: { id: number }; query: string; offset?: string };
 type Update = { update_id?: number; message?: Message; callback_query?: Callback; inline_query?: InlineQuery };
@@ -99,6 +100,9 @@ async function clearState(env: Env, admin: number) {
 }
 
 async function rememberPanel(env: Env, admin: number, chat: number, messageId: number) {
+  await env.DB.prepare(`INSERT INTO telegram_panels (admin_id,message_id) VALUES (?,?)
+    ON CONFLICT(admin_id) DO UPDATE SET message_id=excluded.message_id WHERE message_id<>excluded.message_id`)
+    .bind(String(admin), messageId).run();
   const current = await env.DB.prepare('SELECT * FROM admin_states WHERE admin_id = ?')
     .bind(String(admin)).first<AdminState>();
   if (current && current.expires_at > Date.now() && current.action !== 'idle') {
@@ -111,6 +115,11 @@ async function rememberPanel(env: Env, admin: number, chat: number, messageId: n
     admin_id: String(admin), chat_id: String(chat), menu_message_id: messageId, action: 'idle',
     entity_id: '', expected_input: '', temporary_data: '{}', expires_at: Date.now() + stateTtl,
   });
+}
+
+async function deleteChatMessage(env: Env, chat: number, messageId?: number) {
+  if (!messageId) return;
+  await telegram(env, 'deleteMessage', { chat_id: chat, message_id: messageId }).catch(() => undefined);
 }
 
 async function show(env: Env, admin: number, chat: number, menu: Menu, messageId?: number) {
@@ -129,12 +138,24 @@ async function show(env: Env, admin: number, chat: number, menu: Menu, messageId
     disable_web_page_preview: true,
   };
   if (messageId) {
-    await telegram(env, 'editMessageText', { ...payload, message_id: messageId });
-    await rememberPanel(env, admin, chat, messageId);
-  } else {
-    const sent = await telegram(env, 'sendMessage', payload) as { message_id: number };
-    await rememberPanel(env, admin, chat, sent.message_id);
+    try {
+      await telegram(env, 'editMessageText', { ...payload, message_id: messageId });
+      await rememberPanel(env, admin, chat, messageId);
+      return messageId;
+    } catch (error) {
+      if (!(error instanceof TelegramApiError) || error.status !== 400 ||
+          !/not found|can.t be edited|no text|message_id_invalid/i.test(error.description)) throw error;
+    }
   }
+  const sent = await telegram(env, 'sendMessage', payload) as { message_id: number };
+  await rememberPanel(env, admin, chat, sent.message_id);
+  await deleteChatMessage(env, chat, messageId);
+  return sent.message_id;
+}
+
+function inputPrompt(state: AdminState | null): number | undefined {
+  const value = state && draftFrom(state).promptMessageId;
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
 }
 
 async function showInput(env: Env, admin: number, chat: number, messageId: number, action: string,
@@ -144,10 +165,21 @@ async function showInput(env: Env, admin: number, chat: number, messageId: numbe
     action, entity_id: entity, expected_input: expected, temporary_data: JSON.stringify(temporary),
     expires_at: Date.now() + stateTtl,
   });
-  await telegram(env, 'editMessageText', {
-    chat_id: chat, message_id: messageId, text: `${prompt}\n\nبرای لغو از دکمه زیر استفاده کنید.`,
-    reply_markup: { inline_keyboard: [[b('لغو', 'input:cancel')]] }, disable_web_page_preview: true,
-  });
+  const panel = await show(env, admin, chat, {
+    text: prompt, rows: [[b('لغو', 'input:cancel')]],
+  }, messageId);
+  if (action.startsWith('notice:') || action.startsWith('notice-')) {
+    const sent = await telegram(env, 'sendMessage', {
+      chat_id: chat, text: 'پاسخ را اینجا بنویسید.',
+      reply_markup: { force_reply: true, input_field_placeholder: expected === 'title' ? 'عنوان اطلاعیه' : 'پاسخ…' },
+    }) as { message_id: number };
+    await saveState(env, {
+      admin_id: String(admin), chat_id: String(chat), menu_message_id: panel,
+      action, entity_id: entity, expected_input: expected,
+      temporary_data: JSON.stringify({ ...temporary, promptMessageId: sent.message_id }),
+      expires_at: Date.now() + stateTtl,
+    });
+  }
 }
 
 function draftFrom(state: AdminState): Record<string, unknown> {
@@ -207,7 +239,10 @@ export async function bot(env: Env, input: unknown) {
         (action.startsWith('campaign:input:') || action.startsWith('campaign:save:'));
       const preserved = action.startsWith('notice:draft:') || action.startsWith('subscription:draft:') ||
         action === 'notice:preview' || campaignDraft;
-      if (!preserved && action !== 'input:cancel') await clearState(env, sender);
+      if (!preserved && action !== 'input:cancel') {
+        await clearState(env, sender);
+        await deleteChatMessage(env, msg.chat.id, inputPrompt(state));
+      }
       const menu = await route(env, sender, msg.chat.id, msg.message_id, action, preserved ? state : null);
       if (menu) await show(env, sender, msg.chat.id, menu, msg.message_id);
     } catch (error) { await sendError(env, sender, msg.chat.id, msg.message_id, callback.id, error); }
@@ -218,15 +253,27 @@ export async function bot(env: Env, input: unknown) {
   try {
     const state = await getState(env, sender);
     if (message.text.trim() === '/start' || message.text.trim().startsWith('/start@')) {
+      const saved = state?.menu_message_id ?? (await env.DB.prepare(
+        'SELECT message_id FROM telegram_panels WHERE admin_id = ?',
+      ).bind(String(sender)).first<{ message_id: number }>())?.message_id;
       await clearState(env, sender);
       const menu = await home(env);
-      await show(env, sender, message.chat.id, menu, state?.menu_message_id);
+      await show(env, sender, message.chat.id, menu, saved);
+      await deleteChatMessage(env, message.chat.id, inputPrompt(state));
+      await deleteChatMessage(env, message.chat.id, message.message_id);
       return;
     }
     if (state?.expected_input) {
+      const prompt = inputPrompt(state);
+      if (prompt && message.reply_to_message?.message_id !== prompt) return;
       try {
         await handleInput(env, sender, message.chat.id, state, message.text);
+        if (prompt) {
+          await deleteChatMessage(env, message.chat.id, message.message_id);
+          await deleteChatMessage(env, message.chat.id, prompt);
+        }
       } catch (error) {
+        if (prompt) await deleteChatMessage(env,message.chat.id,message.message_id);
         console.error(`Control Plane input failed (${error instanceof Error ? error.name : 'unknown'})`);
         await show(env, sender, message.chat.id,
           page('مقدار پذیرفته نشد. آن را اصلاح کنید یا گفتگو را لغو کنید.', [[b('لغو', 'input:cancel')]], 'home'),
@@ -249,6 +296,7 @@ export async function bot(env: Env, input: unknown) {
 async function route(env: Env, admin: number, chat: number, messageId: number, action: string,
   state: AdminState | null): Promise<Menu | null> {
   if (action === 'input:cancel') {
+    await deleteChatMessage(env, chat, inputPrompt(state));
     if (state?.action === 'notice-draft') {
       const data = draftFrom(state);
       const item = data.announcement as AnnouncementDraft | undefined;
@@ -258,7 +306,7 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
           temporary_data: JSON.stringify({ ...data, confirmPublish: false }),
           expires_at: Date.now() + stateTtl,
         });
-        return noticeDraftPage(item);
+        return noticeDraftPage(item, Number(data.expiresInHours ?? 0));
       }
     }
     if (state?.action === 'subscription-draft') {
@@ -413,7 +461,7 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
       if (field === 'enabled') item.enabled = !item.enabled;
       else if (field === 'restrictClose') item.restrictClose = !item.restrictClose;
       else if (field === 'display') item.display = item.display === 'both' ? 'popup' : item.display === 'popup' ? 'notification' : 'both';
-      else if (field === 'frequency') item.frequency = item.frequency === 'once' ? 'everyLaunch' : 'once';
+      else if (field === 'frequency') nextNoticeLimit(item);
       else if (field === 'audience-cycle') {
         const audiences: Announcement['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
         item.audience = audiences[(audiences.indexOf(item.audience) + 1) % audiences.length];
@@ -433,8 +481,8 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
       ...state, temporary_data: JSON.stringify({ ...data, confirmPublish: true }), expected_input: '',
       expires_at: Date.now() + stateTtl,
     });
-    return page(noticeDraftPage(item).text,
-      [[b('✅ تایید و انتشار', 'notice:draft:publish'), b('ویرایش', 'notice:draft:back')]], 'notices');
+    return page(noticeDraftPage(item, Number(data.expiresInHours ?? 0)).text,
+      [[b('ارسال پیام', 'notice:draft:publish'), b('ویرایش', 'notice:draft:back')]], 'notices');
   }
   if (action.startsWith('notice:delete:')) {
     const id = action.split(':')[2];
@@ -542,6 +590,10 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
   }
   if (action === 'flags') return flagsPage(env);
   if (action.startsWith('joins:')) return joinsPage(env, Number(action.split(':')[1]));
+  if (action === 'growth:7' || action === 'growth:30') {
+    await showGrowth(env,admin,chat,messageId,action === 'growth:7' ? 7 : 30);
+    return null;
+  }
   if (action === 'stats' || action.startsWith('stats:')) return statsPage(env, (action.split(':')[1] || 'today') as Period);
   if (action === 'adstats' || action.startsWith('adstats:')) return adStatsPage(env, (action.split(':')[1] || 'today') as Period,
     action.split(':')[2] as Provider | undefined);
@@ -656,27 +708,15 @@ function maskedUrl(value: string) {
 }
 
 async function home(env: Env): Promise<Menu> {
-  const [users, ads, state, unread, crashes, releases] = await Promise.all([
-    userStats(env), adStats(env, 'today'), controlState(env), feedbackUnread(env), newCrashCount(env), getReleases(env).catch(() => []),
+  const [state, installs] = await Promise.all([
+    controlState(env).catch(() => null),
+    env.DB.prepare('SELECT COUNT(*) AS count FROM installations').first<{count: number}>().catch(() => null),
   ]);
-  const revenue = revenueText(ads.revenue);
-  const impressionsByProvider = (['aads', 'adivery', 'direct'] as Provider[]).map(provider => {
-    const count = sum(ads.metrics.filter(item => item.provider === provider), 'adImpression');
-    return `${providerName[provider]}: ${state.manifest.monitoring.enabled ? formatNumber(count) : noData}`;
-  });
   return { text: [
-    '🖥 Ubique Control Panel', '', '📊 کاربران',
-    `نصب‌های ثبت‌شده: ${formatNumber(users.total)}`,
-    `نصب جدید امروز: ${formatNumber(users.newToday)} (${percent(users.growthPercent)})`,
-    `نصب‌های دارای نشست VPN امروز: ${formatNumber(users.sessionUsers)}`,
-    '', '💰 تبلیغات',
-    `Impression بر اساس Client callback: ${impressionsByProvider.join(' · ')}`,
-    `درآمد تاییدشده امروز: ${revenue}`,
-    '', `📦 آخرین Release: ${releases.find(item => !item.draft && !item.prerelease)?.tag_name || noData}`,
-    `📣 پیام فعال: ${state.manifest.announcements.filter(item => item.enabled && (!item.endsAt || Date.parse(item.endsAt) > Date.now())).length}`,
-    `💬 Feedback خوانده‌نشده: ${formatNumber(unread)} · 🐞 Crash خوانده‌نشده: ${formatNumber(crashes)}`,
-    `🟢 Worker / D1: پاسخ‌گو · Revision ${state.manifest.revision}`,
-  ].join('\n'), rows: [
+    'پنل مدیریت Ubique',
+    installs ? `نصب‌های ثبت‌شده: ${formatNumber(installs.count)}` : '',
+    state ? `نسخهٔ تنظیمات: ${state.manifest.revision}` : '',
+  ].filter(Boolean).join('\n'), rows: [
     [b('📢 تبلیغات و پیام', 'ads'), b('🔗 اشتراک‌ها', 'subscriptions')],
     [b('🚀 نسخه و انتشار', 'releases'), b('⚙️ تنظیمات', 'settings')],
     [b('👥 آمار کاربران', 'stats:today'), b('💰 درآمد و عملکرد', 'adstats:today')],
@@ -820,11 +860,12 @@ async function noticeList(env: Env, offset: number): Promise<Menu> {
 }
 
 async function noticePage(env: Env, id: string): Promise<Menu> {
-  const item = (await controlState(env)).manifest.announcements.find(value => value.id === id);
+  const [state, reach] = await Promise.all([controlState(env), noticeReach(env,id)]);
+  const item = state.manifest.announcements.find(value => value.id === id);
   if (!item) throw new Error('Announcement not found');
   const rows: Button[][] = [
     [b(`${item.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`, `notice:toggle:${id}:enabled`)],
-    [b(`نمایش: ${item.display}`, `notice:toggle:${id}:display`), b(`Frequency: ${item.frequency}`, `notice:toggle:${id}:frequency`)],
+    [b(noticeDisplayLabel(item.display), `notice:toggle:${id}:display`), b(noticeLimitLabel(item), `notice:toggle:${id}:frequency`)],
   ];
   if (item.display !== 'notification') rows.push([b(`${item.restrictClose ? '🟢' : '🔴'} محدودیت بستن · ${item.waitSeconds}s`, `notice:toggle:${id}:restrictClose`)]);
   rows.push([b(`📱 مخاطبان: ${item.audience}`, `notice:toggle:${id}:audience-cycle`)]);
@@ -835,34 +876,39 @@ async function noticePage(env: Env, id: string): Promise<Menu> {
   rows.push([b('🗑 حذف', `notice:delete:${id}`), b('🔁 ارسال مجدد', `notice:resend:${id}`)]);
   return page([
     `📨 ${item.title}`, '', item.message, '', `وضعیت: ${item.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
-    `نوع نمایش: ${item.display} · Frequency: ${item.frequency}`,
+    `نمایش: ${noticeDisplayLabel(item.display)} · ${noticeLimitLabel(item)}`,
+    `مشاهدهٔ یکتا: ${formatNumber(reach.seen)} · پنجره: ${formatNumber(reach.popups)}`,
+    `اعلان ثبت‌شده: ${formatNumber(reach.posted)} · بازشده: ${formatNumber(reach.opened)}`,
     `Restrict Close: ${item.restrictClose && item.display !== 'notification' ? `فعال · ${item.waitSeconds}s` : 'غیرفعال'}`,
     `مخاطب: ${item.audience}`, `نسخه: ${item.minimumVersion || 'بدون حداقل'} — ${item.maximumVersion || 'بدون حداکثر'}`,
     `انقضا: ${item.endsAt ? dateText(item.endsAt) : 'بدون انقضا'}`,
-    'Notification به‌صورت اعلان سیستم‌عامل هنگام اجرای برنامه نمایش داده می‌شود؛ بدون Push Service، هنگام بسته بودن کامل برنامه تحویل نمی‌شود.',
   ].join('\n'), rows, 'notices');
 }
 
-function noticeDraftPage(item: AnnouncementDraft): Menu {
-  const display = item.display || 'both';
-  const restrictClose = item.restrictClose ?? true;
-  const waitSeconds = item.waitSeconds ?? 8;
+const noticeDisplayLabel = (display: Announcement['display']) =>
+  ({popup:'پنجره',notification:'اعلان گوشی',both:'پنجره و اعلان'})[display];
+const noticeLimit = (item: AnnouncementDraft) => item.maxDisplays ?? (item.frequency === 'once' ? 1 : 0);
+const noticeLimitLabel = (item: AnnouncementDraft) =>
+  noticeLimit(item) ? `${noticeLimit(item)} بار نمایش` : 'هر بار اجرا';
+
+function nextNoticeLimit(item: AnnouncementDraft) {
+  const limits = [1, 3, 5, 0];
+  item.maxDisplays = limits[(limits.indexOf(noticeLimit(item)) + 1) % limits.length];
+  item.frequency = item.maxDisplays === 1 ? 'once' : 'everyLaunch';
+}
+
+function noticeDraftPage(item: AnnouncementDraft, hours = 0): Menu {
+  const display = item.display;
+  const expiry = hours ? `انقضا: ${hours} ساعت پس از ارسال` : item.endsAt ? `انقضا: ${dateText(item.endsAt)}` : 'بدون انقضا';
   return page([
-    '📨 پیش‌نمایش اطلاعیه', '', `عنوان: ${item.title}`, '', `متن:\n${item.message}`,
-    '', `نوع نمایش: ${display}`, `Restrict Close: ${display === 'notification' ? 'نمایش داده نمی‌شود' : restrictClose ? `فعال · ${waitSeconds}s` : 'غیرفعال'}`,
-    `مخاطب: ${item.audience || 'all'} · نمایش: ${item.frequency || 'once'}`,
-    `انقضا: ${item.endsAt || 'بدون انقضا'}`,
-    'Notification فقط هنگام اجرای برنامه می‌رسد؛ برای حالت بسته Push Service نداریم.',
+    `موضوع: ${item.title}`, '', item.message, '',
+    `${noticeDisplayLabel(display)} · ${noticeLimitLabel(item)} · ${expiry}`,
+    ...(display !== 'notification' && item.waitSeconds > 0 ? [`زمان بستن: ${item.waitSeconds} ثانیه`] : []),
   ].join('\n'), [
-    [b(`نوع نمایش: ${display}`, `notice:draft:display`), b(`مخاطب: ${item.audience || 'all'}`, 'notice:draft:audience')],
-    ...(display === 'notification' ? [] : [[b(`Restrict Close ${restrictClose ? '🟢' : '🔴'}`, 'notice:draft:restrict')],
-      [b(`⏱ زمان انتظار: ${waitSeconds}s`, 'notice:draft:wait')]]),
-    [b(`Frequency: ${item.frequency || 'once'}`, 'notice:draft:frequency')],
-    [b('✏️ عنوان', 'notice:draft:title'), b('✏️ متن', 'notice:draft:message')],
-    [b(item.enabled ? '🟢 اطلاعیه فعال' : '🔴 اطلاعیه غیرفعال', 'notice:draft:enabled')],
-    [b('حداقل نسخه', 'notice:draft:minimumVersion'), b('حداکثر نسخه', 'notice:draft:maximumVersion')],
-    [b('📅 تاریخ انقضا', 'notice:draft:endsAt'), b('🔗 لینک', 'notice:draft:link')],
-    [b('👁 پیش‌نمایش و تایید انتشار', 'notice:preview')],
+    [b(noticeDisplayLabel(display), 'notice:draft:display'), b(noticeLimitLabel(item), 'notice:draft:frequency')],
+    [b(expiry, 'notice:draft:expiry'), ...(display === 'notification' ? [] : [b(`بستن: ${item.waitSeconds} ثانیه`, 'notice:draft:wait')])],
+    [b('ویرایش موضوع', 'notice:draft:title'), b('ویرایش متن', 'notice:draft:message')],
+    [b('ادامه برای ارسال', 'notice:preview')],
   ], 'notices');
 }
 
@@ -872,40 +918,48 @@ async function noticeDraftAction(env: Env, admin: number, action: string, state:
   const item = data.announcement as AnnouncementDraft | undefined;
   if (!item) throw new Error('Announcement draft is missing');
   const field = action.slice('notice:draft:'.length);
+  let expiresInHours = Number(data.expiresInHours ?? 0);
   if (field === 'back') {
     await saveState(env, {
       ...state, expected_input: '', temporary_data: JSON.stringify({ ...data, confirmPublish: false }),
       expires_at: Date.now() + stateTtl,
     });
-    return noticeDraftPage(item);
+    return noticeDraftPage(item, expiresInHours);
   }
   if (field === 'publish') {
     if (data.confirmPublish !== true) throw new Error('Announcement publish confirmation is required');
-    const announcement = { ...item, createdAt: item.createdAt || new Date().toISOString() } as Announcement;
+    const now = new Date();
+    const announcement = { ...item, createdAt: now.toISOString(),
+      endsAt: expiresInHours ? new Date(now.getTime() + expiresInHours * 3600000).toISOString() : item.endsAt };
     await updateManifest(env, d => {
+      if (d.announcements.some(notice => notice.id === announcement.id)) return d;
       if (d.announcements.length >= 32) throw new Error('Announcement limit reached');
       d.announcements.push(announcement);
       return d;
     }, String(admin));
     await clearState(env, admin);
-    return page(`اطلاعیه منتشر شد. Revision جدید ثبت شد.`, [[b('مشاهده اطلاعیه', `notice:edit:${announcement.id}`)]], 'notices');
+    return page('پیام شما با موفقیت ارسال شد.', [[b('مشاهدهٔ پیام و آمار', `notice:edit:${announcement.id}`)]], 'notices');
   }
   if (field === 'display') item.display = item.display === 'notification' ? 'popup' : item.display === 'popup' ? 'both' : 'notification';
   else if (field === 'enabled') item.enabled = !item.enabled;
   else if (field === 'restrict') item.restrictClose = !item.restrictClose;
-  else if (field === 'frequency') item.frequency = item.frequency === 'once' ? 'everyLaunch' : 'once';
+  else if (field === 'frequency') nextNoticeLimit(item);
   else if (field === 'audience') {
     const options: Announcement['audience'][] = ['all', 'android', 'windows', 'linux', 'macos'];
     item.audience = options[(options.indexOf(item.audience || 'all') + 1) % options.length];
-  } else if (field === 'wait') {
-    await saveState(env, { ...state, expected_input: 'notice-draft-wait', expires_at: Date.now() + stateTtl });
-    return page(`زمان انتظار فعلی: ${item.waitSeconds ?? 8}s\nعدد جدید بین 0 تا 60 ثانیه را ارسال کنید.`, [[b('لغو', 'input:cancel')]], 'notices');
-  } else if (['title', 'message', 'endsAt', 'link', 'minimumVersion', 'maximumVersion'].includes(field)) {
-    await saveState(env, { ...state, expected_input: `notice-draft-${field}`, expires_at: Date.now() + stateTtl });
-    return page(`مقدار جدید برای ${field} را در پیام بعدی ارسال کنید.`, [[b('لغو', 'input:cancel')]], 'notices');
+  } else if (field === 'expiry') {
+    expiresInHours = expiresInHours === 0 ? 2 : expiresInHours === 2 ? 24 : 0;
+  } else if (['wait', 'title', 'message'].includes(field)) {
+    const prompts: Record<string,string> = {
+      wait: 'زمان بستن را برحسب ثانیه، بین ۰ تا ۶۰، بفرستید.',
+      title: 'موضوع جدید را بفرستید.', message: 'متن جدید را بفرستید.',
+    };
+    await showInput(env,admin,Number(state.chat_id),state.menu_message_id,'notice-draft',
+      state.entity_id,`notice-draft-${field}`,prompts[field],{...data,confirmPublish:false});
+    return null;
   } else throw new Error('Invalid announcement draft option');
-  await saveState(env, { ...state, temporary_data: JSON.stringify({ ...data, announcement: item }), expected_input: '', expires_at: Date.now() + stateTtl });
-  return noticeDraftPage(item);
+  await saveState(env, { ...state, temporary_data: JSON.stringify({ ...data, announcement: item, expiresInHours, confirmPublish:false }), expected_input: '', expires_at: Date.now() + stateTtl });
+  return noticeDraftPage(item, expiresInHours);
 }
 
 async function subscriptionList(env: Env, offset: number): Promise<Menu> {
@@ -1037,7 +1091,42 @@ async function statsPage(env: Env, period: Period): Promise<Menu> {
   return page(lines.join('\n'), [
     [b('✅ امروز', 'stats:today'), b('7 روز', 'stats:7d'), b('30 روز', 'stats:30d')],
     [b('📋 فهرست نصب‌ها', 'joins:0'), b('🔄 بروزرسانی', `stats:${period}`)],
+    [b('📈 نمودار رشد نصب‌ها', 'growth:30')],
   ], 'home');
+}
+
+async function showGrowth(env: Env, admin: number, chat: number, messageId: number, days: 7 | 30) {
+  const series = await growthSeries(env, days);
+  const photo = await growthChart(series.points);
+  const caption = [
+    `رشد نصب‌های Ubique در ${days} روز`,
+    `${series.first} تا ${series.today}`,
+    `نصب جدید: ${formatNumber(series.added)} · جمع نصب‌ها: ${formatNumber(series.points.at(-1) ?? 0)}`,
+  ].join('\n');
+  const keyboard = JSON.stringify({ inline_keyboard: [
+    [b(days === 7 ? '✓ ۷ روز' : '۷ روز','growth:7'),b(days === 30 ? '✓ ۳۰ روز' : '۳۰ روز','growth:30')],
+    [b('‹ آمار کاربران','stats:today')],
+  ] });
+  const edit = new FormData();
+  edit.set('chat_id',String(chat));
+  edit.set('message_id',String(messageId));
+  edit.set('media',JSON.stringify({type:'photo',media:'attach://chart',caption}));
+  edit.set('chart',photo,'growth.png');
+  edit.set('reply_markup',keyboard);
+  try {
+    await telegram(env,'editMessageMedia',edit);
+    await rememberPanel(env,admin,chat,messageId);
+  } catch (error) {
+    if (!(error instanceof TelegramApiError) || error.status !== 400) throw error;
+    const form = new FormData();
+    form.set('chat_id',String(chat));
+    form.set('photo',photo,'growth.png');
+    form.set('caption',caption);
+    form.set('reply_markup',keyboard);
+    const sent = await telegram(env,'sendPhoto',form) as {message_id: number};
+    await rememberPanel(env,admin,chat,sent.message_id);
+    await deleteChatMessage(env,chat,messageId);
+  }
 }
 
 async function joinsPage(env: Env, pageNumber: number): Promise<Menu> {
@@ -1262,13 +1351,13 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
     return;
   }
   if (state.action === 'notice:title') {
-    if (!text) throw new Error('Title cannot be empty');
+    if (!text || text.length > 80) throw new Error('Invalid notice title');
     await showInput(env, admin, chat, messageId, 'notice:message', state.entity_id, 'message',
-      'متن اطلاعیه را ارسال کنید.', { title: text });
+      `موضوع: ${text}\n\nمتن اطلاعیه را ارسال کنید.`, { title: text });
     return;
   }
   if (state.action === 'notice:message') {
-    if (!text) throw new Error('Message cannot be empty');
+    if (!text || text.length > 1000) throw new Error('Invalid notice text');
     const announcement: AnnouncementDraft = {
       id: state.entity_id, title: String(data.title || ''), message: text, endsAt: '', enabled: true,
       display: 'popup', restrictClose: false, waitSeconds: 0, audience: 'all',
@@ -1320,8 +1409,8 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
       item.waitSeconds = value;
       item.restrictClose = value > 0;
       if (value > 0 && item.display === 'notification') item.display = 'both';
-    } else if (field === 'title') item.title = text;
-    else if (field === 'message') item.message = text;
+    } else if (field === 'title') item.title = str(text,80,1);
+    else if (field === 'message') item.message = str(text,1000,1);
     else if (field === 'link') { item.link = text.toLowerCase() === 'خالی' ? '' : text; if (item.link) validHttps(item.link); }
     else if (field === 'endsAt') {
       item.endsAt = optionalText(text);
@@ -1331,7 +1420,7 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
       if (item[field] && !/^\d+\.\d+\.\d+$/.test(item[field]!)) throw new Error('Invalid version');
     } else throw new Error('Invalid announcement field');
     await saveState(env, { ...state, expected_input: '', temporary_data: JSON.stringify({ ...data, announcement: item }), expires_at: Date.now() + stateTtl });
-    await show(env, admin, chat, noticeDraftPage(item), messageId);
+    await show(env, admin, chat, noticeDraftPage(item, Number(data.expiresInHours ?? 0)), messageId);
     return;
   }
   if (state.action === 'subscription:name') {

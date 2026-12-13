@@ -180,7 +180,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
 
   Future<void> _review() async {
     if (_reviewing || !mounted) return;
-    _reviewing = true;
+    setState(() => _reviewing = true);
     try {
       await dialogs.showCommonDialog<void>(
         context: context,
@@ -435,57 +435,121 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
     final showDefault = _defaultRemaining > 0;
     final showSubscription = _subscriptionRemaining > 0;
     final split = showDefault && showSubscription;
-    return IconButton(
-      tooltip: _finished && _running
-          ? context.appLocalizations.configRefreshComplete
-          : context.appLocalizations.configRefresh,
-      onPressed: _running
-          ? (_cancelled ? null : (_finished ? _review : _requestCancel))
-          : _run,
-      icon: AnimatedSwitcher(
-        duration: _cancelled
-            ? Duration.zero
-            : context.motionDuration(commonDuration),
-        transitionBuilder: (child, animation) => ScaleTransition(
-          scale: animation,
-          child: FadeTransition(opacity: animation, child: child),
+    return AnimatedSize(
+      duration: context.motionDuration(commonDuration),
+      child: IconButton(
+        style: split && _running && !_cancelled && !_reviewing && !_finished
+            ? const ButtonStyle(
+                fixedSize: Size(68, 40),
+                shape: _SplitRefreshShape(),
+              )
+            : null,
+        tooltip: _finished && _running
+            ? context.appLocalizations.configRefreshComplete
+            : context.appLocalizations.configRefresh,
+        onPressed: _reviewing
+            ? null
+            : _running
+            ? (_cancelled ? null : (_finished ? _review : _requestCancel))
+            : _run,
+        icon: AnimatedSwitcher(
+          duration: _cancelled
+              ? Duration.zero
+              : context.motionDuration(commonDuration),
+          transitionBuilder: (child, animation) => ScaleTransition(
+            scale: animation,
+            child: FadeTransition(opacity: animation, child: child),
+          ),
+          child: !_running || _reviewing
+              ? const GlyphIcon(AppGlyphs.bolt, key: ValueKey('idle'))
+              : _cancelled
+              ? const ActivityIndicator(key: ValueKey('cancelling'), size: 22)
+              : success
+              ? GlyphIcon(
+                  AppGlyphs.checkCircle,
+                  key: const ValueKey('complete'),
+                  color: context.colorScheme.success,
+                )
+              : _finished
+              ? GlyphIcon(
+                  AppGlyphs.status,
+                  key: const ValueKey('review'),
+                  color: context.colorScheme.onSurfaceVariant,
+                )
+              : !_loaded || (!showDefault && !showSubscription)
+              ? const ActivityIndicator(key: ValueKey('loading'), size: 22)
+              : Row(
+                  key: const ValueKey('progress'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (showDefault)
+                      _RefreshCounter(
+                        remaining: _defaultRemaining,
+                        total: _defaultTotal,
+                        color: context.colorScheme.primary,
+                      ),
+                    if (split) const SizedBox(width: 4),
+                    if (showSubscription)
+                      _RefreshCounter(
+                        remaining: _subscriptionRemaining,
+                        total: _subscriptionTotal,
+                        color: context.colorScheme.success,
+                      ),
+                  ],
+                ),
         ),
-        child: !_running || _cancelled
-            ? const GlyphIcon(AppGlyphs.bolt, key: ValueKey('idle'))
-            : success
-            ? GlyphIcon(
-                AppGlyphs.checkCircle,
-                key: const ValueKey('complete'),
-                color: context.colorScheme.success,
-              )
-            : _finished
-            ? GlyphIcon(
-                AppGlyphs.status,
-                key: const ValueKey('review'),
-                color: context.colorScheme.onSurfaceVariant,
-              )
-            : !_loaded || (!showDefault && !showSubscription)
-            ? const ActivityIndicator(key: ValueKey('loading'), size: 22)
-            : Row(
-                key: const ValueKey('progress'),
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (showDefault)
-                    _RefreshCounter(
-                      remaining: _defaultRemaining,
-                      total: _defaultTotal,
-                      color: context.colorScheme.primary,
-                    ),
-                  if (split) const SizedBox(width: 4),
-                  if (showSubscription)
-                    _RefreshCounter(
-                      remaining: _subscriptionRemaining,
-                      total: _subscriptionTotal,
-                      color: context.colorScheme.success,
-                    ),
-                ],
-              ),
       ),
+    );
+  }
+}
+
+class _SplitRefreshShape extends OutlinedBorder {
+  const _SplitRefreshShape({super.side});
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(side.width);
+
+  @override
+  OutlinedBorder copyWith({BorderSide? side}) =>
+      _SplitRefreshShape(side: side ?? this.side);
+
+  @override
+  ShapeBorder scale(double t) => _SplitRefreshShape(side: side.scale(t));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    final size = math.min(rect.width, rect.height);
+    final lobe = AppShape.all(size / 2);
+    final middle = rect.center.dy;
+    return Path.combine(
+      PathOperation.union,
+      lobe.getOuterPath(
+        Rect.fromCenter(
+          center: Offset(rect.left + size / 2, middle),
+          width: size,
+          height: size,
+        ),
+      ),
+      lobe.getOuterPath(
+        Rect.fromCenter(
+          center: Offset(rect.right - size / 2, middle),
+          width: size,
+          height: size,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect.deflate(side.width), textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (side.style == BorderStyle.none) return;
+    canvas.drawPath(
+      getOuterPath(rect, textDirection: textDirection),
+      side.toPaint(),
     );
   }
 }
@@ -516,7 +580,13 @@ class _RefreshCounter extends StatelessWidget {
         child: Center(child: child),
       ),
     ),
-    child: Text('$remaining', style: AppTextStyle.caption2.of(context)),
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('$remaining', style: AppTextStyle.caption2.of(context)),
+      ),
+    ),
   );
 }
 

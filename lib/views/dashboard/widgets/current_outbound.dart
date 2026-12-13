@@ -50,7 +50,36 @@ class CurrentOutboundCard extends ConsumerStatefulWidget {
       _CurrentOutboundCardState();
 }
 
-class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
+final _dashboardOutboundCacheProvider = Provider<_DashboardOutboundCache>((
+  ref,
+) {
+  final cache = _DashboardOutboundCache(ref);
+  ref.onDispose(cache.dispose);
+  return cache;
+});
+
+class _DashboardOutboundCache extends ChangeNotifier {
+  _DashboardOutboundCache(this.ref) {
+    _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
+    ref.listen(isStartProvider, (_, _) => _syncDirectLookup());
+    ref.listen(routeTrackerProvider, (_, _) => _syncDirectLookup());
+    ref.listen(coreStatusProvider, (_, _) => _syncDirectLookup());
+    ref.listen(appVisibleProvider, (_, visible) {
+      if (visible) _syncDirectLookup();
+    });
+    ref.listen(
+      outboundIpProbeProvider.select(
+        (state) => state.entryOf(routedOutbound).phase,
+      ),
+      (_, phase) {
+        if (phase == ProbePhase.failed) _syncDirectLookup();
+      },
+    );
+    scheduleMicrotask(_syncDirectLookup);
+  }
+
+  final Ref ref;
+  bool _disposed = false;
   late final OutboundIpProbe _probe;
   final Map<
     ({bool proxied, int profile, int route, int picks, int host}),
@@ -64,26 +93,24 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
   bool _directOffline = false;
   IpInfo? _directResult;
   int? _directHost;
+  String? _qualityIp;
+  ProviderSubscription<AsyncValue<IpQuality>>? _qualitySubscription;
 
-  @override
-  void initState() {
-    super.initState();
-    _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
-    ref.listenManual(isStartProvider, (_, _) => _syncDirectLookup());
-    ref.listenManual(routeTrackerProvider, (_, _) => _syncDirectLookup());
-    ref.listenManual(
-      outboundIpProbeProvider.select(
-        (state) => state.entryOf(routedOutbound).phase,
-      ),
-      (_, phase) {
-        if (phase == ProbePhase.failed) _syncDirectLookup();
-      },
-    );
-    scheduleMicrotask(_syncDirectLookup);
+  void retainQuality(String? ip) {
+    if (_qualityIp == ip) return;
+    _qualityIp = ip;
+    scheduleMicrotask(() {
+      if (_disposed || _qualityIp != ip) return;
+      _qualitySubscription?.close();
+      _qualitySubscription = ip == null
+          ? null
+          : ref.listen(ipQualityProvider(ip), (_, _) {});
+    });
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _directGeneration++;
     _directClient?.close(force: true);
     _probe.unwatch(routedOutbound);
@@ -104,13 +131,14 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
   bool _canLookUpDirect() {
     final route = ref.read(routeTrackerProvider);
     if (ref.read(isStartProvider) || route.proxied) return false;
-    return !route.live ||
+    return (!route.live &&
+            ref.read(coreStatusProvider) != CoreStatus.connected) ||
         ref.read(outboundIpProbeProvider).entryOf(routedOutbound).phase ==
             ProbePhase.failed;
   }
 
   void _syncDirectLookup({bool force = false}) {
-    if (!mounted) return;
+    if (_disposed || !ref.read(appVisibleProvider)) return;
     final route = ref.read(routeTrackerProvider);
     if (!_canLookUpDirect()) {
       _directGeneration++;
@@ -124,12 +152,11 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     _directClient?.close(force: true);
     final generation = ++_directGeneration;
     _directHost = route.hostEpoch;
-    setState(() {
-      _directLoading = true;
-      _directFailed = false;
-      _directOffline = false;
-      _directResult = null;
-    });
+    _directLoading = true;
+    _directFailed = false;
+    _directOffline = false;
+    _directResult = null;
+    notifyListeners();
     unawaited(_lookupDirect(generation));
   }
 
@@ -181,19 +208,28 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
       client.close(force: true);
       if (identical(_directClient, client)) _directClient = null;
     }
-    if (!mounted || generation != _directGeneration || !_canLookUpDirect()) {
+    if (_disposed || generation != _directGeneration || !_canLookUpDirect()) {
       return;
     }
-    setState(() {
-      _directResult = found;
-      _directFailed = found == null;
-      _directOffline = found == null && unreachable == 2;
-      _directLoading = false;
-    });
+    _directResult = found;
+    _directFailed = found == null;
+    _directOffline = found == null && unreachable == 2;
+    _directLoading = false;
+    notifyListeners();
   }
+}
 
+class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
   @override
   Widget build(BuildContext context) {
+    final cache = ref.watch(_dashboardOutboundCacheProvider);
+    return ListenableBuilder(
+      listenable: cache,
+      builder: (context, _) => _buildCard(context, cache),
+    );
+  }
+
+  Widget _buildCard(BuildContext context, _DashboardOutboundCache cache) {
     final density = DashboardDensityScope.of(context);
     final hasProfile = ref.watch(
       profilesProvider.select((state) => state.isNotEmpty),
@@ -228,20 +264,27 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
         ? entry.value
         : null;
     if (freshIp != null && entry.phase == ProbePhase.fresh) {
-      if (_lastKnown.length >= 16 && !_lastKnown.containsKey(cacheKey)) {
-        _lastKnown.remove(_lastKnown.keys.first);
+      if (cache._lastKnown.length >= 16 &&
+          !cache._lastKnown.containsKey(cacheKey)) {
+        cache._lastKnown.remove(cache._lastKnown.keys.first);
       }
-      _lastKnown[cacheKey] = freshIp;
+      cache._lastKnown[cacheKey] = freshIp;
     }
-    if (!cacheKey.proxied && _directResult != null && _directHost == host) {
-      _lastKnown[cacheKey] = _directResult!;
+    if (!cacheKey.proxied &&
+        cache._directResult != null &&
+        cache._directHost == host) {
+      cache._lastKnown[cacheKey] = cache._directResult!;
     }
-    final ipInfo = freshIp ?? _lastKnown[cacheKey];
+    final ipInfo = freshIp ?? cache._lastKnown[cacheKey];
+    cache.retainQuality(ipInfo?.ip);
     final phase = entry.phase;
     final failed =
         ipInfo == null &&
-        !_directLoading &&
-        (phase == ProbePhase.failed || _directFailed);
+        !cache._directLoading &&
+        (phase == ProbePhase.failed ||
+            (!cacheKey.proxied &&
+                cache._directHost == host &&
+                cache._directFailed));
     final qualityState = ipInfo == null
         ? null
         : ref.watch(ipQualityProvider(ipInfo.ip));
@@ -301,13 +344,16 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                     : _ExitRow(
                         info: ipInfo,
                         failed: failed,
-                        offline: !isStart && _directOffline,
+                        offline:
+                            !isStart &&
+                            cache._directHost == host &&
+                            cache._directOffline,
                         loading: loading,
                         checking:
                             (live && phase == ProbePhase.probing) ||
-                            _directLoading ||
+                            cache._directLoading ||
                             qualityLoading,
-                        onRefresh: () => _refresh(ipInfo?.ip),
+                        onRefresh: () => cache._refresh(ipInfo?.ip),
                         quality: quality,
                         active: isStart,
                         metrics: metrics,

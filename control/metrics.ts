@@ -96,6 +96,61 @@ export async function registerPresence(request: Request, env: Env) {
   }
 }
 
+export async function registerNoticeViews(request: Request, env: Env) {
+  if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
+  if (!limited(300)) return response(429);
+  let payload: Record<string, unknown>;
+  try { payload = record(await readLimited(request, 4096)); }
+  catch { return response(400); }
+  const { installId, views } = payload;
+  if (!validInstallId(installId) || !Array.isArray(views) || views.length < 1 || views.length > 32)
+    return response(400);
+  const registered = await env.DB.prepare('SELECT 1 FROM installations WHERE install_id=?').bind(installId).first();
+  if (!registered) return response(409);
+  const now = new Date().toISOString();
+  const writes: D1Statement[] = [];
+  for (const raw of views) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { id, channel } = raw as Record<string, unknown>;
+    if (typeof id !== 'string' || id.length < 1 || id.length > 80 ||
+        typeof channel !== 'string' || !['popup', 'notification', 'opened'].includes(channel)) continue;
+    writes.push(env.DB.prepare(`INSERT OR IGNORE INTO notice_views (notice_id,install_id,channel,seen_at)
+      SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM announcements WHERE id=?)`).bind(id,installId,channel,now,id));
+  }
+  if (writes.length) await env.DB.batch(writes);
+  return response(204);
+}
+
+export async function noticeReach(env: Env, id: string) {
+  const stats = await env.DB.prepare(`SELECT
+    COUNT(DISTINCT CASE WHEN channel IN ('popup','opened') THEN install_id END) AS seen,
+    COUNT(CASE WHEN channel='popup' THEN 1 END) AS popups,
+    COUNT(CASE WHEN channel='notification' THEN 1 END) AS posted,
+    COUNT(CASE WHEN channel='opened' THEN 1 END) AS opened
+    FROM notice_views WHERE notice_id=?`).bind(id).first<{
+      seen: number; popups: number; posted: number; opened: number;
+    }>();
+  return stats ?? {seen: 0, popups: 0, posted: 0, opened: 0};
+}
+
+export async function growthSeries(env: Env, days: number) {
+  const today = localDay();
+  const first = previousDay(today, days - 1);
+  const [base, rows] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS count FROM installations WHERE registered_day < ?')
+      .bind(first).first<{count: number}>(),
+    env.DB.prepare(`SELECT registered_day AS day, COUNT(*) AS count FROM installations
+      WHERE registered_day BETWEEN ? AND ? GROUP BY registered_day`).bind(first,today).all<{day: string; count: number}>(),
+  ]);
+  const daily = new Map(rows.results.map(item => [item.day,item.count]));
+  let total = base?.count ?? 0;
+  const points = Array.from({length: days}, (_,i) => {
+    total += daily.get(previousDay(today,days - 1 - i)) ?? 0;
+    return total;
+  });
+  return {first,today,points,added: total - (base?.count ?? 0)};
+}
+
 function boundedInteger(value: unknown, min: number, max: number): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
@@ -397,6 +452,8 @@ export async function pruneData(env: Env) {
   return env.DB.batch([
     env.DB.prepare('DELETE FROM event_batches WHERE received_at < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM vpn_sessions WHERE local_day < ?').bind(previousDay(localDay(), 89)),
+    env.DB.prepare('DELETE FROM notice_views WHERE seen_at < ? AND notice_id NOT IN (SELECT id FROM announcements)')
+      .bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
     env.DB.prepare(`DELETE FROM feedback WHERE created_at < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
     env.DB.prepare(`DELETE FROM crashes WHERE last_seen < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
     env.DB.prepare('DELETE FROM ad_metrics WHERE local_day < ?').bind(previousDay(localDay(), 179)),
