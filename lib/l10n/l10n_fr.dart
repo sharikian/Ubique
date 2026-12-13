@@ -1010,6 +1010,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get start => 'Démarrer';
 
   @override
+  String get autoSwitches => 'Bascules';
+
+  @override
   String get runTime => 'Durée d’exécution';
 
   @override

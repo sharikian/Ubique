@@ -152,6 +152,7 @@ class RouteTracker extends _$RouteTracker {
   ];
 
   int _watchers = 0;
+  int _backgroundWatchers = 0;
   int _generation = 0;
   bool _syncing = false;
   bool _resubscribe = false;
@@ -168,7 +169,7 @@ class RouteTracker extends _$RouteTracker {
     }
     ref.listen(initProvider, (_, _) => _subscribe());
     ref.listen(appVisibleProvider, (_, visible) {
-      if (visible) {
+      if (visible || _backgroundWatchers > 0) {
         _subscribe();
       } else if (_watchers > 0) {
         _unsubscribe();
@@ -188,25 +189,30 @@ class RouteTracker extends _$RouteTracker {
   bool get _hostProxied =>
       ref.read(isStartProvider) && !ref.read(suspendProvider);
 
-  bool get _ready =>
+  bool get _observed =>
       _watchers > 0 &&
-      ref.read(appVisibleProvider) &&
+      (_backgroundWatchers > 0 || ref.read(appVisibleProvider));
+
+  bool get _ready =>
+      _observed &&
       ref.read(initProvider) &&
       ref.read(coreStatusProvider) == CoreStatus.connected;
 
-  void attach() {
-    if (++_watchers == 1) {
-      _subscribe();
-    }
+  void attach({bool whileHidden = false}) {
+    final wasObserved = _observed;
+    _watchers++;
+    if (whileHidden) _backgroundWatchers++;
+    if (!wasObserved && _observed) _subscribe();
   }
 
-  void detach() {
+  void detach({bool whileHidden = false}) {
     if (_watchers == 0) {
       return;
     }
-    if (--_watchers == 0) {
-      _unsubscribe();
-    }
+    final wasObserved = _observed;
+    _watchers--;
+    if (whileHidden) _backgroundWatchers--;
+    if (wasObserved && !_observed) _unsubscribe();
   }
 
   /// Reads the Core's counters again; a cache asks for this when an answer

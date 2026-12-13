@@ -998,6 +998,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get start => 'Start';
 
   @override
+  String get autoSwitches => 'Switches';
+
+  @override
   String get runTime => 'Run time';
 
   @override

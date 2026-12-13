@@ -206,12 +206,9 @@ class NetworkSpeedCard extends ConsumerWidget {
     final traffics = ref.watch(trafficsProvider);
     final total = ref.watch(totalTrafficProvider);
     final latest = traffics.list.safeLast(const Traffic());
-    return DashboardCard(
+    Widget card(VoidCallback open) => DashboardCard(
       semanticLabel: context.appLocalizations.networkSpeed,
-      onTap: () => showNestedSheet<void>(
-        context,
-        builder: (_) => const _TrafficReport(),
-      ),
+      onTap: open,
       child: Column(
         children: [
           DashboardCardHeader(
@@ -235,6 +232,18 @@ class NetworkSpeedCard extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+    if (system.isDesktop) {
+      return PopupAnchor(
+        targetBuilder: card,
+        popupBuilder: (_) => const _TrafficReport(popup: true),
+      );
+    }
+    return card(
+      () => showNestedSheet<void>(
+        context,
+        builder: (_) => const _TrafficReport(),
       ),
     );
   }

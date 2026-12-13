@@ -966,6 +966,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get start => '启动';
 
   @override
+  String get autoSwitches => '切换次数';
+
+  @override
   String get runTime => '运行时长';
 
   @override

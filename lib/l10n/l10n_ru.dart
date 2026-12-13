@@ -999,6 +999,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get start => 'Старт';
 
   @override
+  String get autoSwitches => 'Переключения';
+
+  @override
   String get runTime => 'Время работы';
 
   @override

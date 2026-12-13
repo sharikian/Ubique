@@ -1011,6 +1011,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get start => 'Iniciar';
 
   @override
+  String get autoSwitches => 'Cambios';
+
+  @override
   String get runTime => 'Tiempo de ejecución';
 
   @override

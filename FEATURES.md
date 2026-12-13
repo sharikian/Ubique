@@ -18,6 +18,7 @@ This document records requested behavior, including historical goals. It is a ba
 - Keep ping progress in the config header and on a row during swipe testing. Use distinct visual states for the active route and batch selection, animate the batch toolbar above navigation, and support QR sharing, copying, deleting, and activating one selected node.
 - Distinguish subscriptions by name, URL file basename, and last update. Provide nested profile sections for servers, groups, rules, and providers, with validated editing. Preserve unedited protocol settings when presenting TLS, transport, and outbound controls.
 - Show a prominent cancellable connection preloader, keep the last verified network details for the same route when a lookup fails, and resolve row countries from tested endpoint addresses and verified exits.
+- Use the same session count for automatic configuration changes in the dashboard and Android notification. Keep traffic details in an anchored popup on desktop even when the window uses the narrow dashboard layout.
 
 ## Historical product goals
 
