@@ -6,6 +6,7 @@ import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/common/system_dns.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
+import 'package:ubique/providers/auto_switches.dart';
 import 'package:ubique/providers/mitm.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
@@ -32,6 +33,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   @override
   void initState() {
     super.initState();
+    ref.read(autoSwitchesProvider);
     WidgetsBinding.instance.addObserver(this);
     control.addListener(_scheduleManagedSubscriptionSync);
     // A desktop build started to the tray mounts while hidden, and a paused

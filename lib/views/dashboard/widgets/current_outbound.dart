@@ -6,6 +6,7 @@ import 'package:ubique/enum/enum.dart';
 import 'package:ubique/features/features.dart';
 import 'package:ubique/features/ip_quality/labels.dart';
 import 'package:ubique/models/models.dart';
+import 'package:ubique/providers/auto_switches.dart';
 import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/ip_quality.dart';
 import 'package:ubique/providers/outbound_ip.dart';
@@ -706,7 +707,7 @@ class _CountryBadgeState extends State<_CountryBadge>
   }
 }
 
-class _Cells extends StatelessWidget {
+class _Cells extends ConsumerWidget {
   const _Cells({
     required this.quality,
     required this.loading,
@@ -720,15 +721,16 @@ class _Cells extends StatelessWidget {
   final double gap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final showSwitches = active && ref.watch(autoConfigPoolProvider);
     final organization = switch (quality) {
       IpQuality(organization: final name?) when name.isNotEmpty => name,
       IpQuality(asn: final asn?) => 'AS$asn',
       _ => null,
     };
     return Row(
-      spacing: gap,
+      spacing: showSwitches ? math.min(12.0, gap) : gap,
       children: [
         _Cell(
           label: appLocalizations.runTime,
@@ -744,6 +746,13 @@ class _Cells extends StatelessWidget {
                 : const _Placeholder(),
           ),
         ),
+        if (showSwitches)
+          Flexible(
+            child: _Cell(
+              label: appLocalizations.autoSwitches,
+              value: const _AutoSwitchValue(),
+            ),
+          ),
       ],
     );
   }
@@ -808,6 +817,23 @@ class _RunTimeValue extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return _CellText(getTimeText(ref.watch(runTimeProvider)));
+  }
+}
+
+class _AutoSwitchValue extends ConsumerWidget {
+  const _AutoSwitchValue();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(autoSwitchesProvider);
+    return AnimatedSwitcher(
+      duration: context.motionDuration(commonDuration),
+      layoutBuilder: (active, previous) => Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [...previous, if (active != null) active],
+      ),
+      child: KeyedSubtree(key: ValueKey(value), child: _CellText('$value')),
+    );
   }
 }
 

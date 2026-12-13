@@ -970,6 +970,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get start => '시작';
 
   @override
+  String get autoSwitches => '전환 횟수';
+
+  @override
   String get runTime => '실행 시간';
 
   @override

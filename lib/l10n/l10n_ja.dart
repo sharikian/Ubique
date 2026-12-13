@@ -970,6 +970,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get start => '開始';
 
   @override
+  String get autoSwitches => '切り替え';
+
+  @override
   String get runTime => '稼働時間';
 
   @override

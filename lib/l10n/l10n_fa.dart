@@ -992,6 +992,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get start => 'شروع';
 
   @override
+  String get autoSwitches => 'تعویض مسیر';
+
+  @override
   String get runTime => 'زمان اجرا';
 
   @override

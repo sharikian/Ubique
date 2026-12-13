@@ -1976,6 +1976,12 @@ abstract class AppLocalizations {
   /// **'Start'**
   String get start;
 
+  /// No description provided for @autoSwitches.
+  ///
+  /// In en, this message translates to:
+  /// **'Switches'**
+  String get autoSwitches;
+
   /// No description provided for @runTime.
   ///
   /// In en, this message translates to:

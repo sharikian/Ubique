@@ -8,9 +8,11 @@ import 'package:ubique/models/models.dart';
 import 'package:ubique/plugins/app.dart';
 import 'package:ubique/plugins/service.dart';
 import 'package:ubique/providers/providers.dart';
+import 'package:ubique/providers/auto_switches.dart';
 import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/outbound_ip.dart';
 import 'package:ubique/providers/routed_probe.dart';
+import 'package:ubique/state.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/banner.dart';
@@ -28,7 +30,6 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     with ServiceListener {
   late final OutboundIpProbe _outbound;
   bool _watchingOutbound = false;
-  int _switches = 0;
   String _activeNode = '';
   String _country = '';
 
@@ -36,6 +37,10 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   void initState() {
     super.initState();
     _outbound = ref.read(outboundIpProbeProvider.notifier);
+    ref.listenManual(
+      autoSwitchesProvider,
+      (_, _) => _updateNotificationRoute(),
+    );
     ref.listenManual(isStartProvider, (_, running) {
       if (_watchingOutbound == running) return;
       _watchingOutbound = running;
@@ -44,7 +49,6 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       } else {
         _outbound.unwatch(routedOutbound);
         _activeNode = '';
-        _switches = 0;
         _country = '';
         _updateNotificationRoute();
       }
@@ -59,8 +63,6 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
             stamp?.proxied != true ||
             value == null)
           return;
-        final node = stamp?.hits.firstOrNull?.exit ?? '';
-        if (node.isNotEmpty && node != directOutbound) _setActiveNode(node);
         final country = value.countryCode.toUpperCase();
         if (_country != country) {
           _country = country;
@@ -104,7 +106,6 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
 
   void _setActiveNode(String node) {
     if (_activeNode == node) return;
-    if (_activeNode.isNotEmpty) _switches++;
     _activeNode = node;
     _country = ref.read(configCountriesProvider)[node] ?? '';
     _updateNotificationRoute();
@@ -116,7 +117,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       unawaited(
         globalState.safeRun(
           () => target.updateNotificationRoute(
-            switches: _switches,
+            switches: ref.read(autoSwitchesProvider),
             country: _country,
           ),
           silence: true,
