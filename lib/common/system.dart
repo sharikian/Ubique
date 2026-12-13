@@ -10,6 +10,7 @@ import 'package:ubique/enum/enum.dart';
 import 'package:ubique/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' show join;
 import 'package:prism_ui/banner.dart';
 import 'package:rust_api/rust_api.dart' as rust_api;
 
@@ -113,14 +114,12 @@ class System {
     }
   }
 
-  /// A read-only nosuid mount at a path that changes every run: no elevation sticks.
   bool get isAppImage =>
       isLinux && Platform.environment.containsKey('APPIMAGE');
 
   late final bool _hasSystemd = Directory('/run/systemd/system').existsSync();
 
-  bool get hasHelperService =>
-      isWindows || (isLinux && !isAppImage && _hasSystemd);
+  bool get hasHelperService => isWindows || (isLinux && _hasSystemd);
 
   Future<bool> checkIsAdmin() async {
     if (hasHelperService) {
@@ -206,8 +205,7 @@ class System {
     }
     if (isAppImage) {
       commonPrint.log(
-        'TUN cannot be authorized inside an AppImage: '
-        'the bundled Core is on a read-only nosuid mount',
+        'TUN in the Linux AppImage requires systemd',
         logLevel: LogLevel.error,
       );
       return AuthorizeCode.error;
@@ -447,8 +445,29 @@ class Linux {
   /// pkexec and sudo both name the requesting user to the installer, which is
   /// where the unit takes the account it grants the Helper socket to.
   @visibleForTesting
-  Future<bool> installService() {
-    return linuxElevation.elevate([appPath.helperPath, 'install']);
+  Future<bool> installService() async {
+    if (!system.isAppImage) {
+      return linuxElevation.elevate([appPath.helperPath, 'install']);
+    }
+    Directory? staging;
+    try {
+      staging = await Directory.systemTemp.createTemp('ubique-helper-');
+      final helper = await File(
+        appPath.helperPath,
+      ).copy(join(staging.path, appHelperService));
+      await File(appPath.corePath).copy(join(staging.path, 'FlClashCore'));
+      final executable = await Process.run('chmod', ['0700', helper.path]);
+      if (executable.exitCode != 0) return false;
+      return await linuxElevation.elevate([helper.path, 'install-appimage']);
+    } on IOException catch (error) {
+      commonPrint.log(
+        'Could not stage the AppImage Helper: ${compactError(error)}',
+        logLevel: LogLevel.error,
+      );
+      return false;
+    } finally {
+      await staging?.safeDelete(recursive: true);
+    }
   }
 }
 

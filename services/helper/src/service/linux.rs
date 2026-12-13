@@ -1,14 +1,15 @@
 use crate::service::hub::{
     ensure_core_sha256_configured, log_message, release_managed_core_on_shutdown, routes,
+    verify_bundled_core,
 };
 
 use anyhow::{bail, Context, Result};
 use std::ffi::{OsStr, OsString};
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::future::Future;
-use std::io::{Error, ErrorKind};
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
-use std::path::Path;
+use std::io::{self, Error, ErrorKind, Read};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{Command, Stdio};
 use std::task::{Context as TaskContext, Poll};
@@ -21,6 +22,8 @@ use tokio_stream::Stream;
 
 const SERVICE_NAME: &str = "flclash-helper";
 const UNIT_PATH: &str = "/etc/systemd/system/flclash-helper.service";
+const APPIMAGE_DIR: &str = "/usr/local/lib/ubique";
+const HELPER_NAME: &str = "FlClashHelperService";
 const RUNTIME_DIR_NAME: &str = "flclash";
 const SOCKET_PATH: &str = "/run/flclash/helper.sock";
 const OWNER_UID_ENV: &str = "FLCLASH_HELPER_OWNER_UID";
@@ -32,6 +35,7 @@ const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 enum ServiceCommand {
     Run,
     Install,
+    InstallAppImage,
     Uninstall,
 }
 
@@ -44,7 +48,8 @@ struct Owner {
 pub fn main() -> Result<()> {
     match service_command(std::env::args_os().skip(1))? {
         ServiceCommand::Run => run_service(),
-        ServiceCommand::Install => install_service(),
+        ServiceCommand::Install => install_service(false),
+        ServiceCommand::InstallAppImage => install_service(true),
         ServiceCommand::Uninstall => uninstall_service(),
     }
 }
@@ -54,6 +59,7 @@ fn service_command(args: impl IntoIterator<Item = OsString>) -> Result<ServiceCo
     let command = match args.next().as_deref() {
         None => ServiceCommand::Run,
         Some(value) if value == OsStr::new("install") => ServiceCommand::Install,
+        Some(value) if value == OsStr::new("install-appimage") => ServiceCommand::InstallAppImage,
         Some(value) if value == OsStr::new("uninstall") => ServiceCommand::Uninstall,
         Some(value) => bail!("unknown helper command: {}", value.to_string_lossy()),
     };
@@ -217,11 +223,78 @@ fn ensure_unit_is_free_for(owner: Owner) -> Result<()> {
     }
 }
 
-fn install_service() -> Result<()> {
-    let executable = std::env::current_exe().context("resolve helper executable path")?;
-    ensure_root_owned(&executable)?;
+fn require_root_directory(path: &Path) -> Result<()> {
+    let metadata =
+        fs::symlink_metadata(path).with_context(|| format!("inspect {}", path.display()))?;
+    if !metadata.is_dir() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
+        bail!(
+            "{} must be a root-owned, non-writable directory",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn copy_executable(source: File, path: &Path) -> Result<()> {
+    let metadata = source.metadata()?;
+    const MAX_EXECUTABLE_BYTES: u64 = 128 * 1024 * 1024;
+    if !metadata.is_file() || metadata.len() > MAX_EXECUTABLE_BYTES {
+        bail!("expected a regular executable within the size limit");
+    }
+    let mut output = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o755)
+        .open(path)?;
+    if io::copy(&mut source.take(MAX_EXECUTABLE_BYTES + 1), &mut output)? > MAX_EXECUTABLE_BYTES {
+        bail!("executable grew beyond the size limit while being copied");
+    }
+    output.set_permissions(fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+fn install_appimage_files(source: &Path) -> Result<PathBuf> {
+    let target = Path::new(APPIMAGE_DIR);
+    for ancestor in target.ancestors().skip(1) {
+        require_root_directory(ancestor)?;
+    }
+    match fs::create_dir(target) {
+        Ok(()) => {}
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error).context("create the AppImage Helper directory"),
+    }
+    require_root_directory(target)?;
+    let staging = target.join(format!(".install-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&staging)?;
+    let core_name = env!("CORE_NAME");
+    let result = (|| -> Result<PathBuf> {
+        let core = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(source.join(core_name))?;
+        copy_executable(core, &staging.join(core_name))?;
+        verify_bundled_core(&staging.join(core_name))?;
+        copy_executable(File::open("/proc/self/exe")?, &staging.join(HELPER_NAME))?;
+        fs::rename(staging.join(core_name), target.join(core_name))?;
+        let helper = target.join(HELPER_NAME);
+        fs::rename(staging.join(HELPER_NAME), &helper)?;
+        Ok(helper)
+    })();
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+fn install_service(portable: bool) -> Result<()> {
     let owner = invoking_owner()?;
     ensure_unit_is_free_for(owner)?;
+    let executable = std::env::current_exe().context("resolve helper executable path")?;
+    let executable = if portable {
+        let source = executable.parent().context("staged helper has no parent")?;
+        install_appimage_files(source)?
+    } else {
+        ensure_root_owned(&executable)?;
+        executable
+    };
 
     fs::write(UNIT_PATH, unit_contents(&executable, owner))
         .with_context(|| format!("write {UNIT_PATH}"))?;
@@ -358,6 +431,10 @@ mod tests {
         assert_eq!(
             service_command([OsString::from("install")]).unwrap(),
             ServiceCommand::Install
+        );
+        assert_eq!(
+            service_command([OsString::from("install-appimage")]).unwrap(),
+            ServiceCommand::InstallAppImage
         );
         assert_eq!(
             service_command([OsString::from("uninstall")]).unwrap(),

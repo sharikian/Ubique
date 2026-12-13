@@ -315,6 +315,11 @@ fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error>
     Ok(core_file)
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn verify_bundled_core(path: &Path) -> Result<(), Error> {
+    open_verified_core(path, EXPECTED_CORE_SHA256).map(drop)
+}
+
 #[cfg(not(target_os = "linux"))]
 fn is_allowed_core_address(address: &str) -> bool {
     let Some(suffix) = address.strip_prefix(CORE_PIPE_PREFIX) else {
