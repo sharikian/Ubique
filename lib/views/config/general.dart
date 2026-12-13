@@ -1,4 +1,5 @@
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/config_probe_target.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/features/form/form.dart';
 import 'package:ubique/l10n/l10n.dart';
@@ -47,6 +48,42 @@ class DelayTestTimeoutItem extends ConsumerWidget {
       onChanged: (ref, value) => ref
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(delayTestTimeout: value)),
+    );
+  }
+}
+
+class ConfigProbeTargetItem extends StatefulWidget {
+  const ConfigProbeTargetItem({super.key});
+
+  @override
+  State<ConfigProbeTargetItem> createState() => _ConfigProbeTargetItemState();
+}
+
+class _ConfigProbeTargetItemState extends State<ConfigProbeTargetItem> {
+  late final Future<int> _initialValue = readConfigProbeTarget();
+  int? _value;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<int>(
+      future: _initialValue,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return ListItem(
+            title: Text(context.appLocalizations.configProbeTarget),
+          );
+        }
+        return ListItem<int>.options(
+          title: Text(context.appLocalizations.configProbeTarget),
+          options: configProbeTargetOptions,
+          value: _value ?? snapshot.data ?? defaultConfigProbeTarget,
+          textBuilder: (value) => '$value',
+          onChanged: (value) {
+            setState(() => _value = value);
+            writeConfigProbeTarget(value);
+          },
+        );
+      },
     );
   }
 }
@@ -315,6 +352,7 @@ class GeneralView extends ConsumerWidget {
   List<Widget> _connectionItems() {
     return [
       const DelayTestTimeoutItem(),
+      const ConfigProbeTargetItem(),
       _clashToggle(
         title: (l) => l.alwaysFindProcess,
         select: (state) => state.findProcessMode == FindProcessMode.always,

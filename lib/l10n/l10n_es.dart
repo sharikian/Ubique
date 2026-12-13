@@ -889,6 +889,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get testUrl => 'URL de prueba';
 
   @override
+  String get configProbeTarget => 'Número objetivo de pruebas exitosas';
+
+  @override
   String get delayTestTimeout => 'Tiempo de espera de la prueba de latencia';
 
   @override

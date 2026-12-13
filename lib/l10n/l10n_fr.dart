@@ -888,6 +888,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get testUrl => 'URL de test';
 
   @override
+  String get configProbeTarget => 'Nombre cible de tests réussis';
+
+  @override
   String get delayTestTimeout => 'Délai d’expiration du test de latence';
 
   @override

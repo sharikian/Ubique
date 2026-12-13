@@ -1736,6 +1736,12 @@ abstract class AppLocalizations {
   /// **'Test URL'**
   String get testUrl;
 
+  /// No description provided for @configProbeTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Successful ping target'**
+  String get configProbeTarget;
+
   /// No description provided for @delayTestTimeout.
   ///
   /// In en, this message translates to:

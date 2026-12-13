@@ -878,6 +878,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get testUrl => 'URL для теста';
 
   @override
+  String get configProbeTarget => 'Целевое число успешных проверок';
+
+  @override
   String get delayTestTimeout => 'Тайм-аут теста задержки';
 
   @override

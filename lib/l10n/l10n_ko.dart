@@ -850,6 +850,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get testUrl => '테스트 URL';
 
   @override
+  String get configProbeTarget => '성공한 지연 테스트 목표 수';
+
+  @override
   String get delayTestTimeout => '지연 테스트 시간 제한';
 
   @override

@@ -319,6 +319,7 @@
   "clipboardWriteFailed": "Couldn't copy to the clipboard. The selection may be too large",
   "paste": "Paste",
   "testUrl": "Test URL",
+  "configProbeTarget": "Successful ping target",
   "delayTestTimeout": "Delay test timeout",
   "sync": "Sync",
   "exclude": "Hide from recent tasks",

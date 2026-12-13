@@ -850,6 +850,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get testUrl => 'テストURL';
 
   @override
+  String get configProbeTarget => '成功した遅延テストの目標数';
+
+  @override
   String get delayTestTimeout => '遅延テストのタイムアウト';
 
   @override

@@ -23,6 +23,8 @@ This document records requested behavior, including historical goals. It is a ba
 - On desktop, enable TUN for fresh settings and authorize the Ubuntu AppImage through its system helper. Keep desktop system proxy enabled by default.
 - Show available managed subscriptions in desktop Configs with an Add button. List installed automatic subscriptions there too, and offer removed subscriptions again without silently reinstalling them.
 - Order the desktop sidebar Dashboard, Configs, Servers, and Settings. Open connection details from Settings and offer Persian in a first-launch dialog when the desktop timezone suggests it.
+- Stop foreground ping progress after the configurable number of successful tests, defaulting to eight, and open the review. Cache background subscription tests, suppress repeated failures temporarily, and keep healthy subscription candidates available for Auto without adding them to Default before confirmation.
+- Remove the aggregate failure row under Default while keeping each configuration's result available.
 - Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
 
 ## Historical product goals

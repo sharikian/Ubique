@@ -149,7 +149,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
               : [
                   if (profiles.any(
                     (profile) =>
-                        profile.type != ProfileType.custom &&
+                        profile.type == ProfileType.file &&
                         !knownManagedIds.contains(profile.id),
                   ))
                     IconButtonData(
