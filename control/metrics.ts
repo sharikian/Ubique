@@ -6,7 +6,7 @@ import type { Env } from './worker.ts';
 
 const platforms = ['android', 'windows', 'linux', 'macos'];
 const providers = ['aads', 'adivery', 'direct'];
-const eventNames = new Set(['appOpen', 'adRequest', 'adLoaded', 'adImpression', 'adError', 'adNoFill', 'adClick', 'crash']);
+const eventNames = new Set(['appOpen', 'adRequest', 'adLoaded', 'adImpression', 'adError', 'adNoFill', 'adClick', 'crash', 'vpnSession']);
 const tehranDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
 });
@@ -66,6 +66,39 @@ function validInstallId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 function response(status: number) { return new Response(null, { status, headers: { 'cache-control': 'no-store' } }); }
+
+export async function registerPresence(request: Request, env: Env) {
+  if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
+  if (!limited(300)) return response(429);
+  try {
+    const body = await readLimited(request, 1024);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return response(400);
+    const data = record(body);
+    const { installId, platform, version, policyAccepted } = data;
+    if (policyAccepted !== true || !validInstallId(installId) ||
+        typeof platform !== 'string' || !platforms.includes(platform) || !validVersion(version))
+      return response(400);
+    const now = new Date();
+    const stamp = now.toISOString();
+    const cutoff = new Date(now.getTime() - 3 * 86400_000).toISOString();
+    await env.DB.prepare(`INSERT INTO installations (install_id, first_seen, last_seen, registered_day, platform, version)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(install_id) DO UPDATE SET
+      last_seen = excluded.last_seen, platform = excluded.platform, version = excluded.version
+      WHERE installations.last_seen <= ? OR installations.version <> excluded.version`)
+      .bind(installId, stamp, stamp, localDay(now), platform, version, cutoff).run();
+    return response(204);
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError ||
+        (error instanceof Error && ['Request too large', 'Unsupported content type', 'Empty request'].includes(error.message)))
+      return response(400);
+    console.error('Installation registration failed');
+    return response(503);
+  }
+}
+
+function boundedInteger(value: unknown, min: number, max: number): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+}
 
 function sanitizedCrash(event: Record<string, unknown>) {
   const errorType = typeof event.type === 'string' ? event.type.slice(0, 50).replace(/[^a-zA-Z0-9_]/g, '') : '';
@@ -160,6 +193,20 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
       const name = str(event.name, 24);
       if (!eventNames.has(name)) continue;
       if (name === 'appOpen') continue;
+      if (name === 'vpnSession') {
+        const duration = boundedInteger(event.durationSeconds, 1, 31 * 86400);
+        const up = boundedInteger(event.uploadBytes, 0, 2 ** 50);
+        const down = boundedInteger(event.downloadBytes, 0, 2 ** 50);
+        const delay = boundedInteger(event.delayMs, 1, 30000);
+        if (!validInstallId(event.id) || duration === null || up === null || down === null) continue;
+        const endedAt = boundedInteger(event.endedAt, now.getTime() - 30 * 86400_000, now.getTime());
+        const sessionDay = endedAt === null ? day : localDay(new Date(endedAt));
+        batch.push(env.DB.prepare(`INSERT OR IGNORE INTO vpn_sessions
+          (session_id, install_id, local_day, duration_seconds, upload_bytes, download_bytes, delay_ms)
+          SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM event_batches WHERE batch_id = ? AND claim_token = ?)`)
+          .bind(event.id, data.installId, sessionDay, duration, up, down, delay, ...gate));
+        continue;
+      }
       if (name === 'crash') {
         if (!manifest?.crashReports.enabled) continue;
         const crash = sanitizedCrash(event);
@@ -182,6 +229,7 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
         DO UPDATE SET count = ad_metrics.count + excluded.count`)
         .bind(day, placement, provider, name, count, ...gate));
     }
+    const crashStart = batch.length;
     for (const crash of crashRows.values()) {
       batch.push(env.DB.prepare(`INSERT INTO crashes (id, error_type, stack, platform, version, first_seen, last_seen, occurrences)
         SELECT ?, ?, ?, ?, ?, ?, ?, 1 WHERE EXISTS
@@ -195,7 +243,7 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
     }
     const results = await env.DB.batch(batch);
     if (results[0]?.meta.changes !== 1) return response(204);
-    let resultIndex = 10 + counts.size;
+    let resultIndex = crashStart;
     for (const crash of crashRows.values()) {
       const alert = results[resultIndex + 1];
       if (alert?.meta.changes === 1 && env.TELEGRAM_CRASH_CHAT_ID) {
@@ -222,28 +270,35 @@ export async function userStats(env: Env, period: Period = 'today') {
   const monthStart = previousDay(today, 29);
   const activeSince = previousDay(today, period === 'today' ? 0 : period === '7d' ? 6 : 29);
   const currentMinute = tehranClock.format(new Date());
+  const midnight = (day: string) => new Date(Date.parse(`${day}T00:00:00+03:30`)).toISOString();
   const row = await env.DB.prepare(`SELECT
     (SELECT COUNT(*) FROM installations) AS total,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_today,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_yesterday,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ? AND strftime('%H:%M', first_seen, '+3 hours', '+30 minutes') <= ?) AS new_yesterday_to_now,
-    (SELECT count FROM daily_activity_counts WHERE local_day = ?) AS dau,
-    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ?) AS wau,
-    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ?) AS mau,
-    (SELECT COUNT(*) FROM installation_activity WHERE last_active_day >= ? AND last_active_day <= ?) AS active_in_period`)
-    .bind(today, yesterday, yesterday, currentMinute, today, weekStart, monthStart, activeSince, today).first<{
+    (SELECT COUNT(*) FROM installations WHERE last_seen >= ?) AS dau,
+    (SELECT COUNT(*) FROM installations WHERE last_seen >= ?) AS wau,
+    (SELECT COUNT(*) FROM installations WHERE last_seen >= ?) AS mau,
+    (SELECT COUNT(*) FROM installations WHERE last_seen >= ?) AS active_in_period`)
+    .bind(today, yesterday, yesterday, currentMinute, ...[today, weekStart, monthStart, activeSince].map(midnight)).first<{
       total: number; new_today: number; new_yesterday: number; new_yesterday_to_now: number; dau: number; wau: number; mau: number;
       active_in_period: number;
     }>();
-  const [platformsResult, versionsResult] = await Promise.all([
-    env.DB.prepare(`SELECT value AS platform, count FROM installation_distribution
-      WHERE dimension = 'platform' AND count > 0 ORDER BY count DESC`).all<{
+  const [platformsResult, versionsResult, sessions] = await Promise.all([
+    env.DB.prepare(`SELECT platform, COUNT(*) AS count FROM installations
+      GROUP BY platform ORDER BY count DESC`).all<{
       platform: string; count: number;
     }>(),
-    env.DB.prepare(`SELECT value AS version, count FROM installation_distribution
-      WHERE dimension = 'version' AND count > 0 ORDER BY count DESC LIMIT 10`).all<{
+    env.DB.prepare(`SELECT version, COUNT(*) AS count FROM installations
+      GROUP BY version ORDER BY count DESC LIMIT 10`).all<{
       version: string; count: number;
     }>(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT install_id) AS users, COUNT(*) AS count,
+      COALESCE(SUM(duration_seconds), 0) AS duration, COALESCE(SUM(upload_bytes), 0) AS up,
+      COALESCE(SUM(download_bytes), 0) AS down, AVG(delay_ms) AS delay
+      FROM vpn_sessions WHERE local_day BETWEEN ? AND ?`).bind(activeSince, today).first<{
+        users: number; count: number; duration: number; up: number; down: number; delay: number | null;
+      }>(),
   ]);
   const base = row?.new_yesterday_to_now ?? 0;
   return {
@@ -252,6 +307,9 @@ export async function userStats(env: Env, period: Period = 'today') {
     dau: row?.dau ?? 0, wau: row?.wau ?? 0, mau: row?.mau ?? 0,
     growthPercent: base > 0 ? ((Number(row?.new_today ?? 0) - base) * 100 / base) : null,
     activeInPeriod: row?.active_in_period ?? 0, period, platforms: platformsResult.results, versions: versionsResult.results,
+    sessionUsers: sessions?.users ?? 0, sessionCount: sessions?.count ?? 0,
+    sessionSeconds: sessions?.duration ?? 0, uploadBytes: sessions?.up ?? 0,
+    downloadBytes: sessions?.down ?? 0, averageDelayMs: sessions?.delay ?? null,
   };
 }
 
@@ -338,6 +396,7 @@ export async function pruneData(env: Env) {
   const cutoff = Date.now() - 30 * 86400_000;
   return env.DB.batch([
     env.DB.prepare('DELETE FROM event_batches WHERE received_at < ?').bind(cutoff),
+    env.DB.prepare('DELETE FROM vpn_sessions WHERE local_day < ?').bind(previousDay(localDay(), 89)),
     env.DB.prepare(`DELETE FROM feedback WHERE created_at < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
     env.DB.prepare(`DELETE FROM crashes WHERE last_seen < ?`).bind(new Date(Date.now() - 90 * 86400_000).toISOString()),
     env.DB.prepare('DELETE FROM ad_metrics WHERE local_day < ?').bind(previousDay(localDay(), 179)),

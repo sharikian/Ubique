@@ -166,8 +166,12 @@ async function deploy() {
   try {
     const databaseName = await prepareWranglerConfig();
     const configPath = resolve(directory, 'wrangler.json');
+    if (!workerOnly || process.argv.includes('--migrate')) {
+      for (const migration of (await readdir('control/migrations')).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort()) {
+        wrangler(['d1', 'execute', databaseName, '--remote', '--file', resolve('control/migrations', migration), '--config', configPath], 'D1 migration');
+      }
+    }
     if (!workerOnly) {
-      wrangler(['d1', 'execute', databaseName, '--remote', '--file', resolve('control/migrations/0001_control_plane.sql'), '--config', configPath], 'D1 migration');
       wrangler(['secret', 'bulk', resolve(directory, 'secrets.json'), '--config', configPath], 'secret configuration');
     }
     wrangler(['deploy', '--config', configPath], 'deployment');

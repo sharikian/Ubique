@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:ubique/common/common.dart';
@@ -36,6 +39,8 @@ const _decorationGrowth = 0.12;
 
 const _decorationTurn = 2 * math.pi / 12;
 
+class _DirectHttpOverrides extends HttpOverrides {}
+
 /// The address the proxied traffic leaves by, next to the start button.
 class CurrentOutboundCard extends ConsumerStatefulWidget {
   const CurrentOutboundCard({super.key});
@@ -47,26 +52,144 @@ class CurrentOutboundCard extends ConsumerStatefulWidget {
 
 class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
   late final OutboundIpProbe _probe;
-  final Map<({bool proxied, int profile, int route, int picks}), IpInfo>
+  final Map<
+    ({bool proxied, int profile, int route, int picks, int host}),
+    IpInfo
+  >
   _lastKnown = {};
+  int _directGeneration = 0;
+  HttpClient? _directClient;
+  bool _directLoading = false;
+  bool _directFailed = false;
+  bool _directOffline = false;
+  IpInfo? _directResult;
+  int? _directHost;
 
   @override
   void initState() {
     super.initState();
     _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
+    ref.listenManual(isStartProvider, (_, _) => _syncDirectLookup());
+    ref.listenManual(routeTrackerProvider, (_, _) => _syncDirectLookup());
+    ref.listenManual(
+      outboundIpProbeProvider.select(
+        (state) => state.entryOf(routedOutbound).phase,
+      ),
+      (_, phase) {
+        if (phase == ProbePhase.failed) _syncDirectLookup();
+      },
+    );
+    scheduleMicrotask(_syncDirectLookup);
   }
 
   @override
   void dispose() {
+    _directGeneration++;
+    _directClient?.close(force: true);
     _probe.unwatch(routedOutbound);
     super.dispose();
   }
 
   void _refresh(String? ip) {
-    _probe.refresh(const [routedOutbound]);
+    if (_canLookUpDirect()) {
+      _syncDirectLookup(force: true);
+    } else {
+      _probe.refresh(const [routedOutbound]);
+    }
     if (ip != null && ref.read(ipQualityProvider(ip)).hasError) {
       ref.invalidate(ipQualityProvider(ip));
     }
+  }
+
+  bool _canLookUpDirect() {
+    final route = ref.read(routeTrackerProvider);
+    if (ref.read(isStartProvider) || route.proxied) return false;
+    return !route.live ||
+        ref.read(outboundIpProbeProvider).entryOf(routedOutbound).phase ==
+            ProbePhase.failed;
+  }
+
+  void _syncDirectLookup({bool force = false}) {
+    if (!mounted) return;
+    final route = ref.read(routeTrackerProvider);
+    if (!_canLookUpDirect()) {
+      _directGeneration++;
+      _directClient?.close(force: true);
+      _directClient = null;
+      _directHost = null;
+      _directLoading = false;
+      return;
+    }
+    if (!force && (_directLoading || _directHost == route.hostEpoch)) return;
+    _directClient?.close(force: true);
+    final generation = ++_directGeneration;
+    _directHost = route.hostEpoch;
+    setState(() {
+      _directLoading = true;
+      _directFailed = false;
+      _directOffline = false;
+      _directResult = null;
+    });
+    unawaited(_lookupDirect(generation));
+  }
+
+  Future<void> _lookupDirect(int generation) async {
+    final client = _DirectHttpOverrides().createHttpClient(null)
+      ..connectionTimeout = const Duration(seconds: 4);
+    client.findProxy = (_) => 'DIRECT';
+    _directClient = client;
+    IpInfo? found;
+    var unreachable = 0;
+    try {
+      for (final source in ipInfoSources.entries.take(2)) {
+        if (generation != _directGeneration) break;
+        try {
+          final request = await client
+              .getUrl(Uri.parse(source.key))
+              .timeout(const Duration(seconds: 4));
+          request.followRedirects = false;
+          final response = await request.close().timeout(
+            const Duration(seconds: 4),
+          );
+          if (response.statusCode != HttpStatus.ok) continue;
+          final bytes = await response
+              .fold<List<int>>([], (all, part) {
+                if (all.length + part.length > 4096) {
+                  throw const FormatException('response too large');
+                }
+                return all..addAll(part);
+              })
+              .timeout(const Duration(seconds: 4));
+          if (bytes.length > 4096) continue;
+          final info = source.value(utf8.decode(bytes));
+          if (InternetAddress.tryParse(info.ip) != null) {
+            found = info;
+            break;
+          }
+        } on SocketException catch (error) {
+          if ({51, 65, 101, 10051, 10065}.contains(error.osError?.errorCode)) {
+            unreachable++;
+          }
+          continue;
+        } on Exception {
+          continue;
+        } on TypeError {
+          continue;
+        }
+      }
+    } finally {
+      client.close(force: true);
+      if (identical(_directClient, client)) _directClient = null;
+    }
+    if (!mounted || generation != _directGeneration || !_canLookUpDirect()) {
+      return;
+    }
+    setState(() {
+      _directResult = found;
+      _directFailed = found == null;
+      _directOffline = found == null && unreachable == 2;
+      _directLoading = false;
+    });
   }
 
   @override
@@ -84,16 +207,24 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
       outboundIpProbeProvider.select((state) => state.entryOf(routedOutbound)),
     );
     final profileId = ref.watch(currentProfileIdProvider);
-    final (version, picks) = ref.watch(
-      routeTrackerProvider.select((state) => (state.routeVersion, state.picks)),
+    final (version, picks, host, live) = ref.watch(
+      routeTrackerProvider.select(
+        (state) =>
+            (state.routeVersion, state.picks, state.hostEpoch, state.live),
+      ),
     );
     final cacheKey = (
       proxied: isStart && !suspended,
-      profile: profileId ?? 0,
-      route: version,
-      picks: picks,
+      profile: isStart && !suspended ? profileId ?? 0 : 0,
+      route: isStart && !suspended ? version : 0,
+      picks: isStart && !suspended ? picks : 0,
+      host: host,
     );
-    final freshIp = entry.stamp?.proxied == cacheKey.proxied
+    final stamp = entry.stamp;
+    final freshIp =
+        stamp?.proxied == cacheKey.proxied &&
+            stamp?.hostEpoch == host &&
+            (!cacheKey.proxied || stamp?.routeVersion == version)
         ? entry.value
         : null;
     if (freshIp != null && entry.phase == ProbePhase.fresh) {
@@ -102,9 +233,15 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
       }
       _lastKnown[cacheKey] = freshIp;
     }
+    if (!cacheKey.proxied && _directResult != null && _directHost == host) {
+      _lastKnown[cacheKey] = _directResult!;
+    }
     final ipInfo = freshIp ?? _lastKnown[cacheKey];
     final phase = entry.phase;
-    final failed = phase == ProbePhase.failed && ipInfo == null;
+    final failed =
+        ipInfo == null &&
+        !_directLoading &&
+        (phase == ProbePhase.failed || _directFailed);
     final qualityState = ipInfo == null
         ? null
         : ref.watch(ipQualityProvider(ipInfo.ip));
@@ -164,8 +301,12 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                     : _ExitRow(
                         info: ipInfo,
                         failed: failed,
+                        offline: !isStart && _directOffline,
                         loading: loading,
-                        checking: phase == ProbePhase.probing || qualityLoading,
+                        checking:
+                            (live && phase == ProbePhase.probing) ||
+                            _directLoading ||
+                            qualityLoading,
                         onRefresh: () => _refresh(ipInfo?.ip),
                         quality: quality,
                         active: isStart,
@@ -409,6 +550,7 @@ class _ExitRow extends StatelessWidget {
   const _ExitRow({
     required this.info,
     required this.failed,
+    required this.offline,
     required this.loading,
     required this.checking,
     required this.onRefresh,
@@ -420,6 +562,7 @@ class _ExitRow extends StatelessWidget {
 
   final IpInfo? info;
   final bool failed;
+  final bool offline;
   final bool loading;
   final bool checking;
   final VoidCallback onRefresh;
@@ -454,7 +597,7 @@ class _ExitRow extends StatelessWidget {
           )
         : failed
         ? Text(
-            appLocalizations.unknown,
+            '—',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: style.copyWith(color: colorScheme.onSurfaceVariant),
@@ -483,13 +626,15 @@ class _ExitRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              if (failed)
+              if (failed || offline)
                 SizedBox(
                   height: _chipHeight(large),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      appLocalizations.tapIconToRetry,
+                      offline
+                          ? '${appLocalizations.internet} · ${appLocalizations.disconnected}'
+                          : appLocalizations.tapIconToRetry,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: DashboardText.label(context),

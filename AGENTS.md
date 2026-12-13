@@ -46,6 +46,7 @@ Read these only when the task touches their area:
   See Lifecycle Rules in [rules.md](.agents/rules.md).
 - Release versions use SemVer: MAJOR for incompatible scope, MINOR for backward-compatible features, PATCH for fixes;
   build codes increase monotonically, independently of release retries and snapshots.
+- Never create or name a branch with the `codex/` prefix.
 - Commits follow Conventional Commits, carry no `Co-authored-by` trailer for a coding agent, and land follow-ups as
   regular commits. See Commit Messages in [rules.md](.agents/rules.md).
 - Never write machine-local identifiers into the repository: the home directory or user name, an absolute checkout

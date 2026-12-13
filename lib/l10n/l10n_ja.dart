@@ -1252,8 +1252,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get disclaimerPrivacyTitle => 'データ収集とプライバシー';
 
   @override
-  String get disclaimerPrivacyContent =>
-      '本ソフトウェアは、サブスクリプション URL、ノード情報、設定内容、閲覧したウェブサイト、接続記録、通信内容、ログを収集またはアップロードしません。これらのデータは端末内にのみ保存され、開発者がアクセスすることはできません。\n\n本ソフトウェアが外部ネットワークにアクセスするのは、プロファイル更新時に指定されたサブスクリプション URL へアクセスする場合や、アップデート確認時に GitHub へアクセスする場合など、該当する機能を使用したときのみです。\n\n本ソフトウェアには、どのプラットフォームでも統計やクラッシュレポートのサービスは一切組み込まれていません。';
+  String get disclaimerPrivacyContent => 'このアプリの利用者として数えられ、最新の設定を受け取れます。';
 
   @override
   String get disclaimerLicenseTitle => 'オープンソースライセンス';

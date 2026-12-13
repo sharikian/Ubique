@@ -666,9 +666,9 @@ async function home(env: Env): Promise<Menu> {
   });
   return { text: [
     '🖥 Ubique Control Panel', '', '📊 کاربران',
-    `نصب‌های ثبت‌شده با رضایت: ${formatNumber(users.total)}`,
+    `نصب‌های ثبت‌شده: ${formatNumber(users.total)}`,
     `نصب جدید امروز: ${formatNumber(users.newToday)} (${percent(users.growthPercent)})`,
-    `کاربران فعال امروز: ${formatNumber(users.dau)}`,
+    `نصب‌های دارای نشست VPN امروز: ${formatNumber(users.sessionUsers)}`,
     '', '💰 تبلیغات',
     `Impression بر اساس Client callback: ${impressionsByProvider.join(' · ')}`,
     `درآمد تاییدشده امروز: ${revenue}`,
@@ -987,7 +987,7 @@ async function settingsPage(env: Env): Promise<Menu> {
   const { manifest } = await controlState(env);
   const support = manifest.supportLinks.GitHub || noData;
   return page([
-    '⚙️ تنظیمات Ubique', '', `Analytics: ${manifest.monitoring.enabled ? '🟢 فعال' : '🔴 غیرفعال'} (با رضایت کاربر)` ,
+    '⚙️ تنظیمات Ubique', '', `آمار اختیاری مصرف: ${manifest.monitoring.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     `Feedback: ${manifest.feedback.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     `Crash Reports: ${manifest.crashReports.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     `Maintenance: ${manifest.maintenance.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
@@ -1016,17 +1016,23 @@ async function statsPage(env: Env, period: Period): Promise<Menu> {
   const data = await userStats(env, period);
   const platformLabels: Record<string, string> = { android: '📱 Android', windows: '🖥 Windows', linux: '🐧 Linux', macos: '🍎 macOS' };
   const lines = [
-    '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده با رضایت: ${formatNumber(data.total)}`,
+    '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده: ${formatNumber(data.total)}`,
     `نصب جدید امروز (تا این لحظه): ${formatNumber(data.newToday)}`,
     `نصب جدید دیروز (روز کامل): ${formatNumber(data.newYesterday)}`,
     `نصب دیروز تا همین ساعت: ${formatNumber(data.newYesterdayToNow)}`,
     `رشد تا همین ساعت: ${percent(data.growthPercent)}`,
-    `فعال در بازه ${period === 'today' ? 'امروز' : period === '7d' ? '7 روز' : '30 روز'}: ${formatNumber(data.activeInPeriod)}`,
-    `DAU: ${formatNumber(data.dau)} · WAU: ${formatNumber(data.wau)} · MAU: ${formatNumber(data.mau)}`,
+    `بازدید ثبت‌شده در بازه: ${formatNumber(data.activeInPeriod)}`,
+    `بازدید امروز ${formatNumber(data.dau)} · هفته ${formatNumber(data.wau)} · ماه ${formatNumber(data.mau)}`,
+    `نصب‌های دارای نشست VPN: ${formatNumber(data.sessionUsers)} · نشست‌ها: ${formatNumber(data.sessionCount)}`,
+    ...(data.sessionCount ? [
+      `زمان اتصال: ${formatNumber(data.sessionSeconds / 60)} دقیقه`,
+      `دانلود: ${formatNumber(data.downloadBytes / 1048576)} MiB · آپلود: ${formatNumber(data.uploadBytes / 1048576)} MiB`,
+      ...(data.averageDelayMs === null ? [] : [`میانگین پینگ اندازه‌گیری‌شده: ${formatNumber(data.averageDelayMs)} ms`]),
+    ] : []),
     '', 'توزیع نصب‌های ثبت‌شده:',
     ...data.platforms.map(item => `${platformLabels[item.platform] || item.platform}: ${formatNumber(item.count)}`),
     '', 'نسخه‌ها:', ...data.versions.map(item => `${item.version}: ${formatNumber(item.count)}`),
-    '', 'هر نصب شناسه تصادفی پایدار دارد؛ شمارش معادل تعداد انسان‌ها نیست و فقط پس از رضایت Analytics ثبت می‌شود.',
+    '', 'ثبت نصب و آخرین بازدید مستقل از آمار اختیاری نشست VPN است.',
   ];
   return page(lines.join('\n'), [
     [b('✅ امروز', 'stats:today'), b('7 روز', 'stats:7d'), b('30 روز', 'stats:30d')],
@@ -1265,7 +1271,7 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
     if (!text) throw new Error('Message cannot be empty');
     const announcement: AnnouncementDraft = {
       id: state.entity_id, title: String(data.title || ''), message: text, endsAt: '', enabled: true,
-      display: 'both', restrictClose: true, waitSeconds: 8, audience: 'all',
+      display: 'popup', restrictClose: false, waitSeconds: 0, audience: 'all',
       minimumVersion: '', maximumVersion: '', frequency: 'once', link: '', createdAt: new Date().toISOString(),
     };
     await saveState(env, { ...state, action: 'notice-draft', expected_input: '', temporary_data: JSON.stringify({ announcement }), expires_at: Date.now() + stateTtl });
@@ -1277,7 +1283,13 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
     if (field === 'wait') {
       const waitSeconds = integer(text);
       if (!Number.isInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 60) throw new Error('Wait must be 0..60');
-      await updateManifest(env, d => { findNotice(d, id).waitSeconds = waitSeconds; return d; }, String(admin));
+      await updateManifest(env, d => {
+        const notice = findNotice(d, id);
+        notice.waitSeconds = waitSeconds;
+        notice.restrictClose = waitSeconds > 0;
+        if (waitSeconds > 0 && notice.display === 'notification') notice.display = 'both';
+        return d;
+      }, String(admin));
     } else {
       await updateManifest(env, d => {
         const item = findNotice(d, id);
@@ -1306,6 +1318,8 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
       const value = integer(text);
       if (!Number.isInteger(value) || value < 0 || value > 60) throw new Error('Wait must be 0..60');
       item.waitSeconds = value;
+      item.restrictClose = value > 0;
+      if (value > 0 && item.display === 'notification') item.display = 'both';
     } else if (field === 'title') item.title = text;
     else if (field === 'message') item.message = text;
     else if (field === 'link') { item.link = text.toLowerCase() === 'خالی' ? '' : text; if (item.link) validHttps(item.link); }

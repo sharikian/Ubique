@@ -413,6 +413,18 @@ class SetupAction extends _$SetupAction {
   }
 
   Future<bool> _stop(_RunRequest request) async {
+    final started = request.previousStartTime;
+    Traffic? traffic;
+    if (started != null && control.canRecordSession) {
+      try {
+        traffic = await _core
+            .getTotalTraffic(true)
+            .timeout(const Duration(milliseconds: 750));
+      } on Object {
+        if (_isCurrent(request)) traffic = ref.read(totalTrafficProvider);
+      }
+      if (!_isCurrent(request)) return true;
+    }
     (Object, StackTrace)? unanswered;
     try {
       await _setCoreRunning(request);
@@ -425,6 +437,24 @@ class SetupAction extends _$SetupAction {
     }
     if (!_isCurrent(request)) {
       return true;
+    }
+    if (started != null && traffic != null) {
+      final selection = ref.read(configSelectionProvider);
+      final groups = ref.read(groupsProvider);
+      final pick = groups.getGroup(configPoolGroup)?.realNow;
+      final node = pick == configPoolAutoGroup
+          ? groups.getGroup(configPoolAutoGroup)?.realNow
+          : pick;
+      final url = configProbeUrlOf(ref.read(realTestUrlProvider()));
+      final delays = ref.read(delayDataSourceProvider)[url];
+      final inPool = selection.poolId == ref.read(currentProfileIdProvider);
+      final delay = inPool && node != null ? (delays?[node]) : null;
+      control.recordVpnSession(
+        seconds: DateTime.now().difference(started).inSeconds,
+        upload: traffic.up.toInt(),
+        download: traffic.down.toInt(),
+        delay: delay,
+      );
     }
     resetCoreTraffic();
     ref.read(trafficsProvider.notifier).clear();

@@ -1,7 +1,7 @@
 import { cachedEnvelope, controlState } from './database.ts';
 import type { D1Database } from './database.ts';
 import type { Envelope } from './manifest.ts';
-import { metrics, pruneData, readLimited, digest } from './metrics.ts';
+import { metrics, pruneData, readLimited, digest, registerPresence, userStats } from './metrics.ts';
 import { bot } from './bot.ts';
 
 export interface KV {
@@ -129,6 +129,26 @@ export default {
         return new Response('Update processing failed', { status: 503, headers: { 'cache-control': 'no-store' } });
       }
     }
+    if (url.pathname === '/api/diagnostics' && request.method === 'GET') {
+      const credential = request.headers.get('authorization');
+      if (!credential?.startsWith('Bearer ') ||
+          !await matches(credential.slice(7), env.TELEGRAM_WEBHOOK_SECRET))
+        return jsonResponse(403, { status: 'forbidden' });
+      try {
+        const [{ manifest }, stats] = await Promise.all([controlState(env), userStats(env)]);
+        return jsonResponse(200, {
+          status: 'ok', revision: manifest.revision, installations: stats.total,
+          recentVisits: stats.activeInPeriod, activeVpnInstallations: stats.sessionUsers,
+          adsEnabled: manifest.ads.enabled, sessionStatsEnabled: manifest.monitoring.enabled,
+          managedSubscriptions: manifest.subscriptions.filter(item => item.enabled).length,
+          activeAnnouncements: manifest.announcements.filter(item =>
+            item.enabled && (!item.endsAt || Date.parse(item.endsAt) > Date.now())).length,
+        });
+      } catch {
+        return jsonResponse(503, { status: 'degraded' });
+      }
+    }
+    if (url.pathname === '/api/presence' && request.method === 'POST') return registerPresence(request, env);
     if (url.pathname === '/api/join' && request.method === 'POST') return metrics(request, env, false, true);
     if (url.pathname === '/api/events' && request.method === 'POST') return metrics(request, env, false);
     if (url.pathname === '/api/feedback' && request.method === 'POST') return metrics(request, env, true);

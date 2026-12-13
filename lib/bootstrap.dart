@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ubique/common/boot_guard.dart';
 import 'package:ubique/common/boot_record.dart';
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/common/launch.dart';
 import 'package:ubique/common/migration.dart';
 import 'package:ubique/common/tray.dart';
@@ -173,6 +174,7 @@ class Bootstrap {
     if (!await _handlerDisclaimer()) {
       return;
     }
+    if (!safeModeBuild) control.acceptPolicy();
     await _showCrashRecoveryTip();
     if (_resetMixedPort case final value?) {
       dialogs.showMixedPortReset(

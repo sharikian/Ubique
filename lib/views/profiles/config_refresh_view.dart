@@ -439,14 +439,18 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       tooltip: _finished && _running
           ? context.appLocalizations.configRefreshComplete
           : context.appLocalizations.configRefresh,
-      onPressed: _running ? (_finished ? _review : _requestCancel) : _run,
+      onPressed: _running
+          ? (_cancelled ? null : (_finished ? _review : _requestCancel))
+          : _run,
       icon: AnimatedSwitcher(
-        duration: context.motionDuration(commonDuration),
+        duration: _cancelled
+            ? Duration.zero
+            : context.motionDuration(commonDuration),
         transitionBuilder: (child, animation) => ScaleTransition(
           scale: animation,
           child: FadeTransition(opacity: animation, child: child),
         ),
-        child: !_running
+        child: !_running || _cancelled
             ? const GlyphIcon(AppGlyphs.bolt, key: ValueKey('idle'))
             : success
             ? GlyphIcon(
@@ -462,33 +466,24 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
               )
             : !_loaded || (!showDefault && !showSubscription)
             ? const ActivityIndicator(key: ValueKey('loading'), size: 22)
-            : SizedBox(
+            : Row(
                 key: const ValueKey('progress'),
-                width: split ? 38 : 24,
-                height: 24,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    if (showDefault)
-                      Positioned(
-                        left: 0,
-                        child: _RefreshCounter(
-                          remaining: _defaultRemaining,
-                          total: _defaultTotal,
-                          color: context.colorScheme.primary,
-                        ),
-                      ),
-                    if (showSubscription)
-                      Positioned(
-                        right: 0,
-                        child: _RefreshCounter(
-                          remaining: _subscriptionRemaining,
-                          total: _subscriptionTotal,
-                          color: context.colorScheme.success,
-                        ),
-                      ),
-                  ],
-                ),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showDefault)
+                    _RefreshCounter(
+                      remaining: _defaultRemaining,
+                      total: _defaultTotal,
+                      color: context.colorScheme.primary,
+                    ),
+                  if (split) const SizedBox(width: 4),
+                  if (showSubscription)
+                    _RefreshCounter(
+                      remaining: _subscriptionRemaining,
+                      total: _subscriptionTotal,
+                      color: context.colorScheme.success,
+                    ),
+                ],
               ),
       ),
     );
@@ -513,7 +508,11 @@ class _RefreshCounter extends StatelessWidget {
     builder: (context, progress, child) => SizedBox.square(
       dimension: 24,
       child: CustomPaint(
-        painter: _RefreshRingPainter(progress: progress, color: color),
+        painter: _RefreshRingPainter(
+          progress: progress,
+          color: color,
+          background: context.raisedSurfaceLevel.colorOf(context.colorScheme),
+        ),
         child: Center(child: child),
       ),
     ),
@@ -522,14 +521,24 @@ class _RefreshCounter extends StatelessWidget {
 }
 
 class _RefreshRingPainter extends CustomPainter {
-  const _RefreshRingPainter({required this.progress, required this.color});
+  const _RefreshRingPainter({
+    required this.progress,
+    required this.color,
+    required this.background,
+  });
 
   final double progress;
   final Color color;
+  final Color background;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(1.5);
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      size.shortestSide / 2,
+      Paint()..color = background,
+    );
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
@@ -549,5 +558,7 @@ class _RefreshRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RefreshRingPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.background != background;
 }

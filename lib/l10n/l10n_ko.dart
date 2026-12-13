@@ -1252,8 +1252,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get disclaimerPrivacyTitle => '데이터 수집 및 개인정보 보호';
 
   @override
-  String get disclaimerPrivacyContent =>
-      '본 소프트웨어는 구독 URL, 노드 정보, 구성 내용, 방문한 웹사이트, 연결 기록, 트래픽 내용, 로그를 수집하거나 업로드하지 않습니다. 이 데이터는 사용자의 기기에만 저장되며 개발자는 접근할 수 없습니다.\n\n본 소프트웨어는 프로필을 업데이트할 때 사용자가 입력한 구독 URL을 가져오거나 업데이트를 확인할 때 GitHub에 접속하는 등 기능이 필요할 때만 네트워크에 접속합니다.\n\n본 소프트웨어에는 어떤 플랫폼에서도 분석 또는 비정상 종료 보고 서비스가 포함되어 있지 않습니다.';
+  String get disclaimerPrivacyContent => '이 앱의 사용자로 집계되며 최신 구성을 받게 됩니다.';
 
   @override
   String get disclaimerLicenseTitle => '오픈 소스 라이선스';

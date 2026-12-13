@@ -40,6 +40,6 @@ This document records requested behavior, including historical goals. It is a ba
 ### Control plane, privacy, and delivery
 
 - Control-plane synchronization should make the path from an authorized operator change through revision, client validation, and application observable. Provide sync-now and last-sync status, distinguish stale or removed sources from transport and advertisement-placement errors, and verify subscription and ad changes independently of actual ad-network delivery.
-- Registration, usage statistics, and remote controls must respect explicit user choice and privacy. Do not log private subscription URLs, configuration contents, or credentials.
+- Register each installation after it accepts the app policy, using its persistent random identifier and platform. Refresh its last visit at most once every three days. Keep aggregate session statistics and managed subscriptions separately configurable and enabled by default for new settings. Deliver public announcements regardless of either toggle, and repeat unfinished timed popups after an app restart.
 - Reduce Android download size while retaining ARM64, ARMv7, and universal packages; measure actual build artifacts and report their sizes. Preserve existing platforms and diagnose release failures at their cause.
 - Use semantic versioning: MAJOR for incompatible scope, MINOR for backward-compatible features, PATCH for fixes. Build codes increase monotonically; retrying a release or producing a snapshot is independent of the semantic version decision.
