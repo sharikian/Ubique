@@ -14,6 +14,76 @@ typedef ConfigNode = ({
   Map<String, dynamic> definition,
 });
 
+class _ConfigProbeCache {
+  static const _ttl = Duration(hours: 2);
+  static final _ConfigProbeCache instance = _ConfigProbeCache();
+  final Map<String, ({int delay, int time})> _entries = {};
+  Future<void>? _loading;
+  Future<void> _writing = Future.value();
+
+  Future<void> load() => _loading ??= _read();
+
+  Future<File> _file() async =>
+      File(join(await appPath.homeDirPath, 'config-probe-cache.json'));
+
+  Future<void> _read() async {
+    try {
+      final decoded = jsonDecode(await (await _file()).readAsString());
+      if (decoded is! Map) return;
+      for (final entry in decoded.entries) {
+        final value = entry.value;
+        if (entry.key is String &&
+            value is List &&
+            value.length == 2 &&
+            value[0] is int &&
+            value[1] is int) {
+          _entries[entry.key as String] = (
+            delay: value[0] as int,
+            time: value[1] as int,
+          );
+        }
+      }
+    } on Exception {
+      return;
+    }
+  }
+
+  String _key(String url, String id) => '${url.toMd5()}:$id';
+
+  int? delay(String url, String id) {
+    final entry = _entries[_key(url, id)];
+    if (entry == null || entry.delay <= 0) return null;
+    final age = DateTime.now().millisecondsSinceEpoch - entry.time;
+    if (age < 0 || age > _ttl.inMilliseconds) return null;
+    return entry.delay;
+  }
+
+  void put(String url, String id, int delay) {
+    final key = _key(url, id);
+    _entries.remove(key);
+    _entries[key] = (delay: delay, time: DateTime.now().millisecondsSinceEpoch);
+    while (_entries.length > 2048) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+
+  Future<void> save() {
+    _writing = _writing.then((_) async {
+      try {
+        await (await _file()).writeAsString(
+          jsonEncode({
+            for (final entry in _entries.entries)
+              entry.key: [entry.value.delay, entry.value.time],
+          }),
+        );
+      } on Exception {
+        return;
+      }
+    });
+    return _writing;
+  }
+}
+
 String _configNodeId(Map<String, dynamic> definition) {
   final keys = definition.keys.where((key) => key != 'name').toList()..sort();
   return 'ubq-${jsonEncode({for (final key in keys) key: definition[key]}).toMd5()}';
@@ -269,32 +339,50 @@ extension ConfigPoolAction on ProfilesAction {
   Future<List<Delay>> probeConfigNodes(
     List<ConfigNode> nodes, {
     int? timeout,
-    int parallel = 10,
+    int parallel = 20,
     bool Function()? stillCurrent,
     void Function(ConfigNode, Delay)? onResult,
   }) async {
     final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
     final budget =
         timeout ?? _configRef.read(appSettingProvider).delayTestTimeout;
+    final fullBudget = budget <= 0 ? 5000 : budget.clamp(1, 30000);
+    final cache = _ConfigProbeCache.instance;
+    await cache.load();
     final queue = nodes.iterator;
     final results = <Delay>[];
     final countries = <String, String>{};
     Future<void> worker() async {
       while (stillCurrent?.call() != false && queue.moveNext()) {
         final node = queue.current;
-        final ({Delay delay, String? country}) tested;
+        ({Delay delay, String? country}) tested;
         try {
+          final previous = cache.delay(url, node.id);
+          final fastBudget = previous == null
+              ? fullBudget
+              : (previous <= 600
+                    ? (previous * 3).clamp(900, 1800).clamp(1, fullBudget)
+                    : fullBudget);
           tested = await _core.testProxyDefinition(
             node.definition,
             url,
-            budget,
+            fastBudget,
           );
+          if ((tested.delay.value ?? 0) <= 0 && fastBudget < fullBudget) {
+            if (stillCurrent?.call() == false) return;
+            tested = await _core.testProxyDefinition(
+              node.definition,
+              url,
+              fullBudget,
+            );
+          }
         } on Exception {
           // A disconnected Core cannot measure a timeout for the node.
           return;
         }
         if (stillCurrent?.call() == false) return;
         final result = tested.delay;
+        if ((result.value ?? 0) > 0) cache.put(url, node.id, result.value!);
         if (tested.country case final country?) countries[node.id] = country;
         _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
         results.add(result);
@@ -303,9 +391,14 @@ extension ConfigPoolAction on ProfilesAction {
     }
 
     await Future.wait([
-      for (var index = 0; index < parallel && index < nodes.length; index++)
+      for (
+        var index = 0;
+        index < parallel.clamp(1, 20) && index < nodes.length;
+        index++
+      )
         worker(),
     ]);
+    await cache.save();
     unawaited(
       _configRef.read(configCountriesProvider.notifier).putAll(countries),
     );
@@ -337,7 +430,7 @@ extension ConfigPoolAction on ProfilesAction {
     if (test) {
       final selected = sorted.where((node) => node.id == selection.node);
       final candidates = selection.manual ? selected.toList() : sorted;
-      const batchSize = 10;
+      const batchSize = 20;
       for (var start = 0; start < candidates.length; start += batchSize) {
         if (stillCurrent?.call() == false) return false;
         measured.addAll(
