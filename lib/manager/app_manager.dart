@@ -73,6 +73,13 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     ref.listenManual(isStartProvider, (prev, next) {
       if (next && prev != true) control.retryOnConnection();
     });
+    if (system.isDesktop) {
+      ref.listenManual(coreStatusProvider, (previous, next) {
+        if (next == CoreStatus.connected && previous != next) {
+          _scheduleManagedSubscriptionSync();
+        }
+      });
+    }
     if (system.isMacOS && !safeModeBuild) {
       unawaited(restoreLegacySystemDns());
     }
@@ -85,6 +92,10 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   Future<void> _syncManagedSubscriptions() async {
     if (_syncingManagedSources || !mounted) return;
+    if (system.isDesktop &&
+        ref.read(coreStatusProvider) != CoreStatus.connected) {
+      return;
+    }
     final revision = control.manifest?.revision;
     final consent = control.managedConsent;
     final subscriptions = consent
@@ -124,12 +135,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
                 .read(profilesProvider.notifier)
                 .put(profile.copyWith(label: item.name));
           }
-          if (profile != null) continue;
+          if (profile != null || system.isDesktop) continue;
         }
         if (item.mode != 'automatic') continue;
         try {
-          final added = await action.addManagedSource(item.name, url);
-          await control.setManagedProfileId(item.id, added);
+          await action.activateManagedSource(item);
           changed = true;
         } on Object {
           commonPrint.log(

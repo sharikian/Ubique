@@ -239,7 +239,8 @@ class AddProfileMenu extends ConsumerWidget {
             label: appLocalizations.link,
             onPressed: () => _toAdd(context, ref),
           ),
-          if (control.availableManagedSubscriptions.isNotEmpty)
+          if (!system.isDesktop &&
+              control.availableManagedSubscriptions.isNotEmpty)
             PopupMenuItem(
               glyph: AppGlyphs.cloudDownload,
               label: Localizations.localeOf(context).languageCode == 'fa'
