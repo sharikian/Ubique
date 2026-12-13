@@ -19,7 +19,7 @@ ThemeData watchAppTheme(WidgetRef ref, Brightness brightness) {
   final fontFamily = ref.watch(
     themeSettingProvider.select((state) => state.fontFamily),
   );
-  final resolvedLocale = resolveAppLocale(locale);
+  final resolvedLocale = resolveAppLocale(locale, isDesktop: system.isDesktop);
   final effectiveFontFamily =
       fontFamily ??
       (resolvedLocale?.languageCode == 'fa'

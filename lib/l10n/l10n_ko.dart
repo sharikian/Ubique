@@ -9,6 +9,12 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get desktopServers => '서버';
+
+  @override
+  String get persianSuggestion => '시간대를 기준으로 페르시아어를 추천합니다. 사용하시겠습니까?';
+
+  @override
   String get configs => '구성';
 
   @override

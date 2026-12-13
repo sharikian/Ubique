@@ -3,13 +3,17 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/color.dart';
 
 import 'app_localizations.dart';
+import 'system.dart';
 
 extension PageLabelL10n on PageLabel {
   String get label {
     final appLocalizations = currentAppLocalizations;
     return switch (this) {
       PageLabel.dashboard => appLocalizations.dashboard,
-      PageLabel.proxies => appLocalizations.proxies,
+      PageLabel.proxies =>
+        system.isDesktop
+            ? appLocalizations.desktopServers
+            : appLocalizations.proxies,
       PageLabel.profiles => appLocalizations.configs,
       PageLabel.tools => appLocalizations.settings,
       PageLabel.logs => appLocalizations.logs,

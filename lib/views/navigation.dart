@@ -1,4 +1,5 @@
 import 'package:ubique/common/app_ports.dart';
+import 'package:ubique/common/system.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/ui/icons/app_glyphs.dart';
@@ -19,11 +20,19 @@ class Navigation implements NavigationPort {
         label: PageLabel.dashboard,
         builder: (_) => const DashboardView(),
       ),
+      if (system.isDesktop)
+        NavigationItem(
+          glyph: AppGlyphs.profiles,
+          label: PageLabel.profiles,
+          builder: (_) => const ProfilesView(),
+        ),
       NavigationItem(
         glyph: AppGlyphs.proxies,
         label: PageLabel.proxies,
         builder: (_) => const ProxiesView(),
-        modes: hasProxies
+        modes: system.isDesktop
+            ? [NavigationItemMode.desktop, NavigationItemMode.mobile]
+            : hasProxies
             ? [NavigationItemMode.desktop, NavigationItemMode.more]
             : [],
       ),
@@ -31,15 +40,16 @@ class Navigation implements NavigationPort {
         glyph: AppGlyphs.requests,
         label: PageLabel.requests,
         builder: (_) => const RequestsView(),
-        modes: capturing
-            ? [NavigationItemMode.desktop, NavigationItemMode.moreFull]
+        modes: system.isDesktop
+            ? [NavigationItemMode.moreFull]
             : [NavigationItemMode.desktop, NavigationItemMode.moreFull],
       ),
-      NavigationItem(
-        glyph: AppGlyphs.profiles,
-        label: PageLabel.profiles,
-        builder: (_) => const ProfilesView(),
-      ),
+      if (!system.isDesktop)
+        NavigationItem(
+          glyph: AppGlyphs.profiles,
+          label: PageLabel.profiles,
+          builder: (_) => const ProfilesView(),
+        ),
       NavigationItem(
         glyph: AppGlyphs.resources,
         label: PageLabel.resources,

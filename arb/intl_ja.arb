@@ -1,4 +1,6 @@
 {
+  "desktopServers": "サーバー",
+  "persianSuggestion": "タイムゾーンからペルシャ語をおすすめします。使用しますか？",
   "configs": "構成",
   "manual": "手動",
   "configSources": "ソースを選択",

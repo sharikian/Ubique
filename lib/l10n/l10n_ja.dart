@@ -9,6 +9,12 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get desktopServers => 'サーバー';
+
+  @override
+  String get persianSuggestion => 'タイムゾーンからペルシャ語をおすすめします。使用しますか？';
+
+  @override
   String get configs => '構成';
 
   @override

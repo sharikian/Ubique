@@ -9,6 +9,12 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get desktopServers => 'Servidores';
+
+  @override
+  String get persianSuggestion => 'Su zona horaria sugiere el persa. ¿Desea usarlo?';
+
+  @override
   String get configs => 'Configuraciones';
 
   @override

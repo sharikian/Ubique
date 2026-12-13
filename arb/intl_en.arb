@@ -1,4 +1,6 @@
 {
+  "desktopServers": "Servers",
+  "persianSuggestion": "Your time zone suggests Persian. Would you like to use Persian?",
   "configs": "Configs",
   "manual": "Manual",
   "configSources": "Add sources",
