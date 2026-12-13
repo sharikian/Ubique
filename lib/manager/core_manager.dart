@@ -12,6 +12,7 @@ import 'package:ubique/providers/core.dart';
 import 'package:ubique/providers/database.dart';
 import 'package:ubique/providers/route_state.dart';
 import 'package:ubique/providers/state.dart';
+import 'package:ubique/views/dashboard/traffic_history.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/banner.dart';
@@ -28,6 +29,7 @@ class CoreManager extends ConsumerStatefulWidget {
 class _CoreContainerState extends ConsumerState<CoreManager>
     with CoreEventListener {
   CoreController get _core => ref.read(coreHandlerProvider);
+  final _trafficNodes = <String, String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +99,10 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       }
       if (prev == CoreStatus.connected && next != CoreStatus.connected) {
         ref.read(requestsProvider.notifier).closeAll();
+        final history = ref.read(trafficHistoryProvider);
+        unawaited(history.close(_trafficNodes.keys.toSet()));
+        unawaited(history.flush());
+        _trafficNodes.clear();
       }
     }, fireImmediately: true);
   }
@@ -158,6 +164,17 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   @override
   void onRequest(TrackerInfo trackerInfo) async {
+    final node = trackerInfo.chains.firstOrNull;
+    if (node != null &&
+        !const {
+          'DIRECT',
+          'REJECT',
+          'REJECT-DROP',
+          'PASS',
+          'COMPATIBLE',
+        }.contains(node)) {
+      _trafficNodes[trackerInfo.id] = node;
+    }
     ref.read(requestsProvider.notifier).addRequest(trackerInfo);
     ref.read(requestCountProvider.notifier).update((count) => count + 1);
     super.onRequest(trackerInfo);
@@ -170,12 +187,27 @@ class _CoreContainerState extends ConsumerState<CoreManager>
           .read(appSessionTrafficProvider.notifier)
           .add(ref.read(requestsProvider), traffic);
     }
+    final history = ref.read(trafficHistoryProvider);
+    final samples = <String, ({String node, Traffic total})>{};
+    for (final entry in traffic.entries) {
+      final node = _trafficNodes[entry.key];
+      if (node == null) continue;
+      samples[entry.key] = (
+        node: node,
+        total: Traffic(up: entry.value.upload, down: entry.value.download),
+      );
+    }
+    if (samples.isNotEmpty) {
+      unawaited(history.record(samples, DateTime.now()));
+    }
     ref.read(requestsProvider.notifier).updateTraffic(traffic);
     super.onRequestTraffic(traffic);
   }
 
   @override
   void onRequestsClosed(Set<String> ids) {
+    ids.forEach(_trafficNodes.remove);
+    unawaited(ref.read(trafficHistoryProvider).close(ids));
     ref.read(requestsProvider.notifier).close(ids);
     super.onRequestsClosed(ids);
   }

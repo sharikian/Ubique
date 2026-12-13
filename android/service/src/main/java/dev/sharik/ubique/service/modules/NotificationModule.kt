@@ -6,6 +6,7 @@ import android.app.Service.STOP_FOREGROUND_REMOVE
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
+import java.util.Locale
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import dev.sharik.ubique.common.Components
@@ -20,6 +21,9 @@ import dev.sharik.ubique.service.R
 import dev.sharik.ubique.service.ServiceConfig
 import dev.sharik.ubique.service.SpeedTextReader
 import dev.sharik.ubique.service.models.NotificationParams
+import dev.sharik.ubique.service.NotificationRoute
+import dev.sharik.ubique.service.models.getTotalTrafficText
+import dev.sharik.ubique.core.Core
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -35,6 +39,7 @@ private data class ExtendedNotificationParams(
     val stopText: String,
     val showStopAction: Boolean,
     val contentText: String,
+    val expandedText: String,
 )
 
 internal class NotificationModule(
@@ -43,17 +48,26 @@ internal class NotificationModule(
 ) : ServiceModule {
     private val speedTexts = SpeedTextReader()
 
-    private val NotificationParams.extended: ExtendedNotificationParams
-        get() = ExtendedNotificationParams(
+    private fun NotificationParams.extended(route: NotificationRoute): ExtendedNotificationParams {
+        val speed = speedTexts.read(onlyStatisticsProxy)
+        val total = Core.getTotalTrafficText(onlyStatisticsProxy)
+        val switches = "⇄${route.switches}"
+        val compact = listOf(speed, total, switches).filter(String::isNotBlank).joinToString("  ·  ")
+        val country = route.country.takeIf { it.matches(Regex("[A-Z]{2}")) }
+            ?.let { Locale.Builder().setRegion(it).build().displayCountry }
+        return ExtendedNotificationParams(
             title,
             stopText,
             showStopAction,
-            speedTexts.read(onlyStatisticsProxy),
+            compact,
+            listOfNotNull(speed, "$total   $switches", country)
+                .filter(String::isNotBlank).joinToString("\n"),
         )
+    }
 
     override fun start() {
         service.ensureNotificationChannel()
-        update(ServiceConfig.notificationParams.value.extended)
+        update(ServiceConfig.notificationParams.value.extended(ServiceConfig.notificationRoute.value))
         scope.launch {
             // Some ROMs, vivo's among them, drop updates posted behind the
             // keyguard, so unlocking restarts the loop to post once more.
@@ -71,14 +85,16 @@ internal class NotificationModule(
                 if (!screenOn) return@collectLatest
                 combine(
                     flow {
+                        emit(Unit)
                         while (true) {
                             delay(1_000)
                             emit(Unit)
                         }
                     },
                     ServiceConfig.notificationParams,
-                ) { _, params ->
-                    params.extended
+                    ServiceConfig.notificationRoute,
+                ) { _, params, route ->
+                    params.extended(route)
                 }.distinctUntilChanged()
                     .collect(::update)
             }
@@ -116,6 +132,7 @@ internal class NotificationModule(
             with(notificationBuilder) {
                 setContentTitle(params.title)
                 setContentText(params.contentText)
+                setStyle(NotificationCompat.BigTextStyle().bigText(params.expandedText))
                 clearActions()
                 if (params.showStopAction) {
                     addAction(0, params.stopText, stopIntent)

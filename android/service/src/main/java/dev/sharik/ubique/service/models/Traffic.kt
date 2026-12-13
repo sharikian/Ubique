@@ -30,6 +30,13 @@ private val Long.formatBytes: String
 val Traffic.speedText: String
     get() = "${up.formatBytes}/s↑  ${down.formatBytes}/s↓"
 
+val Traffic.totalText: String
+    get() = "↓${down.formatBytes}  ↑${up.formatBytes}"
+
+fun Core.getTotalTrafficText(onlyStatisticsProxy: Boolean): String =
+    runCatching { gson.fromJson(getTotalTraffic(onlyStatisticsProxy), Traffic::class.java).totalText }
+        .getOrDefault("")
+
 fun Core.getSpeedTrafficText(onlyStatisticsProxy: Boolean): String {
     return runCatching {
         gson.fromJson(getTraffic(onlyStatisticsProxy), Traffic::class.java).speedText

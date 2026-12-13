@@ -149,6 +149,14 @@ class Service {
         '';
   }
 
+  Future<void> updateNotificationRoute({
+    required int switches,
+    required String country,
+  }) => methodChannel.invokeMethod<void>('notificationRoute', {
+    'switches': switches,
+    'country': country,
+  });
+
   Future<bool> shutdown() async {
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }

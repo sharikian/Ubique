@@ -10,6 +10,7 @@ import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/ip_quality.dart';
 import 'package:ubique/providers/outbound_ip.dart';
 import 'package:ubique/providers/providers.dart';
+import 'package:ubique/providers/route_state.dart';
 import 'package:ubique/providers/routed_probe.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/views/access.dart';
@@ -45,6 +46,8 @@ class CurrentOutboundCard extends ConsumerStatefulWidget {
 
 class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
   late final OutboundIpProbe _probe;
+  final Map<({bool proxied, int profile, int route, int picks}), IpInfo>
+  _lastKnown = {};
 
   @override
   void initState() {
@@ -79,7 +82,26 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final entry = ref.watch(
       outboundIpProbeProvider.select((state) => state.entryOf(routedOutbound)),
     );
-    final ipInfo = entry.value;
+    final profileId = ref.watch(currentProfileIdProvider);
+    final (version, picks) = ref.watch(
+      routeTrackerProvider.select((state) => (state.routeVersion, state.picks)),
+    );
+    final cacheKey = (
+      proxied: isStart && !suspended,
+      profile: profileId ?? 0,
+      route: version,
+      picks: picks,
+    );
+    final freshIp = entry.stamp?.proxied == cacheKey.proxied
+        ? entry.value
+        : null;
+    if (freshIp != null && entry.phase == ProbePhase.fresh) {
+      if (_lastKnown.length >= 16 && !_lastKnown.containsKey(cacheKey)) {
+        _lastKnown.remove(_lastKnown.keys.first);
+      }
+      _lastKnown[cacheKey] = freshIp;
+    }
+    final ipInfo = freshIp ?? _lastKnown[cacheKey];
     final phase = entry.phase;
     final failed = phase == ProbePhase.failed && ipInfo == null;
     final qualityState = ipInfo == null
@@ -96,7 +118,7 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final (chipLabel, chipTone) = suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
         : connecting
-        ? (appLocalizations.configTestDelay, DashboardChipTone.idle)
+        ? (appLocalizations.connecting, DashboardChipTone.warn)
         : isStart
         ? (appLocalizations.running, DashboardChipTone.ok)
         : (appLocalizations.notRunning, DashboardChipTone.idle);
@@ -115,16 +137,40 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                 ],
               ),
               SizedBox(height: metrics.ipTop),
-              _ExitRow(
-                info: ipInfo,
-                failed: failed,
-                loading: loading,
-                checking: phase == ProbePhase.probing || qualityLoading,
-                onRefresh: () => _refresh(ipInfo?.ip),
-                quality: quality,
-                active: isStart,
-                metrics: metrics,
-                large: !density.isDesktop,
+              AnimatedSwitcher(
+                duration: context.motionDuration(commonDuration),
+                layoutBuilder: (active, previous) => Stack(
+                  alignment: AlignmentDirectional.centerStart,
+                  children: [...previous, if (active != null) active],
+                ),
+                child: connecting
+                    ? SizedBox(
+                        height:
+                            metrics.ip.leading *
+                                DashboardDensityScope.scaleOf(context) +
+                            4 +
+                            _chipHeight(!density.isDesktop),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            appLocalizations.configTestDelay,
+                            style: AppTextStyle.title2
+                                .of(context)
+                                .copyWith(color: colorScheme.primary),
+                          ),
+                        ),
+                      )
+                    : _ExitRow(
+                        info: ipInfo,
+                        failed: failed,
+                        loading: loading,
+                        checking: phase == ProbePhase.probing || qualityLoading,
+                        onRefresh: () => _refresh(ipInfo?.ip),
+                        quality: quality,
+                        active: isStart,
+                        metrics: metrics,
+                        large: !density.isDesktop,
+                      ),
               ),
               if (density.isDesktop)
                 const Spacer()
@@ -147,6 +193,7 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
               enabled: hasProfile,
               running: isStart,
               suspended: suspended,
+              connecting: connecting,
             ),
           ),
         ),
@@ -406,10 +453,10 @@ class _ExitRow extends StatelessWidget {
           )
         : failed
         ? Text(
-            appLocalizations.serviceFailed,
+            appLocalizations.unknown,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style.copyWith(color: colorScheme.error),
+            style: style.copyWith(color: colorScheme.onSurfaceVariant),
           )
         : SkeletonText(width: 140, style: style);
     return Row(
@@ -781,12 +828,14 @@ class _StartToggle extends ConsumerStatefulWidget {
     required this.enabled,
     required this.running,
     required this.suspended,
+    required this.connecting,
   });
 
   final double size;
   final bool enabled;
   final bool running;
   final bool suspended;
+  final bool connecting;
 
   @override
   ConsumerState<_StartToggle> createState() => _StartToggleState();
@@ -848,7 +897,9 @@ class _StartToggleState extends ConsumerState<_StartToggle>
         ? colorScheme.primary
         : DashboardColors.of(context).tone2;
     final ink = enabled ? colorScheme.onPrimary : colorScheme.onSurfaceVariant;
-    final tooltip = widget.suspended
+    final tooltip = widget.connecting
+        ? appLocalizations.cancel
+        : widget.suspended
         ? appLocalizations.suspended
         : widget.running
         ? appLocalizations.stop
@@ -904,7 +955,22 @@ class _StartToggleState extends ConsumerState<_StartToggle>
               child: SizedBox.square(
                 dimension: size,
                 child: Center(
-                  child: widget.suspended
+                  child: widget.connecting
+                      ? SizedBox.square(
+                          dimension: size * 0.52,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              ActivityIndicator(color: ink, size: size * 0.52),
+                              GlyphIcon(
+                                AppGlyphs.close,
+                                size: size * 0.22,
+                                color: ink,
+                              ),
+                            ],
+                          ),
+                        )
+                      : widget.suspended
                       ? GlyphIcon(
                           AppGlyphs.wifiOff,
                           size: size * 0.34,
