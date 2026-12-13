@@ -19,6 +19,8 @@ This document records requested behavior, including historical goals. It is a ba
 - Distinguish subscriptions by name, URL file basename, and last update. Provide nested profile sections for servers, groups, rules, and providers, with validated editing. Preserve unedited protocol settings when presenting TLS, transport, and outbound controls.
 - Show a prominent cancellable connection preloader, keep the last verified network details for the same route when a lookup fails, and resolve row countries from tested endpoint addresses and verified exits.
 - Use the same session count for automatic configuration changes in the dashboard and Android notification. Keep traffic details in an anchored popup on desktop even when the window uses the narrow dashboard layout.
+- Keep verified network details and pending lookups through tab changes. Make active configuration selection visible, use country colors, space subscription sheets, and present refresh counters in a connected two-lobe control with a cancellation preloader.
+- Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
 
 ## Historical product goals
 
