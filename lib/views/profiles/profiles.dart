@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/providers.dart';
@@ -101,9 +102,13 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => system.isDesktop && !widget.picker
+      ? ListenableBuilder(listenable: control, builder: (_, _) => _buildView())
+      : _buildView();
+
+  Widget _buildView() {
     return Consumer(
-      builder: (_, ref, _) {
+      builder: (context, ref, _) {
         final appLocalizations = context.appLocalizations;
         final isLoading = ref.watch(loadingProvider(LoadingTag.profiles));
         final state = ref.watch(profilesStateProvider);
@@ -112,8 +117,27 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final hidden = picker
             ? const <int>{}
             : ref.watch(poolHiddenProfilesProvider);
+        final sources = system.isDesktop && !picker && control.managedConsent
+            ? control.availableManagedSubscriptions
+            : const <ManagedSubscription>[];
+        final activeManagedIds = {
+          for (final source in sources)
+            if (control.managedProfileId(source.id) case final id?) id,
+        };
+        final knownManagedIds = system.isDesktop && !picker
+            ? control.knownManagedProfileIds
+            : const <int>{};
+        final offered = sources.where((source) {
+          final id = control.managedProfileId(source.id);
+          return id == null || state.profiles.getProfile(id) == null;
+        }).toList();
         final profiles = state.profiles
-            .where((profile) => !hidden.contains(profile.id))
+            .where(
+              (profile) =>
+                  !hidden.contains(profile.id) &&
+                  (!knownManagedIds.contains(profile.id) ||
+                      activeManagedIds.contains(profile.id)),
+            )
             .toList();
         final pool = ref.watch(configPoolPresenceProvider);
         final showPool = !picker && pool.nodes;
@@ -124,7 +148,9 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
               ? const []
               : [
                   if (profiles.any(
-                    (profile) => profile.type != ProfileType.custom,
+                    (profile) =>
+                        profile.type != ProfileType.custom &&
+                        !knownManagedIds.contains(profile.id),
                   ))
                     IconButtonData(
                       glyph: AppGlyphs.listAdd,
@@ -155,7 +181,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
               NullStatusSwitcher(
                 isEmpty: picker
                     ? state.profiles.isEmpty
-                    : !showPool && profiles.isEmpty,
+                    : !showPool && profiles.isEmpty && offered.isEmpty,
                 nullStatus: NullStatus(
                   label: appLocalizations.nullTip(appLocalizations.profiles),
                   description: appLocalizations.nullProfileDesc,
@@ -182,9 +208,10 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                         child: ConfigPoolPanel(batchActions: _batchActions),
                       ),
                     if (!picker &&
-                        profiles.any(
-                          (profile) => profile.type == ProfileType.url,
-                        ))
+                        (offered.isNotEmpty ||
+                            profiles.any(
+                              (profile) => profile.type == ProfileType.url,
+                            )))
                       Padding(
                         padding: EdgeInsets.fromLTRB(
                           context.listInsets.margin,
@@ -203,6 +230,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                     Expanded(
                       child: _ProfilesGrid(
                         profiles: profiles,
+                        offered: offered,
                         currentProfileId: state.currentProfileId,
                         spacing: spacing,
                         revealsSelected: !picker,
@@ -237,6 +265,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
 class _ProfilesGrid extends ConsumerStatefulWidget {
   const _ProfilesGrid({
     required this.profiles,
+    required this.offered,
     required this.currentProfileId,
     required this.spacing,
     required this.revealsSelected,
@@ -244,6 +273,7 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
   });
 
   final List<Profile> profiles;
+  final List<ManagedSubscription> offered;
   final int? currentProfileId;
   final double spacing;
   final bool revealsSelected;
@@ -303,7 +333,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
       return null;
     }
     final height = _profileItemHeight;
-    final row = index ~/ _columnsFor(width);
+    final row = (index + widget.offered.length) ~/ _columnsFor(width);
     final atTop = row * (height + widget.spacing);
     final atBottom = atTop + _padding.vertical + height - viewport;
     if (pixels >= atBottom && pixels <= atTop) {
@@ -318,7 +348,10 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     if (!_revealed) {
       return 0;
     }
-    final rows = (widget.profiles.length / _columnsFor(size.width)).ceil();
+    final rows =
+        ((widget.profiles.length + widget.offered.length) /
+                _columnsFor(size.width))
+            .ceil();
     final extent =
         _padding.vertical +
         rows * _profileItemHeight +
@@ -364,9 +397,13 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
             crossAxisSpacing: widget.spacing,
             mainAxisExtent: _profileItemHeight,
           ),
-          itemCount: profiles.length,
+          itemCount: profiles.length + widget.offered.length,
           itemBuilder: (context, index) {
-            final profile = profiles[index];
+            if (index < widget.offered.length) {
+              final source = widget.offered[index];
+              return _ManagedOffer(key: ValueKey(source.id), source: source);
+            }
+            final profile = profiles[index - widget.offered.length];
             return ProfileItem(
               key: ValueKey(profile.id),
               profile: profile,
@@ -390,6 +427,55 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
       },
     );
   }
+}
+
+class _ManagedOffer extends ConsumerStatefulWidget {
+  const _ManagedOffer({super.key, required this.source});
+
+  final ManagedSubscription source;
+
+  @override
+  ConsumerState<_ManagedOffer> createState() => _ManagedOfferState();
+}
+
+class _ManagedOfferState extends ConsumerState<_ManagedOffer> {
+  bool _adding = false;
+
+  Future<void> _add() async {
+    setState(() => _adding = true);
+    final action = ref.read(profilesActionProvider.notifier);
+    try {
+      await globalState.safeRun(() async {
+        await action.activateManagedSource(widget.source);
+        await action.refreshActiveConfigPool();
+      });
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListRow(
+      title: Text(
+        widget.source.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        widget.source.url.host,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: _adding
+          ? const ActivityIndicator(size: 20)
+          : TonalButton(
+              label: context.appLocalizations.add,
+              size: TonalButtonSize.compact,
+              onPressed: () => unawaited(_add()),
+            ),
+    ),
+  );
 }
 
 class ProfileItem extends ConsumerWidget {

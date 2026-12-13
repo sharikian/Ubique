@@ -37,7 +37,11 @@ final poolHiddenProfilesProvider = Provider.autoDispose<Set<int>>((ref) {
     configSelectionProvider.select((state) => state.poolId),
   );
   final catalog = ref.watch(_catalog).value;
-  return {?poolId, ...?catalog?.local, ...?catalog?.managed};
+  return {
+    ?poolId,
+    ...?catalog?.local,
+    if (!system.isDesktop) ...?catalog?.managed,
+  };
 });
 
 Future<void> showDefaultConfigRoute(

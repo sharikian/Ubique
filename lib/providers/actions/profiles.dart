@@ -2,6 +2,8 @@ part of '../action.dart';
 
 @Riverpod(keepAlive: true)
 class ProfilesAction extends _$ProfilesAction {
+  final _managedImports = <String, Future<void>>{};
+
   CoreController get _core => ref.read(coreHandlerProvider);
   Ref get _configRef => ref;
 
@@ -39,6 +41,8 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> deleteProfile(int id) async {
+    final managedDesktop =
+        system.isDesktop && control.knownManagedProfileIds.contains(id);
     await ref.read(profilesProvider.notifier).del(id);
     await clearEffect(id);
     final currentProfileId = ref.read(currentProfileIdProvider);
@@ -52,6 +56,7 @@ class ProfilesAction extends _$ProfilesAction {
         unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
       }
     }
+    if (managedDesktop) await refreshActiveConfigPool(stopIfUnavailable: true);
   }
 
   Future<void> removeImportedProxy(String proxyName) async {
@@ -568,10 +573,24 @@ class ProfilesAction extends _$ProfilesAction {
     );
   }
 
-  Future<int> addManagedSource(String label, String url) async {
-    final profile = await _download(Profile.normal(label: label, url: url));
+  Future<void> activateManagedSource(ManagedSubscription source) {
+    return _managedImports.putIfAbsent(
+      source.id,
+      () => _activateManagedSource(source).whenComplete(() {
+        _managedImports.remove(source.id);
+      }),
+    );
+  }
+
+  Future<void> _activateManagedSource(ManagedSubscription source) async {
+    final id = control.managedProfileId(source.id);
+    final profiles = ref.read(profilesProvider);
+    if (id != null && profiles.getProfile(id) != null) return;
+    final profile = await _download(
+      Profile.normal(label: source.name, url: source.url.toString()),
+    );
+    await control.setManagedProfileId(source.id, profile.id);
     ref.read(profilesProvider.notifier).put(profile);
-    return profile.id;
   }
 
   Future<Profile> _withAgeSecretKey(
