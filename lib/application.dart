@@ -88,6 +88,7 @@ class ApplicationState extends ConsumerState<Application>
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (globalState.navigatorKey.currentContext != null) {
         await bootstrap.attach();
+        _scheduleControlNotices();
       } else {
         exit(0);
       }
@@ -104,7 +105,11 @@ class ApplicationState extends ConsumerState<Application>
   }
 
   Future<void> _presentControlNotices() async {
-    if (!mounted || _presentingAnnouncements) return;
+    if (!mounted ||
+        (system.isDesktop && !globalState.isAttach) ||
+        _presentingAnnouncements) {
+      return;
+    }
     final manifest = control.manifest;
     if (manifest == null) return;
     _presentingAnnouncements = true;
@@ -397,7 +402,7 @@ class ApplicationState extends ConsumerState<Application>
             );
           },
           title: appDisplayName,
-          locale: resolveAppLocale(locale),
+          locale: resolveAppLocale(locale, isDesktop: system.isDesktop),
           supportedLocales: AppLocalizations.supportedLocales,
           themeMode: themeProps.themeMode,
           theme: watchAppTheme(ref, Brightness.light),

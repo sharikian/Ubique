@@ -97,9 +97,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       _getOtherList(developerMode),
     ];
     return Scaffold(
-      title: system.isDesktop
-          ? context.appLocalizations.tools
-          : context.appLocalizations.settings,
+      title: context.appLocalizations.settings,
       body: Builder(
         builder: (context) => PrismListView(
           key: toolsStoreKey,

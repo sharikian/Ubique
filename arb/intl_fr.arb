@@ -1,4 +1,6 @@
 {
+  "desktopServers": "Serveurs",
+  "persianSuggestion": "Votre fuseau horaire suggère le persan. Voulez-vous l’utiliser ?",
   "configs": "Configurations",
   "manual": "Manuel",
   "configSources": "Choisir les sources",

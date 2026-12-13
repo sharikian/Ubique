@@ -1,4 +1,6 @@
 {
+  "desktopServers": "서버",
+  "persianSuggestion": "시간대를 기준으로 페르시아어를 추천합니다. 사용하시겠습니까?",
   "configs": "구성",
   "manual": "수동",
   "configSources": "소스 선택",

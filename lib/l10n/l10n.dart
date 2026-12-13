@@ -110,6 +110,18 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @desktopServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers'**
+  String get desktopServers;
+
+  /// No description provided for @persianSuggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Your time zone suggests Persian. Would you like to use Persian?'**
+  String get persianSuggestion;
+
   /// No description provided for @configs.
   ///
   /// In en, this message translates to:

@@ -1,4 +1,6 @@
 {
+  "desktopServers": "Servidores",
+  "persianSuggestion": "Su zona horaria sugiere el persa. ¿Desea usarlo?",
   "configs": "Configuraciones",
   "manual": "Manual",
   "configSources": "Elegir fuentes",

@@ -21,6 +21,7 @@ import 'package:flutter/services.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class Bootstrap {
   static Bootstrap? _instance;
@@ -92,7 +93,16 @@ class Bootstrap {
     final storedConfig = await preferences.getConfigMap();
     _resetMixedPort = unusableMixedPort(storedConfig?['patchClashConfig']);
     var config = await migration.run();
-    if (_resetMixedPort != null) {
+    final storedPatch = storedConfig?['patchClashConfig'];
+    final storedTun = storedPatch is Map ? storedPatch['tun'] : null;
+    final defaultDesktopTun =
+        system.isDesktop &&
+        !safeModeBuild &&
+        (storedTun is! Map || storedTun['enable'] is! bool);
+    if (defaultDesktopTun) {
+      config = config.copyWith.patchClashConfig.tun(enable: true);
+    }
+    if (_resetMixedPort != null || defaultDesktopTun) {
       await preferences.saveConfig(config);
     }
     _bootDecision = await bootGuard.evaluate(
@@ -174,6 +184,7 @@ class Bootstrap {
     if (!await _handlerDisclaimer()) {
       return;
     }
+    await _suggestPersian();
     if (!safeModeBuild) control.acceptPolicy();
     await _showCrashRecoveryTip();
     if (_resetMixedPort case final value?) {
@@ -191,6 +202,31 @@ class Bootstrap {
     unawaited(_container.read(mitmModulesActionProvider.notifier).autoUpdate());
     await bootGuard.markRunning();
     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());
+  }
+
+  Future<void> _suggestPersian() async {
+    if (!system.isDesktop ||
+        safeModeBuild ||
+        _isDisclaimerAcceptedByEnvironment ||
+        _container.read(appSettingProvider).silentLaunch ||
+        _container.read(appSettingProvider).locale != null ||
+        DateTime.now().timeZoneOffset != const Duration(minutes: 210)) {
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    const key = 'desktop_persian_suggestion_shown';
+    if (prefs.getBool(key) == true) return;
+    await prefs.setBool(key, true);
+    final accepted = await dialogs.showMessage(
+      title: currentAppLocalizations.language,
+      message: TextSpan(text: currentAppLocalizations.persianSuggestion),
+    );
+    if (accepted == true &&
+        _container.read(appSettingProvider).locale == null) {
+      _container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(locale: 'fa'));
+    }
   }
 
   Future<void> _showCrashRecoveryTip() async {

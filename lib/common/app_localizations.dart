@@ -200,11 +200,13 @@ Locale? getLocaleForString(String? localString) {
 Locale? resolveAppLocale(
   String? localString, {
   Duration? systemTimeZoneOffset,
+  bool isDesktop = false,
 }) {
   final configuredLocale = getLocaleForString(localString);
   if (configuredLocale != null) {
     return configuredLocale;
   }
+  if (isDesktop) return null;
   final offset = systemTimeZoneOffset ?? DateTime.now().timeZoneOffset;
   return offset == const Duration(minutes: 210) ? const Locale('fa') : null;
 }

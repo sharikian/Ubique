@@ -9,6 +9,12 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get desktopServers => 'Серверы';
+
+  @override
+  String get persianSuggestion => 'Ваш часовой пояс указывает на персидский язык. Использовать его?';
+
+  @override
   String get configs => 'Конфигурации';
 
   @override

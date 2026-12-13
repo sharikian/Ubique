@@ -9,6 +9,12 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get desktopServers => 'Servers';
+
+  @override
+  String get persianSuggestion => 'Your time zone suggests Persian. Would you like to use Persian?';
+
+  @override
   String get configs => 'Configs';
 
   @override

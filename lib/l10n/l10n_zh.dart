@@ -9,6 +9,12 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get desktopServers => '服务器';
+
+  @override
+  String get persianSuggestion => '您的时区适合使用波斯语。要使用波斯语吗？';
+
+  @override
   String get configs => '配置';
 
   @override
