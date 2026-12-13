@@ -101,12 +101,7 @@ class ApplicationState extends ConsumerState<Application>
   }
 
   Future<void> _presentControlNotices() async {
-    if (!mounted ||
-        _presentingAnnouncements ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
-      return;
-    }
+    if (!mounted || _presentingAnnouncements) return;
     final manifest = control.manifest;
     if (manifest == null) return;
     _presentingAnnouncements = true;
@@ -114,18 +109,28 @@ class ApplicationState extends ConsumerState<Application>
       final maintenance = manifest.maintenance;
       if (maintenance.isEmpty) {
         _lastMaintenanceMessage = null;
-      } else if (_lastMaintenanceMessage != maintenance) {
+      } else if (_announcementsVisible &&
+          _lastMaintenanceMessage != maintenance) {
         _lastMaintenanceMessage = maintenance;
         dialogs.showBanner(maintenance);
       }
       for (final notice in manifest.notices) {
         if (control.shouldShowNotice(notice, 'notification')) {
-          if (!await _showNativeNotification(notice)) {
+          final delivered = await _showNativeNotification(
+            notice,
+            requestPermission: _announcementsVisible,
+          );
+          if (!delivered && _announcementsVisible) {
             dialogs.showBanner('${notice.title}: ${notice.message}');
           }
-          await control.markNoticeShown(notice, 'notification');
+          if (delivered || _announcementsVisible) {
+            await control.markNoticeShown(notice, 'notification');
+          }
         }
-        if (!mounted || !control.shouldShowNotice(notice, 'popup')) continue;
+        if (!mounted ||
+            !_announcementsVisible ||
+            !control.shouldShowNotice(notice, 'popup'))
+          continue;
         await dialogs.showCommonDialog<void>(
           dismissible: true,
           child: _ControlAnnouncementDialog(notice: notice),
@@ -136,20 +141,33 @@ class ApplicationState extends ConsumerState<Application>
       // Control Plane failures must never interrupt the VPN application.
     } finally {
       _presentingAnnouncements = false;
+      if (mounted && control.manifest?.revision != manifest.revision) {
+        _scheduleControlNotices();
+      }
     }
   }
 
-  Future<bool> _showNativeNotification(ControlNotice notice) async {
+  bool get _announcementsVisible =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  Future<bool> _showNativeNotification(
+    ControlNotice notice, {
+    required bool requestPermission,
+  }) async {
     try {
       await _initializeNotifications();
       if (system.isAndroid) {
-        final granted = await _notifications
+        final platform = _notifications
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
-            >()
-            ?.requestNotificationsPermission();
-        if (granted == false) return false;
+            >();
+        if (platform == null) return false;
+        final granted = requestPermission
+            ? await platform.requestNotificationsPermission()
+            : await platform.areNotificationsEnabled();
+        if (granted != true) return false;
       } else if (system.isMacOS) {
+        if (!requestPermission) return false;
         final granted = await _notifications
             .resolvePlatformSpecificImplementation<
               MacOSFlutterLocalNotificationsPlugin

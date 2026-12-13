@@ -51,7 +51,10 @@ function limited(maximum: number) {
   return ++rateWindowCount <= maximum;
 }
 
-function localDay(date = new Date()) { return tehranDate.format(date); }
+function localDay(date = new Date()) {
+  const parts = Object.fromEntries(tehranDate.formatToParts(date).map(part => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
 function previousDay(day: string, count: number) {
   const [year, month, date] = day.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, date - count)).toISOString().slice(0, 10);
@@ -220,7 +223,7 @@ export async function userStats(env: Env, period: Period = 'today') {
   const activeSince = previousDay(today, period === 'today' ? 0 : period === '7d' ? 6 : 29);
   const currentMinute = tehranClock.format(new Date());
   const row = await env.DB.prepare(`SELECT
-    (SELECT value FROM analytics_counters WHERE name = 'registered') AS total,
+    (SELECT COUNT(*) FROM installations) AS total,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_today,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ?) AS new_yesterday,
     (SELECT COUNT(*) FROM installations WHERE registered_day = ? AND strftime('%H:%M', first_seen, '+3 hours', '+30 minutes') <= ?) AS new_yesterday_to_now,

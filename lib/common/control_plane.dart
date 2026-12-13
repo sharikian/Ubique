@@ -293,6 +293,7 @@ class ControlPlane extends ChangeNotifier {
   String _version = '';
   String Function(Uri)? _findProxy;
   bool _retryAfterRoute = false;
+  bool _retryJoinAfterRoute = false;
 
   ControlManifest? get manifest => _manifest;
   bool get consent => _preferences?.getBool(_consent) ?? false;
@@ -314,14 +315,18 @@ class ControlPlane extends ChangeNotifier {
 
   void retryOnConnection() {
     if (_preferences == null) return;
-    if (_manifest == null) {
+    if (_manifest == null || _failedRefreshes > 0) {
       if (_refreshing) {
         _retryAfterRoute = true;
       } else {
         unawaited(_refresh());
       }
     }
-    unawaited(_registerJoin());
+    if (_registering) {
+      _retryJoinAfterRoute = true;
+    } else {
+      unawaited(_registerJoin());
+    }
   }
 
   bool get managedConsent => _preferences?.getBool(_managedConsent) ?? false;
@@ -462,7 +467,7 @@ class ControlPlane extends ChangeNotifier {
     }
     if (_retryAfterRoute) {
       _retryAfterRoute = false;
-      if (_manifest == null) unawaited(_refresh());
+      if (_manifest == null || _failedRefreshes > 0) unawaited(_refresh());
     }
   }
 
@@ -474,6 +479,7 @@ class ControlPlane extends ChangeNotifier {
   }
 
   Future<void> onForeground() async {
+    unawaited(_registerJoin());
     final next = _preferences?.getInt(_nextFetch) ?? 0;
     if (DateTime.now().millisecondsSinceEpoch >= next) await _refresh();
   }
@@ -609,8 +615,10 @@ class ControlPlane extends ChangeNotifier {
   }
 
   String _joinStamp() {
-    final now = DateTime.now().toUtc();
-    return '$_version:${now.year}-${now.month}-${now.day}';
+    final day = DateTime.now().toUtc().add(
+      const Duration(hours: 3, minutes: 30),
+    );
+    return '$_version:${day.year}-${day.month}-${day.day}';
   }
 
   Future<void> _registerJoin() async {
@@ -643,6 +651,10 @@ class ControlPlane extends ChangeNotifier {
       // Retry on the next timer or app launch.
     } finally {
       _registering = false;
+      if (_retryJoinAfterRoute) {
+        _retryJoinAfterRoute = false;
+        unawaited(_registerJoin());
+      }
     }
   }
 
