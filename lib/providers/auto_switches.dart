@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ubique/models/models.dart';
+import 'package:ubique/state.dart';
 
 import 'action.dart';
 import 'app.dart';
@@ -71,8 +72,16 @@ class AutoSwitches extends Notifier<int> {
         groups.getGroup(configPoolGroup)?.realNow != configPoolAutoGroup)
       return;
     final next = groups.getGroup(configPoolAutoGroup)?.realNow;
-    if (next == null || next.isEmpty || next == 'REJECT' || next == _node)
+    if (next == 'REJECT') {
+      unawaited(
+        globalState.safeRun(
+          ref.read(profilesActionProvider.notifier).recoverConfigAuto,
+          silence: true,
+        ),
+      );
       return;
+    }
+    if (next == null || next.isEmpty || next == _node) return;
     if (_node != null) state++;
     _node = next;
   }

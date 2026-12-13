@@ -16,8 +16,11 @@ typedef ConfigNode = ({
 
 class _ConfigProbeCache {
   static const _ttl = Duration(hours: 2);
+  static const _retryDelay = Duration(minutes: 15);
+  static const _deadZone = Duration(hours: 24);
   static final _ConfigProbeCache instance = _ConfigProbeCache();
-  final Map<String, ({int delay, int time})> _entries = {};
+  final Map<String, ({int delay, int time, int failures})> _entries = {};
+  final Map<String, Future<({Delay delay, String? country})>> _inFlight = {};
   Future<void>? _loading;
   Future<void> _writing = Future.value();
 
@@ -34,12 +37,15 @@ class _ConfigProbeCache {
         final value = entry.value;
         if (entry.key is String &&
             value is List &&
-            value.length == 2 &&
+            (value.length == 2 || value.length == 3) &&
             value[0] is int &&
             value[1] is int) {
           _entries[entry.key as String] = (
             delay: value[0] as int,
             time: value[1] as int,
+            failures: value.length == 3 && value[2] is int
+                ? (value[2] as int).clamp(0, 3)
+                : 0,
           );
         }
       }
@@ -58,11 +64,55 @@ class _ConfigProbeCache {
     return entry.delay;
   }
 
-  void put(String url, String id, int delay) {
+  bool _within(int time, Duration duration) {
+    final age = DateTime.now().millisecondsSinceEpoch - time;
+    return age >= 0 && age < duration.inMilliseconds;
+  }
+
+  bool isDead(String url, String id) {
+    final entry = _entries[_key(url, id)];
+    return entry != null &&
+        entry.failures >= 3 &&
+        _within(entry.time, _deadZone);
+  }
+
+  bool needsBackgroundProbe(String url, String id) {
     final key = _key(url, id);
+    final entry = _entries[key];
+    return !_inFlight.containsKey(key) &&
+        !isDead(url, id) &&
+        (entry == null ||
+            !_within(entry.time, entry.delay > 0 ? _ttl : _retryDelay));
+  }
+
+  Future<({Delay delay, String? country})> measure(
+    String url,
+    String id,
+    Future<({Delay delay, String? country})> Function() test,
+  ) => _inFlight.putIfAbsent(_key(url, id), () async {
+    try {
+      final result = await test();
+      if (result.delay.value case final value?) _put(url, id, value);
+      return result;
+    } finally {
+      _inFlight.remove(_key(url, id));
+    }
+  });
+
+  void _put(String url, String id, int delay) {
+    final key = _key(url, id);
+    final previous = _entries[key];
+    final failures =
+        delay <= 0 && previous != null && _within(previous.time, _deadZone)
+        ? (previous.failures + 1).clamp(1, 3)
+        : (delay > 0 ? 0 : 1);
     _entries.remove(key);
-    _entries[key] = (delay: delay, time: DateTime.now().millisecondsSinceEpoch);
-    while (_entries.length > 2048) {
+    _entries[key] = (
+      delay: delay,
+      time: DateTime.now().millisecondsSinceEpoch,
+      failures: failures,
+    );
+    while (_entries.length > 4096) {
       _entries.remove(_entries.keys.first);
     }
   }
@@ -70,10 +120,14 @@ class _ConfigProbeCache {
   Future<void> save() {
     _writing = _writing.then((_) async {
       try {
-        await (await _file()).writeAsString(
+        await (await _file()).writeAsStringAtomically(
           jsonEncode({
             for (final entry in _entries.entries)
-              entry.key: [entry.value.delay, entry.value.time],
+              entry.key: [
+                entry.value.delay,
+                entry.value.time,
+                entry.value.failures,
+              ],
           }),
         );
       } on Exception {
@@ -137,16 +191,21 @@ extension ConfigPoolAction on ProfilesAction {
           profile.type == ProfileType.custom) {
         continue;
       }
-      final selected = managed.contains(profile.id)
-          ? liveManaged.contains(profile.id)
-          : selection.sources.contains(profile.id) ||
-                (includePersonalSubscriptions &&
-                    profile.type == ProfileType.url);
+      final remote = profile.type == ProfileType.url;
+      if (managed.contains(profile.id) && !liveManaged.contains(profile.id)) {
+        continue;
+      }
+      final selected = remote || selection.sources.contains(profile.id);
       if (!selected &&
           (profile.type != ProfileType.file || profile.scriptId != null)) {
         continue;
       }
-      if (profile.type == ProfileType.url) subscriptions.add(profile);
+      if (remote) {
+        subscriptions.add(profile);
+        if (!includePersonalSubscriptions && selection.promotedNodes.isEmpty) {
+          continue;
+        }
+      }
       final file = await (replacements[profile.id] ?? profile).file;
       final Object? raw;
       try {
@@ -179,16 +238,22 @@ extension ConfigPoolAction on ProfilesAction {
         }
         final id = _configNodeId(definition);
         if (!includeExcluded && selection.excludedNodes.contains(id)) continue;
-        nodes.putIfAbsent(
-          id,
-          () => (
+        if (remote &&
+            !includePersonalSubscriptions &&
+            !selection.promotedNodes.contains(id)) {
+          continue;
+        }
+        final previous = nodes[id];
+        if (previous == null ||
+            (!remote && previous.source.type == ProfileType.url)) {
+          nodes[id] = (
             id: id,
             name: name,
             source: profile,
             local: imported,
             definition: {...definition, 'name': id},
-          ),
-        );
+          );
+        }
       }
     }
     return (
@@ -317,7 +382,12 @@ extension ConfigPoolAction on ProfilesAction {
 
   Future<bool> selectConfigPool() async {
     final nodes = (await readConfigPool()).nodes;
-    if (nodes.isEmpty) return false;
+    if (nodes.isEmpty &&
+        (await readConfigPool(
+          includePersonalSubscriptions: true,
+        )).nodes.isEmpty) {
+      return false;
+    }
     final profile = await _ensurePoolProfile();
     final current = _configRef.read(currentProfileIdProvider);
     if (current != profile.id) {
@@ -340,102 +410,308 @@ extension ConfigPoolAction on ProfilesAction {
     List<ConfigNode> nodes, {
     int? timeout,
     int parallel = 20,
+    int? stopAfterSuccesses,
+    bool background = false,
     bool Function()? stillCurrent,
     void Function(ConfigNode, Delay)? onResult,
   }) async {
-    final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
+    final url = _configProbeUrl;
     final budget =
         timeout ?? _configRef.read(appSettingProvider).delayTestTimeout;
     final fullBudget = budget <= 0 ? 5000 : budget.clamp(1, 30000);
     final cache = _ConfigProbeCache.instance;
     await cache.load();
+    if (!_configRef.mounted || stillCurrent?.call() == false) return [];
+    if (!background) _foregroundProbeRuns++;
     final queue = nodes.iterator;
     final results = <Delay>[];
     final countries = <String, String>{};
+    final reached = Completer<List<Delay>>();
+    var succeeded = 0;
+    var pending = 0;
+    bool current() => _configRef.mounted && stillCurrent?.call() != false;
     Future<void> worker() async {
-      while (stillCurrent?.call() != false && queue.moveNext()) {
+      while (!reached.isCompleted &&
+          current() &&
+          (stopAfterSuccesses == null ||
+              succeeded + pending < stopAfterSuccesses) &&
+          queue.moveNext()) {
         final node = queue.current;
+        if (cache.isDead(url, node.id) ||
+            (background && !cache.needsBackgroundProbe(url, node.id))) {
+          continue;
+        }
         ({Delay delay, String? country}) tested;
+        pending++;
         try {
-          final previous = cache.delay(url, node.id);
-          final fastBudget = previous == null
-              ? fullBudget
-              : (previous <= 600
-                    ? (previous * 3).clamp(900, 1800).clamp(1, fullBudget)
-                    : fullBudget);
-          tested = await _core.testProxyDefinition(
-            node.definition,
-            url,
-            fastBudget,
-          );
-          if ((tested.delay.value ?? 0) <= 0 && fastBudget < fullBudget) {
-            if (stillCurrent?.call() == false) return;
-            tested = await _core.testProxyDefinition(
+          tested = await cache.measure(url, node.id, () async {
+            final previous = cache.delay(url, node.id);
+            final fastBudget = previous != null && previous <= 600
+                ? (previous * 3).clamp(900, 1800).clamp(1, fullBudget)
+                : fullBudget;
+            final result = await _core.testProxyDefinition(
               node.definition,
               url,
-              fullBudget,
+              fastBudget,
             );
-          }
+            if ((result.delay.value ?? 0) <= 0 && fastBudget < fullBudget) {
+              return _core.testProxyDefinition(
+                node.definition,
+                url,
+                fullBudget,
+              );
+            }
+            return result;
+          });
         } on Exception {
           // A disconnected Core cannot measure a timeout for the node.
           return;
+        } finally {
+          pending--;
         }
-        if (stillCurrent?.call() == false) return;
+        if (!current() || reached.isCompleted) return;
         final result = tested.delay;
-        if ((result.value ?? 0) > 0) cache.put(url, node.id, result.value!);
         if (tested.country case final country?) countries[node.id] = country;
-        _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
+        if (!background) {
+          _configRef.read(delayDataSourceProvider.notifier).setDelay(result);
+        }
         results.add(result);
         onResult?.call(node, result);
+        if ((result.value ?? 0) > 0 && ++succeeded == stopAfterSuccesses) {
+          reached.complete(results);
+        }
       }
     }
 
-    await Future.wait([
-      for (
-        var index = 0;
-        index < parallel.clamp(1, 20) && index < nodes.length;
-        index++
-      )
-        worker(),
-    ]);
-    await cache.save();
-    unawaited(
-      _configRef.read(configCountriesProvider.notifier).putAll(countries),
-    );
-    return results;
+    final completed =
+        Future.wait([
+              for (
+                var index = 0;
+                index < parallel.clamp(1, 20) && index < nodes.length;
+                index++
+              )
+                worker(),
+            ])
+            .whenComplete(() {
+              if (!background && --_foregroundProbeRuns == 0)
+                queueSubscriptionProbes();
+            })
+            .then((_) async {
+              await cache.save();
+              if (_configRef.mounted) {
+                unawaited(
+                  _configRef
+                      .read(configCountriesProvider.notifier)
+                      .putAll(countries),
+                );
+              }
+              return results;
+            });
+    return stopAfterSuccesses == null
+        ? completed
+        : Future.any([reached.future, completed]);
+  }
+
+  String get _configProbeUrl =>
+      configProbeUrlOf(_configRef.read(realTestUrlProvider()));
+
+  Future<Map<String, int>> recentSubscriptionDelays(
+    List<ConfigNode> nodes,
+  ) async {
+    final cache = _ConfigProbeCache.instance;
+    final url = _configProbeUrl;
+    await cache.load();
+    return {
+      for (final node in nodes)
+        if (node.source.type == ProfileType.url)
+          if (cache.delay(url, node.id) case final delay?) node.id: delay,
+    };
+  }
+
+  bool get _canProbeSubscriptions =>
+      _configRef.mounted &&
+      !_configRef.read(safeModeProvider) &&
+      _configRef.read(coreStatusProvider) == CoreStatus.connected &&
+      !_configRef.read(configConnectingProvider);
+
+  bool get _usesRunningAutoPool =>
+      _canProbeSubscriptions &&
+      _configRef.read(isStartProvider) &&
+      !_configRef.read(configSelectionProvider).manual &&
+      _configRef.read(configSelectionProvider).poolId ==
+          _configRef.read(currentProfileIdProvider) &&
+      _configRef.read(currentProfileIdProvider) != null;
+
+  void queueSubscriptionProbes({Duration after = const Duration(seconds: 8)}) {
+    if (!_canProbeSubscriptions ||
+        _subscriptionProbeRunning ||
+        !_configRef
+            .read(profilesProvider)
+            .any(
+              (profile) =>
+                  profile.type != ProfileType.custom &&
+                  profile.id != _configRef.read(configSelectionProvider).poolId,
+            )) {
+      return;
+    }
+    _subscriptionProbeTimer?.cancel();
+    _subscriptionProbeTimer = Timer(after, () {
+      unawaited(globalState.safeRun(_probeSubscriptions, silence: true));
+    });
+  }
+
+  Future<void> _probeSubscriptions() async {
+    if (!_canProbeSubscriptions ||
+        _subscriptionProbeRunning ||
+        _foregroundProbeRuns != 0) {
+      return;
+    }
+    _subscriptionProbeRunning = true;
+    var pending = false;
+    try {
+      final url = _configProbeUrl;
+      final cache = _ConfigProbeCache.instance;
+      await cache.load();
+      final snapshot = await readConfigPool(includePersonalSubscriptions: true);
+      if (!_canProbeSubscriptions || snapshot.nodes.isEmpty) return;
+      final candidates = snapshot.nodes.where(
+        (node) => cache.needsBackgroundProbe(url, node.id),
+      );
+      final remote = candidates
+          .where((node) => node.source.type == ProfileType.url)
+          .take(7)
+          .toList();
+      final local = candidates.where(
+        (node) => node.source.type != ProfileType.url,
+      );
+      final queue = [...remote.take(6), ...local].take(13).toList();
+      pending = remote.length > 6 || queue.length > 12;
+      final measured = await probeConfigNodes(
+        queue.take(12).toList(),
+        parallel: 3,
+        background: true,
+        stillCurrent: () => _canProbeSubscriptions && _foregroundProbeRuns == 0,
+      );
+      if (measured.any((delay) => (delay.value ?? 0) > 0) &&
+          _usesRunningAutoPool) {
+        final group = _configRef
+            .read(groupsProvider)
+            .getGroup(configPoolAutoGroup);
+        final current = group?.all.map((proxy) => proxy.name).toSet();
+        final remaining =
+            current?.where((id) => !cache.isDead(url, id)).length ?? 0;
+        if (remaining < 4 &&
+            measured.any(
+              (delay) =>
+                  (delay.value ?? 0) > 0 &&
+                  current?.contains(delay.name) != true,
+            )) {
+          await recoverConfigAuto();
+        }
+      }
+    } finally {
+      _subscriptionProbeRunning = false;
+      if (_canProbeSubscriptions) {
+        queueSubscriptionProbes(
+          after: pending
+              ? const Duration(seconds: 12)
+              : const Duration(minutes: 15),
+        );
+      }
+    }
+  }
+
+  Future<void> recoverConfigAuto({String? failingNode}) async {
+    if (!_usesRunningAutoPool || _recoveringConfigAuto) return;
+    final now = DateTime.now();
+    final previous = _lastAutoRecovery;
+    if (previous != null &&
+        now.difference(previous) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastAutoRecovery = now;
+    _recoveringConfigAuto = true;
+    try {
+      if (await buildConfigPool(
+            test: true,
+            failingNode: failingNode,
+            stillCurrent: () => _usesRunningAutoPool,
+          ) &&
+          _usesRunningAutoPool) {
+        await _configRef.read(setupActionProvider.notifier).applyProfile();
+      }
+    } finally {
+      _recoveringConfigAuto = false;
+    }
   }
 
   Future<bool> buildConfigPool({
     List<ConfigNode>? nodes,
     required bool test,
+    String? failingNode,
     bool Function()? stillCurrent,
   }) async {
     await _configRef.read(configSelectionProvider.notifier).ensureLoaded();
     final selection = _configRef.read(configSelectionProvider);
     final profile = await _ensurePoolProfile();
-    final pool = nodes ?? (await readConfigPool()).nodes;
-    final url = configProbeUrlOf(_configRef.read(realTestUrlProvider()));
+    final defaults = nodes ?? (await readConfigPool()).nodes;
+    final url = _configProbeUrl;
+    final cache = _ConfigProbeCache.instance;
+    await cache.load();
+    final subscriptions = selection.manual
+        ? const <ConfigNode>[]
+        : (await readConfigPool(includePersonalSubscriptions: true)).nodes
+              .where((node) => node.source.type == ProfileType.url)
+              .toList();
+    final defaultIds = defaults.map((node) => node.id).toSet();
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
-    final sorted = pool.toList()
-      ..sort((a, b) {
-        int rank(int? value) => value == null
-            ? 100000
-            : value > 0
-            ? value
-            : 200000;
-        return rank(delays[a.id]).compareTo(rank(delays[b.id]));
-      });
+    int rank(ConfigNode node) {
+      if (cache.isDead(url, node.id)) return 300000;
+      final value = cache.delay(url, node.id) ?? delays[node.id];
+      return value == null ? 100000 : (value > 0 ? value : 200000);
+    }
+
+    final sorted = defaults.toList()
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
+    final remote =
+        subscriptions
+            .where(
+              (node) =>
+                  node.id != failingNode &&
+                  !defaultIds.contains(node.id) &&
+                  !cache.isDead(url, node.id),
+            )
+            .toList()
+          ..sort((a, b) {
+            final comparison = (cache.delay(url, a.id) ?? 100000).compareTo(
+              cache.delay(url, b.id) ?? 100000,
+            );
+            return comparison == 0 ? rank(a).compareTo(rank(b)) : comparison;
+          });
     final measured = <Delay>[];
     if (test) {
       final selected = sorted.where((node) => node.id == selection.node);
-      final candidates = selection.manual ? selected.toList() : sorted;
-      const batchSize = 20;
+      final local = sorted
+          .where(
+            (node) => node.id != failingNode && !cache.isDead(url, node.id),
+          )
+          .toList();
+      final candidates = selection.manual
+          ? selected.toList()
+          : [
+              ...local.take(8),
+              ...remote.take(8),
+              ...local.skip(8).take(16),
+              ...remote.skip(8).take(16),
+            ];
+      const batchSize = 16;
       for (var start = 0; start < candidates.length; start += batchSize) {
         if (stillCurrent?.call() == false) return false;
         measured.addAll(
           await probeConfigNodes(
             candidates.skip(start).take(batchSize).toList(),
+            stopAfterSuccesses: selection.manual ? null : 4,
             stillCurrent: stillCurrent,
           ),
         );
@@ -464,6 +740,16 @@ extension ConfigPoolAction on ProfilesAction {
         ?.name;
     if (test && winner == null) return false;
 
+    final reserve = [
+      for (final node in remote)
+        if (node.id == winner) node,
+      ...remote
+          .where(
+            (node) => node.id != winner && cache.delay(url, node.id) != null,
+          )
+          .take(8),
+    ];
+    final pool = [...defaults, ...reserve];
     final definitions = [for (final node in pool) node.definition];
     final invalid = await _core.validateProxies(definitions);
     if (stillCurrent?.call() == false) return false;
@@ -475,18 +761,21 @@ extension ConfigPoolAction on ProfilesAction {
       for (final node in sorted)
         if (validNames.contains(node.id)) node.id,
     ];
-    final fallback = test ? winner! : 'REJECT';
-    final autoCandidates = [
-      if (fallback != 'REJECT' && validNames.contains(fallback)) fallback,
+    final autoCandidates = <String>{
+      if (winner != null && validNames.contains(winner)) winner,
+      for (final node in reserve.take(3))
+        if (validNames.contains(node.id)) node.id,
       ...measured
           .where(
-            (item) =>
-                (item.value ?? 0) > 0 &&
-                item.name != fallback &&
-                validNames.contains(item.name),
+            (item) => (item.value ?? 0) > 0 && validNames.contains(item.name),
           )
           .map((item) => item.name),
-    ];
+      for (final node in [...sorted, ...reserve])
+        if (node.id != failingNode &&
+            validNames.contains(node.id) &&
+            cache.delay(url, node.id) != null)
+          node.id,
+    }.take(8).toList();
     final main = selection.manual
         ? (validNames.contains(selection.node) ? selection.node : 'REJECT')
         : configPoolAutoGroup;
@@ -524,7 +813,7 @@ extension ConfigPoolAction on ProfilesAction {
             'name': configPoolAutoGroup,
             'type': 'url-test',
             'url': url,
-            'interval': 300,
+            'interval': 90,
             'timeout': _configRef.read(appSettingProvider).delayTestTimeout,
             'expected-status': '200-299',
             'empty-fallback': 'REJECT',
@@ -628,6 +917,25 @@ extension ConfigPoolAction on ProfilesAction {
       return;
     }
     final current = _configRef.read(configSelectionProvider);
+    if (!current.manual && previous.manual) {
+      bool stillAuto() {
+        final selection = _configRef.read(configSelectionProvider);
+        return _configRef.read(isStartProvider) &&
+            _configRef.read(currentProfileIdProvider) == previous.poolId &&
+            !selection.manual;
+      }
+
+      if (await buildConfigPool(test: true, stillCurrent: stillAuto) &&
+          stillAuto() &&
+          await _configRef.read(setupActionProvider.notifier).applyProfile()) {
+        return;
+      }
+      if (stillAuto()) {
+        await notifier.setNode(previous.node);
+        throw MessageException(currentAppLocalizations.configNoWorking);
+      }
+      return;
+    }
     final target = current.manual ? current.node : configPoolAutoGroup;
     if (target.isNotEmpty) {
       if (current.manual) {
@@ -678,6 +986,16 @@ extension ConfigPoolAction on ProfilesAction {
       } else {
         await _savePoolImport(source, keep);
       }
+      changed = true;
+    }
+    final removedRemote = pool.nodes.where(
+      (node) =>
+          node.source.type == ProfileType.url && (all || ids.contains(node.id)),
+    );
+    if (removedRemote.isNotEmpty) {
+      await _configRef.read(configSelectionProvider.notifier).setNodeInclusions(
+        {for (final node in removedRemote) node.id: false},
+      );
       changed = true;
     }
     if (!changed) return;

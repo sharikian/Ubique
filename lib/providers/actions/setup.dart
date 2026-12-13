@@ -61,16 +61,80 @@ class SetupAction extends _$SetupAction {
   var _pendingForceApply = false;
   final _appRouteFailures = <String, (DateTime, int)>{};
   final _appRouteProbeAt = <String, DateTime>{};
+  final _seenAutoFailures = <String>{};
+  (String, DateTime, int)? _autoRouteFailures;
 
   @override
   void build() {
     ref.onDispose(_stopRuntimeTicker);
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(requestsProvider, _checkConfigAppHealth);
+    ref.listen(requestsProvider, _checkConfigAutoHealth);
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
     );
+  }
+
+  void _checkConfigAutoHealth(ConnectionLog? previous, ConnectionLog next) {
+    final config = ref.read(configSelectionProvider);
+    if (previous == null ||
+        !identical(previous.lineage, next.lineage) ||
+        config.manual ||
+        config.poolId == null ||
+        config.poolId != ref.read(currentProfileIdProvider) ||
+        !ref.read(isStartProvider)) {
+      _autoRouteFailures = null;
+      _seenAutoFailures.clear();
+      return;
+    }
+    final changes = next.changesSince(previous.revision);
+    if (changes == null) return;
+    final now = DateTime.now();
+    for (final change in changes) {
+      final session = next.lastOf(change.id);
+      if (session == null ||
+          session.failure == null ||
+          (config.appChoices[session.metadata.process]?.isNotEmpty ?? false)) {
+        continue;
+      }
+      final String? node;
+      if (session.chains.contains(configPoolAutoGroup)) {
+        node = session.chains.firstWhereOrNull(
+          (name) => name.startsWith('ubq-'),
+        );
+      } else if (session.chains.isEmpty &&
+          ref.read(patchClashConfigProvider).mode != Mode.direct) {
+        node = ref.read(groupsProvider).getGroup(configPoolAutoGroup)?.realNow;
+      } else {
+        continue;
+      }
+      if (node == null ||
+          !node.startsWith('ubq-') ||
+          !_seenAutoFailures.add(change.id))
+        continue;
+      if (_seenAutoFailures.length > 32)
+        _seenAutoFailures.remove(_seenAutoFailures.first);
+      final old = _autoRouteFailures;
+      final count =
+          old != null &&
+              old.$1 == node &&
+              now.difference(old.$2) < const Duration(seconds: 20)
+          ? old.$3 + 1
+          : 1;
+      _autoRouteFailures = (node, now, count);
+      if (count < 3) continue;
+      _autoRouteFailures = null;
+      unawaited(
+        globalState.safeRun(
+          () => ref
+              .read(profilesActionProvider.notifier)
+              .recoverConfigAuto(failingNode: node),
+          silence: true,
+        ),
+      );
+      return;
+    }
   }
 
   void _checkConfigAppHealth(ConnectionLog? previous, ConnectionLog next) {
@@ -317,15 +381,16 @@ class SetupAction extends _$SetupAction {
     final active = ref.read(currentProfileProvider);
     if (!request.resume &&
         !ref.read(safeModeProvider) &&
-        active?.type == ProfileType.file &&
-        active?.id != ref.read(configSelectionProvider).poolId) {
+        (active == null || active.type == ProfileType.file) &&
+        (active == null ||
+            active.id != ref.read(configSelectionProvider).poolId)) {
       final action = ref.read(profilesActionProvider.notifier);
       final pool = await globalState.safeRun(
         action.readConfigPool,
         silence: true,
       );
       if (!_isCurrent(request)) return false;
-      if (pool?.local.contains(active!.id) == true) {
+      if (active == null || pool?.local.contains(active.id) == true) {
         await globalState.safeRun(action.selectConfigPool, silence: true);
       }
     }
