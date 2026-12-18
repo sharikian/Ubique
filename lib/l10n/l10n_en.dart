@@ -877,6 +877,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testUrl => 'Test URL';
 
   @override
+  String get connectManagedConfigs => 'Connect to configs';
+
+  @override
+  String get resizeConfigList => 'Resize configuration list';
+
+  @override
   String get configProbeTarget => 'Successful ping target';
 
   @override

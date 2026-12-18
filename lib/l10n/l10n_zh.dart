@@ -846,6 +846,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testUrl => '测速链接';
 
   @override
+  String get connectManagedConfigs => '连接到配置';
+
+  @override
+  String get resizeConfigList => '调整配置列表高度';
+
+  @override
   String get configProbeTarget => '成功延迟测试目标数';
 
   @override

@@ -850,6 +850,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get testUrl => '테스트 URL';
 
   @override
+  String get connectManagedConfigs => '구성에 연결';
+
+  @override
+  String get resizeConfigList => '구성 목록 높이 조절';
+
+  @override
   String get configProbeTarget => '성공한 지연 테스트 목표 수';
 
   @override

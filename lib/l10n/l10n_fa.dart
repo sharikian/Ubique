@@ -872,6 +872,12 @@ class AppLocalizationsFa extends AppLocalizations {
   String get testUrl => 'نشانی آزمون';
 
   @override
+  String get connectManagedConfigs => 'اتصال به کانفیگ‌ها';
+
+  @override
+  String get resizeConfigList => 'تنظیم ارتفاع فهرست کانفیگ‌ها';
+
+  @override
   String get configProbeTarget => 'تعداد پینگ موفق';
 
   @override

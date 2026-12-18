@@ -1035,6 +1035,7 @@ extension ConfigPoolAction on ProfilesAction {
     _configRef
         .read(profilesProvider.notifier)
         .put(_selectAutomaticProfileGroup(saved, group));
+    _configRef.read(configCatalogRevisionProvider.notifier).markChanged();
   }
 
   Future<void> editConfigNode(

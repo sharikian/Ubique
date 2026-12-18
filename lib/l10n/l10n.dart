@@ -1736,6 +1736,18 @@ abstract class AppLocalizations {
   /// **'Test URL'**
   String get testUrl;
 
+  /// No description provided for @connectManagedConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to configs'**
+  String get connectManagedConfigs;
+
+  /// No description provided for @resizeConfigList.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize configuration list'**
+  String get resizeConfigList;
+
   /// No description provided for @configProbeTarget.
   ///
   /// In en, this message translates to:

@@ -41,6 +41,7 @@ class ProfilesView extends ConsumerStatefulWidget {
 
 class _ProfilesViewState extends ConsumerState<ProfilesView> {
   bool _isUpdating = false;
+  bool _connectingManaged = false;
   final _batchActions = ValueNotifier<Widget?>(null);
 
   @override
@@ -101,8 +102,30 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         : [];
   }
 
+  Future<void> _connectManaged(List<ManagedSubscription> sources) async {
+    if (_connectingManaged) return;
+    final selected = await dialogs.showCommonDialog<Set<String>>(
+      context: context,
+      child: _ConnectManagedDialog(sources: sources),
+    );
+    if (selected == null || selected.isEmpty || !mounted) return;
+    setState(() => _connectingManaged = true);
+    final action = ref.read(profilesActionProvider.notifier);
+    try {
+      for (final source in control.availableManagedSubscriptions) {
+        if (!control.managedConsent) break;
+        if (selected.contains(source.id)) {
+          await globalState.safeRun(() => action.activateManagedSource(source));
+        }
+      }
+      await globalState.safeRun(action.refreshActiveConfigPool);
+    } finally {
+      if (mounted) setState(() => _connectingManaged = false);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => system.isDesktop && !widget.picker
+  Widget build(BuildContext context) => !widget.picker
       ? ListenableBuilder(listenable: control, builder: (_, _) => _buildView())
       : _buildView();
 
@@ -117,14 +140,14 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final hidden = picker
             ? const <int>{}
             : ref.watch(poolHiddenProfilesProvider);
-        final sources = system.isDesktop && !picker && control.managedConsent
+        final sources = !picker && control.managedConsent
             ? control.availableManagedSubscriptions
             : const <ManagedSubscription>[];
         final activeManagedIds = {
           for (final source in sources)
             if (control.managedProfileId(source.id) case final id?) id,
         };
-        final knownManagedIds = system.isDesktop && !picker
+        final knownManagedIds = !picker
             ? control.knownManagedProfileIds
             : const <int>{};
         final offered = sources.where((source) {
@@ -195,49 +218,100 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                     ),
                   ),
                 ),
-                child: Column(
-                  children: [
-                    if (showPool)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          context.listInsets.margin,
-                          context.contentTopPadding,
-                          context.listInsets.margin,
-                          8,
-                        ),
-                        child: ConfigPoolPanel(batchActions: _batchActions),
-                      ),
-                    if (!picker &&
-                        (offered.isNotEmpty ||
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final otherHeight =
+                        (profiles.isNotEmpty ? 114.0 : 0.0) +
+                        (offered.isNotEmpty ? 54.0 : 0.0);
+                    final maxListHeight = math.max(
+                      0.0,
+                      constraints.maxHeight -
+                          context.contentTopPadding -
+                          context.bottomInset -
+                          96 -
+                          otherHeight,
+                    );
+                    return Column(
+                      children: [
+                        if (showPool)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              context.listInsets.margin,
+                              context.contentTopPadding,
+                              context.listInsets.margin,
+                              8,
+                            ),
+                            child: ConfigPoolPanel(
+                              batchActions: _batchActions,
+                              maxListHeight: maxListHeight,
+                            ),
+                          ),
+                        if (offered.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              context.listInsets.margin,
+                              showPool ? 0 : context.contentTopPadding,
+                              context.listInsets.margin,
+                              8,
+                            ),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _connectingManaged
+                                  ? const Center(
+                                      child: ActivityIndicator(size: 24),
+                                    )
+                                  : TonalButton(
+                                      size: TonalButtonSize.bar,
+                                      glyph: AppGlyphs.cloudDownload,
+                                      label: appLocalizations
+                                          .connectManagedConfigs,
+                                      onPressed: () =>
+                                          unawaited(_connectManaged(offered)),
+                                    ),
+                            ),
+                          ),
+                        if (!picker &&
                             profiles.any(
                               (profile) => profile.type == ProfileType.url,
-                            )))
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          context.listInsets.margin,
-                          showPool ? 0 : context.contentTopPadding,
-                          context.listInsets.margin,
-                          8,
-                        ),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Text(
-                            appLocalizations.subscriptionsHeading,
-                            style: AppTextStyle.footnote.of(context).toLighter,
+                            ))
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              context.listInsets.margin,
+                              showPool || offered.isNotEmpty
+                                  ? 0
+                                  : context.contentTopPadding,
+                              context.listInsets.margin,
+                              8,
+                            ),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                appLocalizations.subscriptionsHeading,
+                                style: AppTextStyle.footnote
+                                    .of(context)
+                                    .toLighter,
+                              ),
+                            ),
+                          ),
+                        Expanded(
+                          child: _ProfilesGrid(
+                            profiles: profiles,
+                            currentProfileId: state.currentProfileId,
+                            spacing: spacing,
+                            revealsSelected: !picker,
+                            hasPool:
+                                !picker &&
+                                (showPool ||
+                                    offered.isNotEmpty ||
+                                    profiles.any(
+                                      (profile) =>
+                                          profile.type == ProfileType.url,
+                                    )),
                           ),
                         ),
-                      ),
-                    Expanded(
-                      child: _ProfilesGrid(
-                        profiles: profiles,
-                        offered: offered,
-                        currentProfileId: state.currentProfileId,
-                        spacing: spacing,
-                        revealsSelected: !picker,
-                        hasPool: !picker,
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
               PositionedDirectional(
@@ -265,7 +339,6 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
 class _ProfilesGrid extends ConsumerStatefulWidget {
   const _ProfilesGrid({
     required this.profiles,
-    required this.offered,
     required this.currentProfileId,
     required this.spacing,
     required this.revealsSelected,
@@ -273,7 +346,6 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
   });
 
   final List<Profile> profiles;
-  final List<ManagedSubscription> offered;
   final int? currentProfileId;
   final double spacing;
   final bool revealsSelected;
@@ -333,7 +405,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
       return null;
     }
     final height = _profileItemHeight;
-    final row = (index + widget.offered.length) ~/ _columnsFor(width);
+    final row = index ~/ _columnsFor(width);
     final atTop = row * (height + widget.spacing);
     final atBottom = atTop + _padding.vertical + height - viewport;
     if (pixels >= atBottom && pixels <= atTop) {
@@ -348,10 +420,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     if (!_revealed) {
       return 0;
     }
-    final rows =
-        ((widget.profiles.length + widget.offered.length) /
-                _columnsFor(size.width))
-            .ceil();
+    final rows = (widget.profiles.length / _columnsFor(size.width)).ceil();
     final extent =
         _padding.vertical +
         rows * _profileItemHeight +
@@ -397,13 +466,9 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
             crossAxisSpacing: widget.spacing,
             mainAxisExtent: _profileItemHeight,
           ),
-          itemCount: profiles.length + widget.offered.length,
+          itemCount: profiles.length,
           itemBuilder: (context, index) {
-            if (index < widget.offered.length) {
-              final source = widget.offered[index];
-              return _ManagedOffer(key: ValueKey(source.id), source: source);
-            }
-            final profile = profiles[index - widget.offered.length];
+            final profile = profiles[index];
             return ProfileItem(
               key: ValueKey(profile.id),
               profile: profile,
@@ -429,53 +494,71 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   }
 }
 
-class _ManagedOffer extends ConsumerStatefulWidget {
-  const _ManagedOffer({super.key, required this.source});
+class _ConnectManagedDialog extends StatefulWidget {
+  const _ConnectManagedDialog({required this.sources});
 
-  final ManagedSubscription source;
+  final List<ManagedSubscription> sources;
 
   @override
-  ConsumerState<_ManagedOffer> createState() => _ManagedOfferState();
+  State<_ConnectManagedDialog> createState() => _ConnectManagedDialogState();
 }
 
-class _ManagedOfferState extends ConsumerState<_ManagedOffer> {
-  bool _adding = false;
+class _ConnectManagedDialogState extends State<_ConnectManagedDialog> {
+  late final _selected = widget.sources.map((source) => source.id).toSet();
 
-  Future<void> _add() async {
-    setState(() => _adding = true);
-    final action = ref.read(profilesActionProvider.notifier);
-    try {
-      await globalState.safeRun(() async {
-        await action.activateManagedSource(widget.source);
-        await action.refreshActiveConfigPool();
-      });
-    } finally {
-      if (mounted) setState(() => _adding = false);
-    }
+  void _toggle(String id) {
+    setState(() {
+      if (!_selected.add(id)) _selected.remove(id);
+    });
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListRow(
-      title: Text(
-        widget.source.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    return AlertDialog(
+      title: l10n.connectManagedConfigs,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        TextButton(
+          onPressed: _selected.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(_selected.toSet()),
+          child: Text(l10n.add),
+        ),
+      ],
+      child: SizedBox(
+        width: 380,
+        height: math.min(300.0, widget.sources.length * 64.0),
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: widget.sources.length,
+          itemBuilder: (_, index) {
+            final source = widget.sources[index];
+            return DecorationListItem(
+              onPressed: () => _toggle(source.id),
+              title: Text(
+                source.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                source.url.host,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Checkbox(
+                value: _selected.contains(source.id),
+                onChanged: (_) => _toggle(source.id),
+              ),
+            );
+          },
+        ),
       ),
-      subtitle: Text(
-        widget.source.url.host,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: _adding
-          ? const ActivityIndicator(size: 20)
-          : TonalButton(
-              label: context.appLocalizations.add,
-              size: TonalButtonSize.compact,
-              onPressed: () => unawaited(_add()),
-            ),
-    ),
-  );
+    );
+  }
 }
 
 class ProfileItem extends ConsumerWidget {

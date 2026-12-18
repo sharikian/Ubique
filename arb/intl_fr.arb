@@ -270,6 +270,8 @@
   "clipboardWriteFailed": "Impossible de copier dans le presse-papiers. La sélection est peut-être trop volumineuse",
   "paste": "Coller",
   "testUrl": "URL de test",
+  "connectManagedConfigs": "Se connecter aux configurations",
+  "resizeConfigList": "Ajuster la hauteur de la liste",
   "configProbeTarget": "Nombre cible de tests réussis",
   "delayTestTimeout": "Délai d’expiration du test de latence",
   "sync": "Synchroniser",

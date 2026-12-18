@@ -25,6 +25,8 @@ This document records requested behavior, including historical goals. It is a ba
 - Order the desktop sidebar Dashboard, Configs, Servers, and Settings. Open connection details from Settings and offer Persian in a first-launch dialog when the desktop timezone suggests it.
 - Stop foreground ping progress after the configurable number of successful tests, defaulting to eight, and open the review. Cache background subscription tests, suppress repeated failures temporarily, and keep healthy subscription candidates available for Auto without adding them to Default before confirmation.
 - Remove the aggregate failure row under Default while keeping each configuration's result available.
+- Keep imported configurations visible immediately, allow the Default configuration list to be resized by dragging its bottom handle, and show managed subscription offers below Default with explicit confirmation.
+- Show refresh additions and removals side by side and omit unchanged configurations.
 - Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
 
 ## Historical product goals

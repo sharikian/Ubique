@@ -270,6 +270,8 @@
   "clipboardWriteFailed": "クリップボードにコピーできませんでした。選択範囲が大きすぎる可能性があります",
   "paste": "貼り付け",
   "testUrl": "テストURL",
+  "connectManagedConfigs": "設定に接続",
+  "resizeConfigList": "設定一覧の高さを変更",
   "configProbeTarget": "成功した遅延テストの目標数",
   "delayTestTimeout": "遅延テストのタイムアウト",
   "sync": "同期",

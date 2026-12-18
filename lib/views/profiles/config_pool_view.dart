@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ubique/common/common.dart';
+import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/config_pool.dart';
@@ -18,10 +19,20 @@ import 'config_node_editor.dart';
 import 'preview.dart';
 
 final _catalog = FutureProvider.autoDispose((ref) {
+  ref.watch(configCatalogRevisionProvider);
   ref.watch(profilesProvider);
   ref.watch(configSelectionProvider.select((state) => state.sources));
   ref.watch(configSelectionProvider.select((state) => state.excludedNodes));
   ref.watch(configSelectionProvider.select((state) => state.promotedNodes));
+  final controlStamp = (control.manifest?.revision, control.managedConsent);
+  void controlChanged() {
+    if (controlStamp != (control.manifest?.revision, control.managedConsent)) {
+      ref.invalidateSelf();
+    }
+  }
+
+  control.addListener(controlChanged);
+  ref.onDispose(() => control.removeListener(controlChanged));
   return ref.read(profilesActionProvider.notifier).readConfigPool();
 });
 
@@ -38,11 +49,7 @@ final poolHiddenProfilesProvider = Provider.autoDispose<Set<int>>((ref) {
     configSelectionProvider.select((state) => state.poolId),
   );
   final catalog = ref.watch(_catalog).value;
-  return {
-    ?poolId,
-    ...?catalog?.local,
-    if (!system.isDesktop) ...?catalog?.managed,
-  };
+  return {?poolId, ...?catalog?.local};
 });
 
 Future<void> showDefaultConfigRoute(
@@ -200,17 +207,28 @@ Future<void> showAppConfigRoute(
 }
 
 class ConfigPoolPanel extends ConsumerStatefulWidget {
-  const ConfigPoolPanel({super.key, required this.batchActions});
+  const ConfigPoolPanel({
+    super.key,
+    required this.batchActions,
+    required this.maxListHeight,
+  });
 
   final ValueNotifier<Widget?> batchActions;
+  final double maxListHeight;
 
   @override
   ConsumerState<ConfigPoolPanel> createState() => _ConfigPoolPanelState();
 }
 
 class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
-  bool _expanded = true;
-  bool _showAll = true;
+  final _listHeight = ValueNotifier<double?>(null);
+
+  @override
+  void dispose() {
+    _listHeight.dispose();
+    super.dispose();
+  }
+
   bool _testing = false;
   final Set<String> _selected = {};
   String? _pendingNode;
@@ -475,17 +493,20 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
     final url = configProbeUrlOf(ref.watch(realTestUrlProvider()));
     final delays =
         ref.watch(delayDataSourceProvider)[url] ?? const <String, int>{};
-    final healthy = nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
-      ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
-    final picked = nodes.where((node) => node.id == activeNode).firstOrNull;
-    final preview = [
-      if (picked != null) picked,
-      ...(healthy.isEmpty ? nodes : healthy).where(
-        (node) => node.id != activeNode,
-      ),
-    ].take(5).toList();
-    final shown = _showAll ? nodes : preview;
-    final canShowLess = preview.length < nodes.length;
+    final measure = globalState.measure;
+    final rowHeight = listRowExtent(
+      titleHeight: measure.textHeight(AppTextStyle.headline),
+      subtitleHeight: measure.textHeight(AppTextStyle.footnote),
+    );
+    final maxHeight = math.min(
+      math.max(0.0, widget.maxListHeight),
+      nodes.length * rowHeight,
+    );
+    final minHeight = math.min(rowHeight, maxHeight);
+    double heightOf(double? height) =>
+        (height ?? maxHeight).clamp(minHeight, maxHeight);
+    void resize(double delta) => _listHeight.value =
+        (heightOf(_listHeight.value) + delta).clamp(minHeight, maxHeight);
     final imported = nodes.where((node) => node.local).toList();
     final card = Card(
       radius: AppCorner.xl,
@@ -513,325 +534,281 @@ class _ConfigPoolPanelState extends ConsumerState<ConfigPoolPanel> {
                       color: context.colorScheme.error,
                     ),
                   ),
-                IconButton(
-                  tooltip: _expanded ? l10n.showLess : l10n.configShowAll,
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  icon: AnimatedRotation(
-                    turns: _expanded ? .5 : 0,
-                    duration: context.motionDuration(commonDuration),
-                    curve: Easing.standard,
-                    child: const GlyphIcon(AppGlyphs.chevronDown),
-                  ),
-                ),
               ],
             ),
           ),
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: _expanded ? 1 : 0),
-            duration: context.motionDuration(commonDuration),
-            curve: Easing.standard,
-            builder: (_, progress, child) => ClipRect(
-              child: Align(
-                alignment: Alignment.topCenter,
-                heightFactor: progress,
-                child: child,
+          if (nodes.isNotEmpty)
+            ValueListenableBuilder<double?>(
+              valueListenable: _listHeight,
+              builder: (_, height, child) =>
+                  SizedBox(height: heightOf(height), child: child),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                primary: false,
+                itemCount: nodes.length,
+                itemBuilder: (_, index) {
+                  final node = nodes[index];
+                  final delay = delays[node.id];
+                  final type = '${node.definition['type'] ?? ''}';
+                  final server = '${node.definition['server'] ?? ''}';
+                  final port = '${node.definition['port'] ?? ''}';
+                  final address = server.contains(':') && port.isNotEmpty
+                      ? '[$server]:$port'
+                      : server.isEmpty || port.isEmpty
+                      ? server
+                      : '$server:$port';
+                  return Consumer(
+                    builder: (context, ref, _) {
+                      final country =
+                          ref
+                              .watch(
+                                outboundIpProbeProvider.select(
+                                  (state) =>
+                                      state.valueOf(node.id)?.countryCode,
+                                ),
+                              )
+                              ?.toUpperCase() ??
+                          ref
+                              .watch(
+                                configCountriesProvider.select(
+                                  (countries) => countries[node.id],
+                                ),
+                              )
+                              ?.toUpperCase() ??
+                          _flagCountryIn(node.name);
+                      return LayoutBuilder(
+                        builder: (context, _) {
+                          final batchSelected = _selected.contains(node.id);
+                          final selected = activeNode == node.id;
+                          final flag = _configFlagColors(country);
+                          final scheme = context.colorScheme;
+                          final responsive = delay != null && delay > 0;
+                          final detail = [
+                            if (type.isNotEmpty)
+                              TextSpan(text: type.toUpperCase()),
+                            if (address.isNotEmpty)
+                              TextSpan(
+                                text: address,
+                                style: flag == null
+                                    ? null
+                                    : TextStyle(
+                                        color: Color.alphaBlend(
+                                          Color(
+                                            flag.$1,
+                                          ).withValues(alpha: 0.30),
+                                          scheme.onSurface,
+                                        ),
+                                      ),
+                              ),
+                            if (delay != null)
+                              TextSpan(
+                                text: responsive
+                                    ? '$delay ms'
+                                    : delayFailureText(delay, l10n),
+                                style: TextStyle(
+                                  color: responsive
+                                      ? scheme.success
+                                      : scheme.error,
+                                ),
+                              ),
+                          ];
+                          final item = Card(
+                            radius: AppCorner.md,
+                            fill: flag == null ? null : const Color(0x00000000),
+                            onPressed: _selected.isEmpty
+                                ? () => _select(node)
+                                : () => _toggleSelection(node),
+                            isSelected: batchSelected,
+                            fillsSelection: batchSelected,
+                            child: ListRow(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              title: Text(
+                                node.name,
+                                style: responsive
+                                    ? TextStyle(color: scheme.success)
+                                    : null,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: detail.isEmpty
+                                  ? null
+                                  : Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(
+                                            text: country == null
+                                                ? '🌐 '
+                                                : '${country.countryFlagEmoji} ',
+                                          ),
+                                          for (final (index, span)
+                                              in detail.indexed) ...[
+                                            if (index > 0)
+                                              const TextSpan(text: ' · '),
+                                            span,
+                                          ],
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                    ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (batchSelected)
+                                    const SelectionBadge(size: 18),
+                                  if (_testingNodes.contains(node.id))
+                                    const ActivityIndicator(size: 20),
+                                  IconButton(
+                                    tooltip: l10n.qrcode,
+                                    onPressed: _testing
+                                        ? null
+                                        : () => _showShare(node),
+                                    icon: const GlyphIcon(AppGlyphs.qrCode),
+                                  ),
+                                  PopupAnchor(
+                                    targetBuilder: (open) => IconButton(
+                                      tooltip: l10n.more,
+                                      onPressed: _testing ? null : open,
+                                      icon: const GlyphIcon(AppGlyphs.more),
+                                    ),
+                                    popupBuilder: (_) => PopupMenu(
+                                      items: [
+                                        PopupMenuItem(
+                                          glyph: AppGlyphs.copy,
+                                          label: l10n.copyLink,
+                                          onPressed: () => _share(node),
+                                        ),
+                                        if (node.local)
+                                          PopupMenuItem(
+                                            glyph: AppGlyphs.edit,
+                                            label: l10n.edit,
+                                            onPressed: () => _edit(node),
+                                          ),
+                                        PopupMenuItem(
+                                          glyph: AppGlyphs.bolt,
+                                          label: l10n.configTestDelay,
+                                          onPressed: () => _test([node]),
+                                        ),
+                                        if (node.local ||
+                                            node.source.type == ProfileType.url)
+                                          PopupMenuItem(
+                                            glyph: AppGlyphs.delete,
+                                            label: l10n.delete,
+                                            danger: true,
+                                            onPressed: () => _remove([node]),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                          final menu = GestureDetector(
+                            onLongPress: () => _toggleSelection(node),
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: ShapeDecoration(
+                                shape: AppShape.all(AppCorner.md).copyWith(
+                                  side: selected
+                                      ? BorderSide(
+                                          color: scheme.primary,
+                                          width: 2,
+                                        )
+                                      : BorderSide.none,
+                                ),
+                              ),
+                              child: flag == null
+                                  ? item
+                                  : _flagRowFill(context, flag, item),
+                            ),
+                          );
+                          if (!system.isAndroid) return menu;
+                          final rtl =
+                              Directionality.of(context) == TextDirection.rtl;
+                          final testDirection = rtl
+                              ? DismissDirection.startToEnd
+                              : DismissDirection.endToStart;
+                          return Dismissible(
+                            key: ValueKey(node.id),
+                            direction: _testing
+                                ? DismissDirection.none
+                                : node.local
+                                ? DismissDirection.horizontal
+                                : testDirection,
+                            background: _swipeFeedback(
+                              context,
+                              ping: node.local ? rtl : true,
+                              atStart: node.local || rtl,
+                            ),
+                            secondaryBackground: node.local
+                                ? _swipeFeedback(
+                                    context,
+                                    ping: !rtl,
+                                    atStart: false,
+                                  )
+                                : null,
+                            confirmDismiss: (direction) async {
+                              if (direction == testDirection) {
+                                unawaited(_test([node]));
+                                return false;
+                              }
+                              return true;
+                            },
+                            onDismissed: (_) async {
+                              setState(() => _dismissed.add(node.id));
+                              await globalState.safeRun(() async {
+                                await ref
+                                    .read(profilesActionProvider.notifier)
+                                    .removePoolNodes({node.id});
+                              });
+                              if (mounted) {
+                                await ref.refresh(_catalog.future);
+                                if (mounted)
+                                  setState(() => _dismissed.remove(node.id));
+                              }
+                            },
+                            child: menu,
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
               ),
             ),
-            child: IgnorePointer(
-              ignoring: !_expanded,
-              child: ExcludeSemantics(
-                excluding: !_expanded,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (shown.isNotEmpty)
-                      SizedBox(
-                        height: _showAll && shown.length > 5
-                            ? MediaQuery.sizeOf(context).height * .34
-                            : null,
-                        child: ListView.builder(
-                          padding: EdgeInsets.zero,
-                          primary: false,
-                          shrinkWrap: !_showAll || shown.length <= 5,
-                          physics: !_showAll || shown.length <= 5
-                              ? const NeverScrollableScrollPhysics()
-                              : null,
-                          key: ValueKey(_showAll),
-                          itemCount: shown.length,
-                          itemBuilder: (_, index) {
-                            final node = shown[index];
-                            final delay = delays[node.id];
-                            final type = '${node.definition['type'] ?? ''}';
-                            final server = '${node.definition['server'] ?? ''}';
-                            final port = '${node.definition['port'] ?? ''}';
-                            final address =
-                                server.contains(':') && port.isNotEmpty
-                                ? '[$server]:$port'
-                                : server.isEmpty || port.isEmpty
-                                ? server
-                                : '$server:$port';
-                            return Consumer(
-                              builder: (context, ref, _) {
-                                final country =
-                                    ref
-                                        .watch(
-                                          outboundIpProbeProvider.select(
-                                            (state) => state
-                                                .valueOf(node.id)
-                                                ?.countryCode,
-                                          ),
-                                        )
-                                        ?.toUpperCase() ??
-                                    ref
-                                        .watch(
-                                          configCountriesProvider.select(
-                                            (countries) => countries[node.id],
-                                          ),
-                                        )
-                                        ?.toUpperCase() ??
-                                    _flagCountryIn(node.name);
-                                return LayoutBuilder(
-                                  builder: (context, _) {
-                                    final batchSelected = _selected.contains(
-                                      node.id,
-                                    );
-                                    final selected = activeNode == node.id;
-                                    final flag = _configFlagColors(country);
-                                    final scheme = context.colorScheme;
-                                    final responsive =
-                                        delay != null && delay > 0;
-                                    final detail = [
-                                      if (type.isNotEmpty)
-                                        TextSpan(text: type.toUpperCase()),
-                                      if (address.isNotEmpty)
-                                        TextSpan(
-                                          text: address,
-                                          style: flag == null
-                                              ? null
-                                              : TextStyle(
-                                                  color: Color.alphaBlend(
-                                                    Color(
-                                                      flag.$1,
-                                                    ).withValues(alpha: 0.30),
-                                                    scheme.onSurface,
-                                                  ),
-                                                ),
-                                        ),
-                                      if (delay != null)
-                                        TextSpan(
-                                          text: responsive
-                                              ? '$delay ms'
-                                              : delayFailureText(delay, l10n),
-                                          style: TextStyle(
-                                            color: responsive
-                                                ? scheme.success
-                                                : scheme.error,
-                                          ),
-                                        ),
-                                    ];
-                                    final item = Card(
-                                      radius: AppCorner.md,
-                                      fill: flag == null
-                                          ? null
-                                          : const Color(0x00000000),
-                                      onPressed: _selected.isEmpty
-                                          ? () => _select(node)
-                                          : () => _toggleSelection(node),
-                                      isSelected: batchSelected,
-                                      fillsSelection: batchSelected,
-                                      child: ListRow(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                        ),
-                                        title: Text(
-                                          node.name,
-                                          style: responsive
-                                              ? TextStyle(color: scheme.success)
-                                              : null,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        subtitle: detail.isEmpty
-                                            ? null
-                                            : Text.rich(
-                                                TextSpan(
-                                                  children: [
-                                                    TextSpan(
-                                                      text: country == null
-                                                          ? '🌐 '
-                                                          : '${country.countryFlagEmoji} ',
-                                                    ),
-                                                    for (final (index, span)
-                                                        in detail.indexed) ...[
-                                                      if (index > 0)
-                                                        const TextSpan(
-                                                          text: ' · ',
-                                                        ),
-                                                      span,
-                                                    ],
-                                                  ],
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textDirection:
-                                                    TextDirection.ltr,
-                                              ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (batchSelected)
-                                              const SelectionBadge(size: 18),
-                                            if (_testingNodes.contains(node.id))
-                                              const ActivityIndicator(size: 20),
-                                            IconButton(
-                                              tooltip: l10n.qrcode,
-                                              onPressed: _testing
-                                                  ? null
-                                                  : () => _showShare(node),
-                                              icon: const GlyphIcon(
-                                                AppGlyphs.qrCode,
-                                              ),
-                                            ),
-                                            PopupAnchor(
-                                              targetBuilder: (open) =>
-                                                  IconButton(
-                                                    tooltip: l10n.more,
-                                                    onPressed: _testing
-                                                        ? null
-                                                        : open,
-                                                    icon: const GlyphIcon(
-                                                      AppGlyphs.more,
-                                                    ),
-                                                  ),
-                                              popupBuilder: (_) => PopupMenu(
-                                                items: [
-                                                  PopupMenuItem(
-                                                    glyph: AppGlyphs.copy,
-                                                    label: l10n.copyLink,
-                                                    onPressed: () =>
-                                                        _share(node),
-                                                  ),
-                                                  if (node.local)
-                                                    PopupMenuItem(
-                                                      glyph: AppGlyphs.edit,
-                                                      label: l10n.edit,
-                                                      onPressed: () =>
-                                                          _edit(node),
-                                                    ),
-                                                  PopupMenuItem(
-                                                    glyph: AppGlyphs.bolt,
-                                                    label: l10n.configTestDelay,
-                                                    onPressed: () =>
-                                                        _test([node]),
-                                                  ),
-                                                  if (node.local ||
-                                                      node.source.type ==
-                                                          ProfileType.url)
-                                                    PopupMenuItem(
-                                                      glyph: AppGlyphs.delete,
-                                                      label: l10n.delete,
-                                                      danger: true,
-                                                      onPressed: () =>
-                                                          _remove([node]),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                    final menu = GestureDetector(
-                                      onLongPress: () => _toggleSelection(node),
-                                      child: DecoratedBox(
-                                        position: DecorationPosition.foreground,
-                                        decoration: ShapeDecoration(
-                                          shape: AppShape.all(AppCorner.md)
-                                              .copyWith(
-                                                side: selected
-                                                    ? BorderSide(
-                                                        color: scheme.primary,
-                                                        width: 2,
-                                                      )
-                                                    : BorderSide.none,
-                                              ),
-                                        ),
-                                        child: flag == null
-                                            ? item
-                                            : _flagRowFill(context, flag, item),
-                                      ),
-                                    );
-                                    if (!system.isAndroid) return menu;
-                                    final rtl =
-                                        Directionality.of(context) ==
-                                        TextDirection.rtl;
-                                    final testDirection = rtl
-                                        ? DismissDirection.startToEnd
-                                        : DismissDirection.endToStart;
-                                    return Dismissible(
-                                      key: ValueKey(node.id),
-                                      direction: _testing
-                                          ? DismissDirection.none
-                                          : node.local
-                                          ? DismissDirection.horizontal
-                                          : testDirection,
-                                      background: _swipeFeedback(
-                                        context,
-                                        ping: node.local ? rtl : true,
-                                        atStart: node.local || rtl,
-                                      ),
-                                      secondaryBackground: node.local
-                                          ? _swipeFeedback(
-                                              context,
-                                              ping: !rtl,
-                                              atStart: false,
-                                            )
-                                          : null,
-                                      confirmDismiss: (direction) async {
-                                        if (direction == testDirection) {
-                                          unawaited(_test([node]));
-                                          return false;
-                                        }
-                                        return true;
-                                      },
-                                      onDismissed: (_) async {
-                                        setState(() => _dismissed.add(node.id));
-                                        await globalState.safeRun(() async {
-                                          await ref
-                                              .read(
-                                                profilesActionProvider.notifier,
-                                              )
-                                              .removePoolNodes({node.id});
-                                        });
-                                        if (mounted) {
-                                          await ref.refresh(_catalog.future);
-                                          if (mounted)
-                                            setState(
-                                              () => _dismissed.remove(node.id),
-                                            );
-                                        }
-                                      },
-                                      child: menu,
-                                    );
-                                  },
-                                );
-                              },
-                            );
-                          },
+          if (nodes.isNotEmpty && maxHeight > minHeight)
+            Semantics(
+              label: l10n.resizeConfigList,
+              onIncrease: () => resize(rowHeight),
+              onDecrease: () => resize(-rowHeight),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeUpDown,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: (details) => resize(details.delta.dy),
+                  child: SizedBox(
+                    height: 24,
+                    width: double.infinity,
+                    child: Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: ShapeDecoration(
+                          color: context.colorScheme.onSurface.withValues(
+                            alpha: 0.4,
+                          ),
+                          shape: AppShape.full,
                         ),
                       ),
-                    if (canShowLess)
-                      TextButton(
-                        onPressed: () => setState(() => _showAll = !_showAll),
-                        child: Text(
-                          _showAll ? l10n.showLess : l10n.configShowAll,
-                        ),
-                      ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

@@ -270,6 +270,8 @@
   "clipboardWriteFailed": "Не удалось скопировать в буфер обмена. Возможно, выделение слишком велико",
   "paste": "Вставить",
   "testUrl": "URL для теста",
+  "connectManagedConfigs": "Подключить конфигурации",
+  "resizeConfigList": "Изменить высоту списка",
   "configProbeTarget": "Целевое число успешных проверок",
   "delayTestTimeout": "Тайм-аут теста задержки",
   "sync": "Синхронизация",

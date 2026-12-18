@@ -270,6 +270,8 @@
   "clipboardWriteFailed": "无法复制到剪贴板，所选内容可能过大",
   "paste": "粘贴",
   "testUrl": "测速链接",
+  "connectManagedConfigs": "连接到配置",
+  "resizeConfigList": "调整配置列表高度",
   "configProbeTarget": "成功延迟测试目标数",
   "delayTestTimeout": "延迟测试超时",
   "sync": "同步",
