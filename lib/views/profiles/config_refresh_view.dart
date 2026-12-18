@@ -304,39 +304,103 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
             .take(_target)
             .map((entry) => entry.key)
             .toSet();
-    final rows = [
-      if (_finished) ...[
+    final additions = [
+      if (_finished)
         for (final node in [
           ..._after.where((node) => recentIds.contains(node.id)),
           ..._after.where((node) => !recentIds.contains(node.id)),
         ])
-          if (node.source.type != ProfileType.url ||
-              oldIds.contains(node.id) ||
-              (_delays[node.id] ?? 0) > 0 ||
-              recentIds.contains(node.id))
+          if (!oldIds.contains(node.id) &&
+              (node.source.type == ProfileType.url ||
+                  !_excluded.contains(node.id)) &&
+              (node.source.type != ProfileType.url ||
+                  (_delays[node.id] ?? 0) > 0 ||
+                  recentIds.contains(node.id)))
             (
               node,
-              node.source.type == ProfileType.url ||
-                      oldIds.contains(node.id) ||
-                      _excluded.contains(node.id)
+              node.source.type == ProfileType.url
                   ? _RefreshChoice.unchanged
                   : _RefreshChoice.added,
             ),
+    ];
+    final removals = [
+      if (_finished)
         for (final node in _before)
           if (!newIds.contains(node.id)) (node, _RefreshChoice.removed),
-      ],
     ];
-    final selected = {
-      for (final (node, choice) in rows)
-        if ((_choices[node.id] ?? choice).includes(
-          originallyIncluded: oldIds.contains(node.id),
-        ))
-          node.id,
-    };
+    final rows = [...additions, ...removals];
+    final selected = {...oldIds};
+    for (final (node, suggested) in rows) {
+      if ((_choices[node.id] ?? suggested).includes(
+        originallyIncluded: oldIds.contains(node.id),
+      )) {
+        selected.add(node.id);
+      } else {
+        selected.remove(node.id);
+      }
+    }
     final added = selected.difference(oldIds).length;
     final removed = oldIds.difference(selected).length;
+    final rowCount = math.max(additions.length, removals.length);
     final canSave = _finished && (_stages.isNotEmpty || _choices.isNotEmpty);
     final succeeded = _finished && !_cancelled && _errors.isEmpty;
+    Widget buildRow((ConfigNode, _RefreshChoice) row) {
+      final (node, suggested) = row;
+      final choice = _choices[node.id] ?? suggested;
+      final status = switch (choice) {
+        _RefreshChoice.added => l10n.configRefreshAdded,
+        _RefreshChoice.removed => l10n.configRefreshRemoved,
+        _RefreshChoice.unchanged =>
+          oldIds.contains(node.id) ? l10n.restore : l10n.add,
+      };
+      final delay = _delays[node.id] ?? _cachedDelays[node.id];
+      return DecorationListItem(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        onPressed: _applying
+            ? null
+            : () => _update(() {
+                final change = oldIds.contains(node.id)
+                    ? _RefreshChoice.removed
+                    : _RefreshChoice.added;
+                _choices[node.id] = choice == change
+                    ? _RefreshChoice.unchanged
+                    : change;
+              }),
+        title: Text(node.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          [
+            status,
+            if (delay != null)
+              delay > 0 ? '$delay ms' : delayFailureText(delay, l10n)
+            else if (newIds.contains(node.id))
+              l10n.configRefreshPending,
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: switch (choice) {
+              _RefreshChoice.added => context.colorScheme.success,
+              _RefreshChoice.removed => context.colorScheme.error,
+              _RefreshChoice.unchanged => null,
+            },
+          ),
+        ),
+      );
+    }
+
+    final availableHeight = MediaQuery.sizeOf(context).height * .4;
+    final errorHeight = math.min(
+      _errors.length * 64.0,
+      rowCount == 0 ? availableHeight : availableHeight * .25,
+    );
+    final listHeight = math.min(rowCount * 72.0, availableHeight - errorHeight);
+    Widget buildList(List<(ConfigNode, _RefreshChoice)> entries) =>
+        ListView.builder(
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: entries.length,
+          itemBuilder: (_, index) => buildRow(entries[index]),
+        );
     return AlertDialog(
       title: _finished
           ? (_cancelled
@@ -377,82 +441,52 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
                   AppGlyphs.checkCircle,
                   color: context.colorScheme.success,
                 ),
-              if (added > 0 || removed > 0) ...[
+              if (rows.isNotEmpty) ...[
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 16,
                   children: [
-                    if (added > 0)
-                      Text(
+                    Expanded(
+                      child: Text(
                         '${l10n.configRefreshAdded}: $added',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: context.colorScheme.success),
                       ),
-                    if (removed > 0)
-                      Text(
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
                         '${l10n.configRefreshRemoved}: $removed',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: context.colorScheme.error),
                       ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
               ],
             ],
-            if (_finished && (rows.isNotEmpty || _errors.isNotEmpty))
+            if (_finished && rows.isNotEmpty)
               SizedBox(
-                height: math.min(
-                  MediaQuery.sizeOf(context).height * .4,
-                  (rows.length + _errors.length) * 56.0,
+                height: listHeight,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: buildList(additions)),
+                    const SizedBox(width: 8),
+                    Expanded(child: buildList(removals)),
+                  ],
                 ),
+              ),
+            if (_finished && _errors.isNotEmpty)
+              SizedBox(
+                height: errorHeight,
                 child: ListView.builder(
+                  primary: false,
                   padding: EdgeInsets.zero,
-                  itemCount: rows.length + _errors.length,
-                  itemBuilder: (context, index) {
-                    if (index >= rows.length) {
-                      return DecorationListItem(
-                        title: Text(_errors[index - rows.length]),
-                      );
-                    }
-                    final (node, suggested) = rows[index];
-                    final choice = _choices[node.id] ?? suggested;
-                    final status = switch (choice) {
-                      _RefreshChoice.added => l10n.configRefreshAdded,
-                      _RefreshChoice.removed => l10n.configRefreshRemoved,
-                      _RefreshChoice.unchanged => l10n.configRefreshUnchanged,
-                    };
-                    final delay = _delays[node.id] ?? _cachedDelays[node.id];
-                    return DecorationListItem(
-                      onPressed: _applying
-                          ? null
-                          : () => _update(() {
-                              final choices = _RefreshChoice.values;
-                              _choices[node.id] =
-                                  choices[(choice.index + 1) % choices.length];
-                            }),
-                      title: Text(
-                        node.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          status,
-                          if (delay != null)
-                            delay > 0
-                                ? '$delay ms'
-                                : delayFailureText(delay, l10n)
-                          else if (newIds.contains(node.id))
-                            l10n.configRefreshPending,
-                        ].join(' · '),
-                        style: TextStyle(
-                          color: switch (choice) {
-                            _RefreshChoice.added => context.colorScheme.success,
-                            _RefreshChoice.removed => context.colorScheme.error,
-                            _RefreshChoice.unchanged => null,
-                          },
-                        ),
-                      ),
-                    );
-                  },
+                  itemCount: _errors.length,
+                  itemBuilder: (_, index) =>
+                      DecorationListItem(title: Text(_errors[index])),
                 ),
               ),
           ],
