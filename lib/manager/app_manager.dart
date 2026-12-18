@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:ubique/common/common.dart';
 import 'package:ubique/common/control_plane.dart';
@@ -11,7 +10,6 @@ import 'package:ubique/providers/mitm.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';
 import 'package:ubique/ui/ui.dart';
-import 'package:ubique/widgets/control_ads.dart';
 import 'package:ubique/widgets/icon.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -282,13 +280,7 @@ class _Sidebar extends ConsumerWidget {
         version: version,
       ),
     );
-    if (!expanded || Platform.isAndroid) return sidebar;
-    return Column(
-      children: [
-        Expanded(child: sidebar),
-        const ControlBanner(AdPlacement.desktopSidebar),
-      ],
-    );
+    return sidebar;
   }
 }
 
