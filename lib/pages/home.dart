@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:ubique/common/common.dart';
-import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/manager/app_manager.dart';
 import 'package:ubique/models/common.dart';
@@ -120,8 +118,6 @@ class _HomeShell extends ConsumerWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (isMobile && floating && Platform.isAndroid)
-                              const ControlBanner(AdPlacement.androidBanner),
                             NavigationDock(
                               destinations: [
                                 for (final item in navigationItems)
@@ -147,8 +143,6 @@ class _HomeShell extends ConsumerWidget {
               ],
             ),
           ),
-          if ((!isMobile || !floating) && Platform.isAndroid)
-            const ControlBanner(AdPlacement.androidBanner),
           AnimatedVisibility.bottomNavigation(
             visible: isMobile && !floating,
             child: _NavigationPadding(

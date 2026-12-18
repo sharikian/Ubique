@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:ubique/common/common.dart';
@@ -110,7 +111,14 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
               },
             ),
           ),
-          const ControlBanner(AdPlacement.desktopDashboard),
+          ControlBanner(
+            Platform.isAndroid
+                ? AdPlacement.androidBanner
+                : AdPlacement.desktopDashboard,
+            active:
+                ref.watch(currentPageLabelProvider) == PageLabel.dashboard &&
+                ref.watch(appVisibleProvider),
+          ),
         ],
       ),
     );

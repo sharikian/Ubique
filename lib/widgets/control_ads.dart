@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../common/context.dart';
 import '../common/control_plane.dart';
 
 const _adOrigin = 'https://ubique.sharik.dev';
@@ -19,6 +20,8 @@ class AdManager {
   String? _pendingInterstitial;
   String? _showingInterstitial;
   Completer<bool>? _displayed;
+  Completer<bool>? _loadedInterstitial;
+  final Set<AdPlacement> _bannerSessions = {};
   bool _presenting = false;
   DateTime? _lastAttempt;
 
@@ -32,6 +35,9 @@ class AdManager {
           AdiveryPlugin.addListener(
             onInterstitialLoaded: (placement) {
               if (_pendingInterstitial == placement) {
+                if (_loadedInterstitial?.isCompleted == false) {
+                  _loadedInterstitial!.complete(true);
+                }
                 control.adEvent(
                   'adLoaded',
                   AdPlacement.androidInterstitial,
@@ -68,6 +74,8 @@ class AdManager {
                 );
                 if (_displayed?.isCompleted == false)
                   _displayed!.complete(false);
+                if (_loadedInterstitial?.isCompleted == false)
+                  _loadedInterstitial!.complete(false);
               }
             },
           );
@@ -210,18 +218,29 @@ class AdManager {
                 true) {
               if (_pendingInterstitial != id) {
                 _pendingInterstitial = id;
+                _loadedInterstitial = Completer<bool>();
                 runZonedGuarded(() => AdiveryPlugin.prepareInterstitialAd(id), (
                   _,
                   _,
                 ) {
                   _pendingInterstitial = null;
+                  if (_loadedInterstitial?.isCompleted == false) {
+                    _loadedInterstitial!.complete(false);
+                  }
                   control.adEvent('adError', placement, provider);
                 });
                 Timer(const Duration(minutes: 2), () {
                   if (_pendingInterstitial == id) _pendingInterstitial = null;
                 });
               }
-              continue;
+              final loaded = _loadedInterstitial;
+              if (loaded == null ||
+                  !await loaded.future.timeout(
+                    const Duration(seconds: 5),
+                    onTimeout: () => false,
+                  )) {
+                continue;
+              }
             }
             if (!isConnected() ||
                 !context.mounted ||
@@ -241,9 +260,6 @@ class AdManager {
               onTimeout: () => false,
             )) {
               await impression(placement, provider);
-            } else {
-              // The provider may still show its native screen after a delayed callback.
-              await account(placement);
             }
             _displayed = null;
             return;
@@ -307,9 +323,10 @@ class AdManager {
 }
 
 class ControlBanner extends StatelessWidget {
-  const ControlBanner(this.placement, {super.key});
+  const ControlBanner(this.placement, {super.key, this.active = true});
 
   final AdPlacement placement;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -318,23 +335,30 @@ class ControlBanner extends StatelessWidget {
       builder: (context, _) {
         final manifest = control.manifest;
         if (manifest == null) return const SizedBox.shrink();
-        final providers = controlAds.options(manifest, placement);
-        if (providers.isEmpty) {
-          return const SizedBox.shrink();
-        }
         return LayoutBuilder(
           builder: (_, constraints) {
-            if (constraints.maxWidth < placement.width)
-              return const SizedBox.shrink();
-            return _BannerSlot(
-              key: ValueKey((
-                manifest.revision,
-                providers.map((p) => p.name).join(','),
-              )),
-              manifest: manifest,
-              placement: placement,
-              providers: providers,
-            );
+            final placements = [
+              placement,
+              if (placement == AdPlacement.desktopDashboard)
+                AdPlacement.desktopSidebar,
+            ];
+            for (final slot in placements) {
+              final providers = controlAds.options(manifest, slot);
+              if (constraints.maxWidth < slot.width || providers.isEmpty)
+                continue;
+              return AnimatedSize(
+                duration: context.motionDuration(commonDuration),
+                curve: Easing.standard,
+                child: _BannerSlot(
+                  key: ValueKey((slot, providers.map((p) => p.name).join(','))),
+                  manifest: manifest,
+                  placement: slot,
+                  providers: providers,
+                  active: active,
+                ),
+              );
+            }
+            return const SizedBox.shrink();
           },
         );
       },
@@ -348,8 +372,10 @@ class _BannerSlot extends StatefulWidget {
     required this.manifest,
     required this.placement,
     required this.providers,
+    required this.active,
   });
 
+  final bool active;
   final ControlManifest manifest;
   final AdPlacement placement;
   final List<AdProvider> providers;
@@ -358,7 +384,7 @@ class _BannerSlot extends StatefulWidget {
   State<_BannerSlot> createState() => _BannerSlotState();
 }
 
-class _BannerSlotState extends State<_BannerSlot> {
+class _BannerSlotState extends State<_BannerSlot> with WidgetsBindingObserver {
   List<AdProvider> get _providers => widget.providers;
   var _index = 0;
   bool _allowed = false;
@@ -367,6 +393,10 @@ class _BannerSlotState extends State<_BannerSlot> {
   WebViewController? _web;
   Timer? _timeout;
   Timer? _expiry;
+  Timer? _viewTimer;
+  final Stopwatch _viewTime = Stopwatch();
+  bool _accounted = false;
+  bool _dismissed = false;
 
   AdPlacement get _placement => widget.placement;
   AdRule get _rule => widget.manifest.ads[_placement]!;
@@ -374,14 +404,33 @@ class _BannerSlotState extends State<_BannerSlot> {
   @override
   void initState() {
     super.initState();
-    unawaited(_prepare());
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.isCurrentOf(context) == true;
+    if (isCurrent && !_allowed && widget.active) unawaited(_prepare());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncVisibility();
+    });
   }
 
   Future<void> _prepare() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      if (!mounted || !controlAds.available(preferences, _placement, _rule))
+      final session = _placement.android
+          ? AdPlacement.androidBanner
+          : AdPlacement.desktopDashboard;
+      if (!mounted ||
+          !widget.active ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          controlAds._bannerSessions.contains(session) ||
+          !controlAds.available(preferences, _placement, _rule))
         return;
+      controlAds._bannerSessions.add(session);
       _allowed = true;
       _load();
     } on Object {
@@ -459,18 +508,55 @@ class _BannerSlotState extends State<_BannerSlot> {
     if (provider != AdProvider.aads)
       control.adEvent('adLoaded', _placement, provider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !_visible ||
-          index != _index ||
-          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-          ModalRoute.of(context)?.isCurrent != true)
-        return;
-      if (provider != AdProvider.aads) {
-        unawaited(controlAds.impression(_placement, provider));
-      } else {
-        unawaited(controlAds.account(_placement).catchError((Object _) {}));
-      }
+      if (mounted) _syncVisibility();
     });
+  }
+
+  void _syncVisibility() {
+    final active =
+        _visible &&
+        !_dismissed &&
+        widget.active &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true;
+    _viewTimer?.cancel();
+    if (!active) {
+      _viewTime.stop();
+      return;
+    }
+    if (!_accounted) {
+      _accounted = true;
+      final provider = _providers[_index];
+      if (provider == AdProvider.aads) {
+        unawaited(controlAds.account(_placement).catchError((Object _) {}));
+      } else {
+        unawaited(controlAds.impression(_placement, provider));
+      }
+    }
+    _viewTime.start();
+    if (_viewTime.elapsed >= const Duration(seconds: 30)) {
+      setState(() => _dismissed = true);
+      return;
+    }
+    _viewTimer = Timer(const Duration(seconds: 1), _syncVisibility);
+  }
+
+  @override
+  void didUpdateWidget(covariant _BannerSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      if (widget.active && !_allowed) unawaited(_prepare());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncVisibility();
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_allowed && widget.active)
+      unawaited(_prepare());
+    _syncVisibility();
   }
 
   void _failed(int index) {
@@ -478,6 +564,11 @@ class _BannerSlotState extends State<_BannerSlot> {
     control.adEvent('adError', _placement, _providers[index]);
     _timeout?.cancel();
     _expiry?.cancel();
+    if (_accounted || _dismissed) {
+      _viewTimer?.cancel();
+      setState(() => _dismissed = true);
+      return;
+    }
     setState(() {
       _visible = false;
       _started = false;
@@ -491,12 +582,14 @@ class _BannerSlotState extends State<_BannerSlot> {
   void dispose() {
     _timeout?.cancel();
     _expiry?.cancel();
+    _viewTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_allowed || !_started || _index >= _providers.length)
+    if (!_allowed || !_started || _dismissed || _index >= _providers.length)
       return const SizedBox.shrink();
     final index = _index;
     final provider = _providers[index];
@@ -517,14 +610,30 @@ class _BannerSlotState extends State<_BannerSlot> {
       AdProvider.none => null,
     };
     if (ad == null) return const SizedBox.shrink();
-    return Center(
-      heightFactor: 1,
-      child: SizedBox(
-        width: _placement.width,
-        height: _placement.height,
-        child: ExcludeSemantics(
-          excluding: !_visible,
-          child: IgnorePointer(ignoring: !_visible, child: ad),
+    return Offstage(
+      offstage: !widget.active,
+      child: Center(
+        heightFactor: 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_visible)
+              TextButton(
+                onPressed: () => setState(() {
+                  _dismissed = true;
+                  _viewTimer?.cancel();
+                }),
+                child: Text(context.appLocalizations.close),
+              ),
+            SizedBox(
+              width: _placement.width,
+              height: _placement.height,
+              child: ExcludeSemantics(
+                excluding: !_visible,
+                child: IgnorePointer(ignoring: !_visible, child: ad),
+              ),
+            ),
+          ],
         ),
       ),
     );
