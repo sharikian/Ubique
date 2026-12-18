@@ -28,6 +28,8 @@ This document records requested behavior, including historical goals. It is a ba
 - Keep imported configurations visible immediately, allow the Default configuration list to be resized by dragging its bottom handle, and show managed subscription offers below Default with explicit confirmation.
 - Show refresh additions and removals side by side and omit unchanged configurations.
 - Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
+- Limit banners to the dashboard, give users a separate close action, and retire each banner after 30 seconds of foreground visibility without repetitive reloads. Honor per-placement cooldown and daily limits. Wait for Android interstitial readiness and distinguish provider availability from verified advertising revenue.
+- Synchronize advertising provider readiness with deployed configuration, expose real platform coverage and placement failures in Telegram, and show installation growth, daily VPN-active installations, sessions, and traffic by period, with paginated version statistics.
 
 ## Historical product goals
 

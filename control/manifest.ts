@@ -70,6 +70,24 @@ type ManifestDefaults = Partial<Record<
   'AADS_DESKTOP_DASHBOARD_ID' | 'AADS_DESKTOP_DASHBOARD_URL' |
   'ADIVERY_APP_ID' | 'ADIVERY_BANNER_PLACEMENT_ID' | 'ADIVERY_INTERSTITIAL_PLACEMENT_ID', string>>;
 
+export function configuredAdProviders(env: ManifestDefaults): Draft['providers'] {
+  const ready = (id?: string, url?: string) => {
+    try { return Boolean(id && /^\d+$/.test(id) && url && new URL(url).protocol === 'https:'); }
+    catch { return false; }
+  };
+  return {
+    aads: {
+      androidBanner: ready(env.AADS_ANDROID_BANNER_ID, env.AADS_ANDROID_BANNER_URL),
+      desktop: ready(env.AADS_DESKTOP_SIDEBAR_ID, env.AADS_DESKTOP_SIDEBAR_URL) ||
+        ready(env.AADS_DESKTOP_DASHBOARD_ID, env.AADS_DESKTOP_DASHBOARD_URL),
+    },
+    adivery: {
+      appId: env.ADIVERY_APP_ID || '', bannerId: env.ADIVERY_BANNER_PLACEMENT_ID || '',
+      interstitialId: env.ADIVERY_INTERSTITIAL_PLACEMENT_ID || '',
+    },
+  };
+}
+
 export function defaults(env: ManifestDefaults): Draft {
   return {
     ads: {
@@ -83,17 +101,7 @@ export function defaults(env: ManifestDefaults): Draft {
         }];
       })) as Record<PlacementName, Placement>,
     },
-    providers: {
-      aads: {
-        androidBanner: Boolean(env.AADS_ANDROID_BANNER_ID && env.AADS_ANDROID_BANNER_URL),
-        desktop: Boolean((env.AADS_DESKTOP_SIDEBAR_ID && env.AADS_DESKTOP_SIDEBAR_URL) ||
-          (env.AADS_DESKTOP_DASHBOARD_ID && env.AADS_DESKTOP_DASHBOARD_URL)),
-      },
-      adivery: {
-        appId: env.ADIVERY_APP_ID || '', bannerId: env.ADIVERY_BANNER_PLACEMENT_ID || '',
-        interstitialId: env.ADIVERY_INTERSTITIAL_PLACEMENT_ID || '',
-      },
-    },
+    providers: configuredAdProviders(env),
     campaigns: {},
     featureFlags: Object.fromEntries(consumedFeatureFlags.map(name => [name, true])),
     announcements: [], subscriptions: [],

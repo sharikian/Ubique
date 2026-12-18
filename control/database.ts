@@ -1,5 +1,5 @@
 import {
-  cachedEnvelopeKey, defaults, draftKey, normalizeDraft, open, publishedKey, seal,
+  cachedEnvelopeKey, configuredAdProviders, defaults, draftKey, normalizeDraft, open, publishedKey, seal,
   validateDraft, validateManifest,
 } from './manifest.ts';
 import type { Draft, Envelope, Manifest } from './manifest.ts';
@@ -60,7 +60,7 @@ function decodeState(value: string): ControlState {
   return { manifest, envelope: raw.envelope };
 }
 
-export async function controlState(env: Env): Promise<ControlState> {
+async function storedControlState(env: Env): Promise<ControlState> {
   const row = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
     .bind(stateKey).first<{ value: string }>();
   if (row) return decodeState(row.value);
@@ -88,6 +88,29 @@ export async function controlState(env: Env): Promise<ControlState> {
   const state = decodeState(seeded.value);
   await cacheState(env, state);
   return state;
+}
+
+export async function controlState(env: Env): Promise<ControlState> {
+  const state = await storedControlState(env);
+  const configured = configuredAdProviders(env);
+  const existing = state.manifest.providers;
+  const providers = {
+    aads: env.AADS_ANDROID_BANNER_ID !== undefined ||
+        env.AADS_DESKTOP_SIDEBAR_ID !== undefined ||
+        env.AADS_DESKTOP_DASHBOARD_ID !== undefined ? configured.aads : existing.aads,
+    adivery: env.ADIVERY_APP_ID !== undefined ? configured.adivery : existing.adivery,
+  };
+  if (existing.aads.androidBanner === providers.aads.androidBanner &&
+      existing.aads.desktop === providers.aads.desktop &&
+      existing.adivery.appId === providers.adivery.appId &&
+      existing.adivery.bannerId === providers.adivery.bannerId &&
+      existing.adivery.interstitialId === providers.adivery.interstitialId) return state;
+  try {
+    return await writeManifest(env, state, draft => ({ ...draft, providers }), 'provider-bindings');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'REVISION_CONFLICT') return storedControlState(env);
+    throw error;
+  }
 }
 
 async function importLegacyRevisions(env: Env, currentRevision: number) {
@@ -129,7 +152,12 @@ export async function cachedEnvelope(env: Env): Promise<Envelope | null> {
 export async function updateManifest(
   env: Env, mutate: (draft: Draft) => Draft, actor: string,
 ): Promise<ControlState> {
-  const current = await controlState(env);
+  return writeManifest(env, await controlState(env), mutate, actor);
+}
+
+async function writeManifest(
+  env: Env, current: ControlState, mutate: (draft: Draft) => Draft, actor: string,
+): Promise<ControlState> {
   const { schemaVersion: _schema, revision, publishedAt: _published, ...rawDraft } = current.manifest;
   const draft = validateDraft(mutate(structuredClone(rawDraft)));
   const manifest: Manifest = {
