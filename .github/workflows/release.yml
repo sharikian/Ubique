@@ -1,5 +1,5 @@
 name: Ubique Release
-run-name: ${{ inputs.publish_release && 'Release' || 'Build' }} ${{ inputs.tag }}
+run-name: ${{ inputs.pre_release && 'Private prerelease' || inputs.publish_release && 'Release' || 'Build' }} ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
@@ -11,6 +11,10 @@ on:
       publish_release:
         description: Create the tag and publish a GitHub Release
         default: true
+        type: boolean
+      pre_release:
+        description: Create a private prerelease draft for maintainer testing
+        default: false
         type: boolean
       source_run_id:
         description: Reuse the artifacts from a successful full build
@@ -59,12 +63,17 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           PUBLISH: ${{ inputs.publish_release }}
+          PRE_RELEASE: ${{ inputs.pre_release }}
           DESKTOP_ONLY: ${{ inputs.desktop_only }}
           SOURCE_RUN: ${{ inputs.source_run_id }}
           RELEASE_KIND: ${{ inputs.release_kind }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ "$PRE_RELEASE" == true && "$PUBLISH" != true ]]; then
+            echo 'Prerelease drafts require publication to be enabled.'
+            exit 1
+          fi
           if [[ "$DESKTOP_ONLY" == true && "$PUBLISH" == true ]]; then
             echo 'Desktop-only builds cannot publish a multi-platform release.'
             exit 1
@@ -76,10 +85,11 @@ jobs:
               exit 1
             fi
             source_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" |
-              jq -er --arg repo "$GITHUB_REPOSITORY" '
+              jq -er --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" '
                 select(.conclusion == "success" and .event == "workflow_dispatch"
                   and .path == ".github/workflows/release.yml"
-                  and .head_repository.full_name == $repo)
+                  and .head_repository.full_name == $repo
+                  and (.display_title | endswith(" " + $tag)))
                 | .head_sha | select(test("^[a-f0-9]{40}$"))')
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" |
               jq -e '
@@ -96,20 +106,24 @@ jobs:
             git checkout --detach FETCH_HEAD
           fi
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
-          test "$TAG" = "v$version"
+          if [[ "$PRE_RELEASE" == true ]]; then
+            [[ "$TAG" == "v$version-rc."* && "$TAG" =~ -rc\.[1-9][0-9]*$ ]]
+          else
+            test "$TAG" = "v$version"
+          fi
           echo "build_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [[ "$PUBLISH" == true ]]; then
             previous=$(gh release view --json tagName --jq .tagName)
             gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$previous" --jq .content | base64 --decode > "$RUNNER_TEMP/previous-pubspec.yaml"
-            python3 - "$previous" "$TAG" "$RELEASE_KIND" "$RUNNER_TEMP/previous-pubspec.yaml" <<'PY'
+            python3 - "$previous" "$TAG" "$RELEASE_KIND" "$RUNNER_TEMP/previous-pubspec.yaml" "$PRE_RELEASE" <<'PY'
           import re
           import sys
           from pathlib import Path
 
-          previous, tag, kind, previous_file = sys.argv[1:]
+          previous, tag, kind, previous_file, prerelease = sys.argv[1:]
           pattern = r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
           old = re.fullmatch(pattern, previous)
-          new = re.fullmatch(pattern, tag)
+          new = re.fullmatch(pattern, tag.split('-rc.')[0] if prerelease == 'true' else tag)
           if not old or not new:
               sys.exit('Published releases must use stable MAJOR.MINOR.PATCH tags')
           major, minor, patch = map(int, old.groups())
@@ -224,7 +238,8 @@ jobs:
         continue-on-error: true
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: bash .github/scripts/build-android-apk.sh --debug --target-platform android-arm64
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash .github/scripts/build-android-apk.sh --debug --target-platform android-arm64 --dart-define="RELEASE_TAG=$RELEASE_TAG"
       - uses: actions/upload-artifact@v4
         if: steps.android_debug.outcome == 'success'
         with:
@@ -239,12 +254,13 @@ jobs:
           UBQ_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           UBQ_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           UBQ_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           : "${UBQ_ANDROID_STORE_PASSWORD:?}" "${UBQ_ANDROID_KEY_PASSWORD:?}" "${UBQ_ANDROID_KEY_ALIAS:?}"
           mkdir -p artifacts
-          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64
+          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64 --dart-define="RELEASE_TAG=$RELEASE_TAG"
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/ubique-android-arm-universal.apk
-          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64 --split-per-abi
+          bash .github/scripts/build-android-apk.sh --release --target-platform android-arm,android-arm64 --split-per-abi --dart-define="RELEASE_TAG=$RELEASE_TAG"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk artifacts/ubique-android-arm64-v8a-recommended.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk artifacts/ubique-android-armeabi-v7a.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
@@ -354,9 +370,11 @@ jobs:
           fi
       - name: Package macOS Intel DMG
         if: matrix.platform == 'macos'
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
-          flutter build macos --release --no-pub --dart-define-from-file=control-client.json
+          flutter build macos --release --no-pub --dart-define-from-file=control-client.json --dart-define="RELEASE_TAG=$RELEASE_TAG"
           app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -type d -print -quit)
           test -n "$app"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
@@ -399,11 +417,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           SHA: ${{ needs.preflight.outputs.build_sha }}
+          PRE_RELEASE: ${{ inputs.pre_release }}
         run: |
           files=(release-assets/ubique-android-arm-universal.apk release-assets/ubique-android-arm64-v8a-recommended.apk release-assets/ubique-android-armeabi-v7a.apk release-assets/ubique-linux-x86_64.AppImage release-assets/ubique-windows-x86_64.exe release-assets/ubique-macos-x86_64.dmg)
           for f in "${files[@]}"; do test -s "$f"; done
           test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
-          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes --latest --notes 'The macOS DMG targets Intel x86_64 only. It is ad-hoc signed and is not notarized.'
+          flags=(--latest)
+          if [[ "$PRE_RELEASE" == true ]]; then
+            flags=(--prerelease --draft --latest=false)
+          fi
+          gh release create "$TAG" "${files[@]}" --target "$SHA" --title "Ubique $TAG" --generate-notes "${flags[@]}" --notes 'The macOS DMG targets Intel x86_64 only. It is ad-hoc signed and is not notarized.'
           expected=$(printf '%s\n' "${files[@]##*/}" | sort | paste -sd' ' -)
-          actual=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          if [[ "$PRE_RELEASE" == true ]]; then
+            release=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+              jq -e --arg tag "$TAG" 'first(.[] | select(.tag_name == $tag and .draft and .prerelease))')
+            actual=$(jq -r '[.assets[].name] | sort | join(" ")' <<< "$release")
+          else
+            actual=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          fi
           test "$actual" = "$expected"
