@@ -52,6 +52,16 @@ final configConnectingProvider = NotifierProvider<ConfigConnecting, bool>(
   ConfigConnecting.new,
 );
 
+final configCatalogRevisionProvider =
+    NotifierProvider<ConfigCatalogRevision, int>(ConfigCatalogRevision.new);
+
+class ConfigCatalogRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void markChanged() => state++;
+}
+
 final configCountriesProvider =
     NotifierProvider<ConfigCountries, Map<String, String>>(ConfigCountries.new);
 

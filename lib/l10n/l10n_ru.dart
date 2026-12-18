@@ -878,6 +878,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get testUrl => 'URL для теста';
 
   @override
+  String get connectManagedConfigs => 'Подключить конфигурации';
+
+  @override
+  String get resizeConfigList => 'Изменить высоту списка';
+
+  @override
   String get configProbeTarget => 'Целевое число успешных проверок';
 
   @override

@@ -850,6 +850,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get testUrl => 'テストURL';
 
   @override
+  String get connectManagedConfigs => '設定に接続';
+
+  @override
+  String get resizeConfigList => '設定一覧の高さを変更';
+
+  @override
   String get configProbeTarget => '成功した遅延テストの目標数';
 
   @override

@@ -888,6 +888,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get testUrl => 'URL de test';
 
   @override
+  String get connectManagedConfigs => 'Se connecter aux configurations';
+
+  @override
+  String get resizeConfigList => 'Ajuster la hauteur de la liste';
+
+  @override
   String get configProbeTarget => 'Nombre cible de tests réussis';
 
   @override

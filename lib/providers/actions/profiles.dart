@@ -68,8 +68,7 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> deleteProfile(int id) async {
-    final managedDesktop =
-        system.isDesktop && control.knownManagedProfileIds.contains(id);
+    final managedSource = control.knownManagedProfileIds.contains(id);
     await ref.read(profilesProvider.notifier).del(id);
     await clearEffect(id);
     final currentProfileId = ref.read(currentProfileIdProvider);
@@ -83,7 +82,7 @@ class ProfilesAction extends _$ProfilesAction {
         unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
       }
     }
-    if (managedDesktop) await refreshActiveConfigPool(stopIfUnavailable: true);
+    if (managedSource) await refreshActiveConfigPool(stopIfUnavailable: true);
   }
 
   Future<void> removeImportedProxy(String proxyName) async {
@@ -157,6 +156,7 @@ class ProfilesAction extends _$ProfilesAction {
 
   void putProfile(Profile profile) {
     ref.read(profilesProvider.notifier).put(profile);
+    ref.read(configCatalogRevisionProvider.notifier).markChanged();
     if (ref.read(currentProfileIdProvider) != null) return;
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }
@@ -618,6 +618,7 @@ class ProfilesAction extends _$ProfilesAction {
     );
     await control.setManagedProfileId(source.id, profile.id);
     ref.read(profilesProvider.notifier).put(profile);
+    ref.read(configCatalogRevisionProvider.notifier).markChanged();
   }
 
   Future<Profile> _withAgeSecretKey(

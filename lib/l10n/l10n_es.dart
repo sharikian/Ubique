@@ -889,6 +889,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get testUrl => 'URL de prueba';
 
   @override
+  String get connectManagedConfigs => 'Conectar a configuraciones';
+
+  @override
+  String get resizeConfigList => 'Cambiar la altura de la lista';
+
+  @override
   String get configProbeTarget => 'Número objetivo de pruebas exitosas';
 
   @override

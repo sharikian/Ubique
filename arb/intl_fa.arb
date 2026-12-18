@@ -320,6 +320,8 @@
   "clipboardWriteFailed": "در کلیپ بورد کپی نشد. ",
   "paste": "چسباندن",
   "testUrl": "نشانی آزمون",
+  "connectManagedConfigs": "اتصال به کانفیگ‌ها",
+  "resizeConfigList": "تنظیم ارتفاع فهرست کانفیگ‌ها",
   "configProbeTarget": "تعداد پینگ موفق",
   "delayTestTimeout": "زمان تست تاخیر",
   "sync": "همگام سازی",

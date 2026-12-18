@@ -319,6 +319,8 @@
   "clipboardWriteFailed": "Couldn't copy to the clipboard. The selection may be too large",
   "paste": "Paste",
   "testUrl": "Test URL",
+  "connectManagedConfigs": "Connect to configs",
+  "resizeConfigList": "Resize configuration list",
   "configProbeTarget": "Successful ping target",
   "delayTestTimeout": "Delay test timeout",
   "sync": "Sync",
