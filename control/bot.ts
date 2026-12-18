@@ -8,7 +8,7 @@ import {
 } from './database.ts';
 import { adStats, crashItem, crashList, feedbackItem, feedbackList, feedbackUnread, newCrashCount, setCrashRead,
   setFeedbackRead, deleteFeedback, userStats, installationList, growthSeries, noticeReach } from './metrics.ts';
-import type { Period } from './metrics.ts';
+import type { ChartKind, Period } from './metrics.ts';
 import { github, telegram, TelegramApiError } from './worker.ts';
 import type { Env } from './worker.ts';
 import { growthChart } from './growth_chart.ts';
@@ -38,8 +38,8 @@ const stateTtl = 15 * 60_000;
 const menuPageSize = 8;
 const callbackBytes = new TextEncoder();
 const names: Record<PlacementName, string> = {
-  androidBanner: 'Android Global Banner', androidInterstitial: 'Android Interstitial',
-  desktopSidebar: 'Desktop Sidebar', desktopDashboard: 'Desktop Dashboard',
+  androidBanner: 'Android Dashboard Banner', androidInterstitial: 'Android Interstitial',
+  desktopSidebar: 'Desktop Compact Banner', desktopDashboard: 'Desktop Dashboard',
   desktopInterstitial: 'Desktop Interstitial',
 };
 const providerName: Record<Provider, string> = { aads: 'AADS', adivery: 'Adivery', direct: 'Direct', none: 'None' };
@@ -380,8 +380,9 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
     const [, , name, field] = action.split(':');
     const placement = validPlacement(name);
     if (!['cooldown', 'daily'].includes(field)) throw new Error('Invalid placement field');
+    const interstitial = placement.endsWith('Interstitial');
     await showInput(env, admin, chat, messageId, `placement:open:${placement}`, `${placement}:${field}`,
-      field === 'cooldown' ? 'عدد ثانیه (60 تا 86400)' : 'تعداد روزانه (1 تا 100)',
+      field === 'cooldown' ? `عدد ثانیه (${interstitial ? 60 : 0} تا 86400)` : `تعداد روزانه (${interstitial ? 1 : 0} تا 100)`,
       field === 'cooldown' ? `فاصله نمایش ${names[placement]} را به ثانیه بفرستید.` : `محدودیت روزانه ${names[placement]} را بفرستید.`);
     return null;
   }
@@ -590,11 +591,20 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
   }
   if (action === 'flags') return flagsPage(env);
   if (action.startsWith('joins:')) return joinsPage(env, Number(action.split(':')[1]));
-  if (action === 'growth:7' || action === 'growth:30') {
-    await showGrowth(env,admin,chat,messageId,action === 'growth:7' ? 7 : 30);
+  if (action.startsWith('growth:')) {
+    const [, rawKind, rawDays] = action.split(':');
+    const kind = (rawKind === '7' || rawKind === '30' ? 'total' : rawKind) as ChartKind;
+    const days = Number(rawDays || (rawKind === '7' ? 7 : 30));
+    if (!['total', 'new', 'users', 'sessions', 'traffic'].includes(kind) || ![7, 30].includes(days))
+      throw new Error('Invalid chart');
+    await showGrowth(env, admin, chat, messageId, days as 7 | 30, kind);
     return null;
   }
-  if (action === 'stats' || action.startsWith('stats:')) return statsPage(env, (action.split(':')[1] || 'today') as Period);
+  if (action === 'stats' || action.startsWith('stats:')) {
+    const [, period = 'today', rawPage = '0'] = action.split(':');
+    const versionPage = Number(rawPage);
+    return statsPage(env, period as Period, Number.isSafeInteger(versionPage) && versionPage >= 0 && versionPage <= 10000 ? versionPage : 0);
+  }
   if (action === 'adstats' || action.startsWith('adstats:')) return adStatsPage(env, (action.split(':')[1] || 'today') as Period,
     action.split(':')[2] as Provider | undefined);
   if (action === 'notices') return noticeList(env, 0);
@@ -750,6 +760,12 @@ function availableAdProviders(manifest: Draft, name: PlacementName): Provider[] 
   });
 }
 
+function adCoverage(name: PlacementName, providers: Provider[]) {
+  if (!providers.length) return 'منبع آماده ندارد';
+  if (name.startsWith('android')) return 'Android';
+  return providers.includes('direct') ? 'Windows · Linux · macOS' : 'macOS';
+}
+
 async function adsPage(env: Env): Promise<Menu> {
   const { manifest } = await controlState(env);
   const stats = await adStats(env, 'today');
@@ -758,11 +774,12 @@ async function adsPage(env: Env): Promise<Menu> {
     '📢 تبلیغات و پیام', '', `وضعیت کلی تبلیغات: ${manifest.ads.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
     ...placementNames.map(name => {
       const p = manifest.ads.placements[name];
-      const effective = availableAdProviders(manifest, name).length > 0;
-      return `${effective ? '🟢' : '🔴'} ${names[name]} — ${providerName[p.priority[0]]}${p.priority[1] ? ` → ${providerName[p.priority[1]]}` : ''}`;
+      const available = availableAdProviders(manifest, name);
+      const enabled = manifest.ads.enabled && p.enabled;
+      return `${available.length ? '🟢' : enabled ? '🟠' : '🔴'} ${names[name]} — ${enabled ? adCoverage(name, available) : 'خاموش'}`;
     }), '', `📨 پیام فعال: ${activeNotices.length}`,
     `Impression امروز: ${(['aads', 'adivery', 'direct'] as Provider[]).map(provider =>
-      `${providerName[provider]} ${manifest.monitoring.enabled
+      `${providerName[provider]} ${provider !== 'aads' && manifest.monitoring.enabled
         ? formatNumber(sum(stats.metrics.filter(item => item.provider === provider), 'adImpression')) : noData}`).join(' · ')}`,
     `درآمد تاییدشده امروز: ${revenueText(stats.revenue)}`,
   ].join('\n'), [
@@ -786,26 +803,28 @@ async function placementPage(env: Env, name: PlacementName): Promise<Menu> {
     const measured = manifest.monitoring.enabled ? formatNumber(count('adRequest')) : noData;
     const loaded = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(count('adLoaded'));
     const shown = provider === 'aads' || !manifest.monitoring.enabled ? noData : formatNumber(count('adImpression'));
-    return `${providerName[provider]}: request ${measured} · loaded ${loaded} · shown ${shown}`;
+    const errors = manifest.monitoring.enabled ? formatNumber(count('adError')) : noData;
+    return `${providerName[provider]}: request ${measured} · loaded ${loaded} · shown ${shown} · error ${errors}`;
   }).filter(Boolean);
-  const cooldown = name.endsWith('Interstitial');
-  const supported = placement.priority[0] === 'aads' && !name.startsWith('android')
-    ? 'AADS در Flutter فعلا فقط روی macOS تایید شده؛ در Windows و Linux از Fallback استفاده می‌شود.' : '';
+  const interstitial = name.endsWith('Interstitial');
+  const supported = placement.priority.includes('aads') && !name.startsWith('android')
+    ? 'نمایش AADS روی macOS پشتیبانی می‌شود. در Windows و Linux محتوای Direct فعال لازم است.' : '';
   const rows: Button[][] = [
     [b(`${placement.enabled ? '🟢' : '🔴'} جایگاه ${placement.enabled ? 'فعال' : 'غیرفعال'}`, `placement:toggle:${name}`)],
     [b(`Provider: ${providerName[placement.priority[0]]}`, `placement:choose:${name}:primary`),
       b(`Fallback: ${providerName[placement.priority[1] || 'none']}`, `placement:choose:${name}:fallback`)],
   ];
-  if (cooldown) rows.push([b(`⏱ فاصله: ${placement.cooldownSeconds}s`, `placement:input:${name}:cooldown`),
-    b(`حد روزانه: ${placement.dailyLimit}`, `placement:input:${name}:daily`)]);
+  rows.push([b(`⏱ فاصله: ${placement.cooldownSeconds}s`, `placement:input:${name}:cooldown`),
+    b(`حد روزانه: ${placement.dailyLimit || 'نامحدود'}`, `placement:input:${name}:daily`)]);
   rows.push([b('🎯 تنظیم محتوای Direct', `campaign:open:${name}`)]);
   return page([
     `📢 ${names[name]}`, '', `وضعیت تنظیم‌شده: ${placement.enabled ? '🟢 فعال' : '🔴 غیرفعال'}`,
-    `وضعیت موثر: ${effective ? '🟢 فعال' : '🔴 غیرفعال'}`,
+    `پوشش: ${effective ? adCoverage(name, available) : manifest.ads.enabled && placement.enabled ? 'منبع آماده ندارد' : 'خاموش'}`,
     ...(available.length ? [`مسیر قابل نمایش: ${available.map(provider => providerName[provider]).join(' → ')}`] : []),
     `Provider: ${providerName[placement.priority[0]]}`,
     `Fallback: ${providerName[placement.priority[1] || 'none']}`,
-    ...(cooldown ? [`فاصله نمایش: ${placement.cooldownSeconds} ثانیه`, `محدودیت روزانه: ${placement.dailyLimit}`] : []),
+    `فاصله نمایش: ${placement.cooldownSeconds} ثانیه · محدودیت روزانه: ${placement.dailyLimit || 'نامحدود'}`,
+    ...(interstitial ? [] : ['در نسخه جدید، بنر داشبورد یک بار در هر اجرای برنامه و حداکثر ۳۰ ثانیه نمایش داده می‌شود و قابل بستن است.']),
     `آمار امروز به تفکیک Provider:`, ...providerMetrics,
     manifest.monitoring.enabled
       ? 'این اعداد از callbackهای Client می‌آیند و مستقل از Provider تایید نشده‌اند.'
@@ -1065,9 +1084,9 @@ async function flagsPage(env: Env): Promise<Menu> {
     consumedFeatureFlags.map(flag => [b(`${manifest.featureFlags[flag] !== false ? '🟢' : '🔴'} ${flag}`, `settings:toggle:flag-${flag}`)]), 'settings');
 }
 
-async function statsPage(env: Env, period: Period): Promise<Menu> {
+async function statsPage(env: Env, period: Period, versionPage = 0): Promise<Menu> {
   if (!['today', '7d', '30d'].includes(period)) throw new Error('Invalid analytics period');
-  const data = await userStats(env, period);
+  const data = await userStats(env, period, versionPage);
   const platformLabels: Record<string, string> = { android: '📱 Android', windows: '🖥 Windows', linux: '🐧 Linux', macos: '🍎 macOS' };
   const lines = [
     '👥 آمار کاربران', '', `کل نصب‌های ثبت‌شده: ${formatNumber(data.total)}`,
@@ -1075,36 +1094,42 @@ async function statsPage(env: Env, period: Period): Promise<Menu> {
     `نصب جدید دیروز (روز کامل): ${formatNumber(data.newYesterday)}`,
     `نصب دیروز تا همین ساعت: ${formatNumber(data.newYesterdayToNow)}`,
     `رشد تا همین ساعت: ${percent(data.growthPercent)}`,
-    `بازدید ثبت‌شده در بازه: ${formatNumber(data.activeInPeriod)}`,
-    `بازدید امروز ${formatNumber(data.dau)} · هفته ${formatNumber(data.wau)} · ماه ${formatNumber(data.mau)}`,
+    `آخرین حضور ثبت‌شده در بازه: ${formatNumber(data.activeInPeriod)}`,
+    `نصب‌های دارای فعالیت گزارش‌شده: ${formatNumber(data.activityUsers)} · روزهای نصب-فعال: ${formatNumber(data.activityDays)}`,
+    `آخرین حضور: امروز ${formatNumber(data.dau)} · ۷ روز ${formatNumber(data.wau)} · ۳۰ روز ${formatNumber(data.mau)}`,
     `نصب‌های دارای نشست VPN: ${formatNumber(data.sessionUsers)} · نشست‌ها: ${formatNumber(data.sessionCount)}`,
     ...(data.sessionCount ? [
-      `زمان اتصال: ${formatNumber(data.sessionSeconds / 60)} دقیقه`,
+      `زمان اتصال: ${formatNumber(data.sessionSeconds / 60)} دقیقه · میانگین هر نشست: ${formatNumber(data.sessionSeconds / data.sessionCount / 60)} دقیقه`,
+      `میانگین نشست برای هر نصب گزارش‌دهنده: ${formatNumber(data.sessionCount / data.sessionUsers)}`,
       `دانلود: ${formatNumber(data.downloadBytes / 1048576)} MiB · آپلود: ${formatNumber(data.uploadBytes / 1048576)} MiB`,
       ...(data.averageDelayMs === null ? [] : [`میانگین پینگ اندازه‌گیری‌شده: ${formatNumber(data.averageDelayMs)} ms`]),
     ] : []),
     '', 'توزیع نصب‌های ثبت‌شده:',
     ...data.platforms.map(item => `${platformLabels[item.platform] || item.platform}: ${formatNumber(item.count)}`),
-    '', 'نسخه‌ها:', ...data.versions.map(item => `${item.version}: ${formatNumber(item.count)}`),
-    '', 'ثبت نصب و آخرین بازدید مستقل از آمار اختیاری نشست VPN است.',
+    '', `نسخه‌ها · صفحه ${formatNumber(versionPage + 1)}:`, ...data.versions.map(item => `${item.version}: ${formatNumber(item.count)}`),
+    '', 'آخرین حضور حداکثر هر ۳ روز یا هنگام تغییر نسخه به‌روز می‌شود؛ معیار استفاده روزانه نیست.',
+    'فعالیت و نشست VPN فقط بر پایه گزارش اختیاری هستند؛ نبود گزارش به معنی نبود استفاده نیست.',
   ];
   return page(lines.join('\n'), [
-    [b('✅ امروز', 'stats:today'), b('7 روز', 'stats:7d'), b('30 روز', 'stats:30d')],
+    [b(period === 'today' ? '✓ امروز' : 'امروز', 'stats:today'), b(period === '7d' ? '✓ ۷ روز' : '۷ روز', 'stats:7d'), b(period === '30d' ? '✓ ۳۰ روز' : '۳۰ روز', 'stats:30d')],
+    ...(versionPage > 0 || data.moreVersions ? [[...(versionPage > 0 ? [b('نسخه‌های قبلی', `stats:${period}:${versionPage - 1}`)] : []), ...(data.moreVersions && versionPage < 10000 ? [b('نسخه‌های بعدی', `stats:${period}:${versionPage + 1}`)] : [])]] : []),
     [b('📋 فهرست نصب‌ها', 'joins:0'), b('🔄 بروزرسانی', `stats:${period}`)],
-    [b('📈 نمودار رشد نصب‌ها', 'growth:30')],
+    [b('📈 نمودارها', 'growth:total:30')],
   ], 'home');
 }
 
-async function showGrowth(env: Env, admin: number, chat: number, messageId: number, days: 7 | 30) {
-  const series = await growthSeries(env, days);
+async function showGrowth(env: Env, admin: number, chat: number, messageId: number, days: 7 | 30, kind: ChartKind) {
+  const series = await growthSeries(env, days, kind);
   const photo = await growthChart(series.points);
   const caption = [
-    `رشد نصب‌های Ubique در ${days} روز`,
+    `${{total: 'کل نصب‌ها', new: 'نصب‌های جدید روزانه', users: 'نصب‌های دارای نشست VPN در هر روز', sessions: 'نشست‌های VPN در هر روز', traffic: 'ترافیک VPN روزانه (MiB)'}[kind]} · ${days} روز`,
     `${series.first} تا ${series.today}`,
-    `نصب جدید: ${formatNumber(series.added)} · جمع نصب‌ها: ${formatNumber(series.points.at(-1) ?? 0)}`,
+    ...(kind === 'total' || kind === 'new' ? [`نصب جدید: ${formatNumber(series.added)} · جمع نصب‌ها: ${formatNumber(series.total)}`] : ['بر اساس نشست‌های اختیاری گزارش‌شده؛ داده موجود ممکن است کامل نباشد.']),
   ].join('\n');
   const keyboard = JSON.stringify({ inline_keyboard: [
-    [b(days === 7 ? '✓ ۷ روز' : '۷ روز','growth:7'),b(days === 30 ? '✓ ۳۰ روز' : '۳۰ روز','growth:30')],
+    [b(days === 7 ? '✓ ۷ روز' : '۷ روز', `growth:${kind}:7`), b(days === 30 ? '✓ ۳۰ روز' : '۳۰ روز', `growth:${kind}:30`)],
+    [b(kind === 'total' ? '✓ کل نصب' : 'کل نصب', `growth:total:${days}`), b(kind === 'new' ? '✓ نصب جدید' : 'نصب جدید', `growth:new:${days}`)],
+    [b(kind === 'users' ? '✓ کاربران VPN' : 'کاربران VPN', `growth:users:${days}`), b(kind === 'sessions' ? '✓ نشست‌ها' : 'نشست‌ها', `growth:sessions:${days}`), b(kind === 'traffic' ? '✓ ترافیک' : 'ترافیک', `growth:traffic:${days}`)],
     [b('‹ آمار کاربران','stats:today')],
   ] });
   const edit = new FormData();
@@ -1132,7 +1157,7 @@ async function showGrowth(env: Env, admin: number, chat: number, messageId: numb
 async function joinsPage(env: Env, pageNumber: number): Promise<Menu> {
   const pageIndex = Number.isSafeInteger(pageNumber) && pageNumber >= 0 && pageNumber <= 10000 ? pageNumber : 0;
   const rows = await installationList(env, pageIndex * 10);
-  const lines = rows.map(row => `${row.install_id} · ${row.platform} · ${row.version}\nعضویت: ${row.first_seen.slice(0, 10)} · آخرین فعالیت: ${row.last_seen.slice(0, 10)}`);
+  const lines = rows.map(row => `${row.install_id} · ${row.platform} · ${row.version}\nعضویت: ${row.first_seen.slice(0, 10)} · آخرین حضور ثبت‌شده: ${row.last_seen.slice(0, 10)}`);
   const navigation: Button[] = [];
   if (pageIndex > 0) navigation.push(b('⬅️ قبلی', `joins:${pageIndex - 1}`));
   if (rows.length === 10) navigation.push(b('بعدی ➡️', `joins:${pageIndex + 1}`));
@@ -1175,10 +1200,10 @@ async function adStatsPage(env: Env, period: Period, selectedProvider?: Provider
     manifest.monitoring.enabled
       ? 'Performance از Client callbackهاست و تایید مستقل Provider محسوب نمی‌شود.'
       : 'Performance unavailable است؛ جمع‌آوری آمار Client در تنظیمات غیرفعال است.',
-    'Revenue فقط از داده Provider API نمایش داده می‌شود؛ داده AADS/Adivery فعلا در دسترس نیست.',
+    data.revenue.length ? 'Revenue از گزارش تاییدشده Provider نمایش داده می‌شود.' : 'هنوز هیچ گزارش درآمد تاییدشده‌ای از Provider دریافت نشده است.',
     '', ...details,
   ].join('\n'), [
-    [b('✅ امروز', 'adstats:today'), b('7 روز', 'adstats:7d'), b('30 روز', 'adstats:30d')],
+    [b(`${period === 'today' ? '✅ ' : ''}امروز`, 'adstats:today'), b(`${period === '7d' ? '✅ ' : ''}7 روز`, 'adstats:7d'), b(`${period === '30d' ? '✅ ' : ''}30 روز`, 'adstats:30d')],
     [b('همه', `adstats:${period}`), ...(['aads', 'adivery', 'direct'] as Provider[]).map(provider => b(providerName[provider], `adstats:${period}:${provider}`))],
     [b('🔄 بروزرسانی', `adstats:${period}${selectedProvider ? `:${selectedProvider}` : ''}`)],
   ], 'ads');
@@ -1318,10 +1343,11 @@ async function handleInput(env: Env, admin: number, chat: number, state: AdminSt
     const [placementName, field] = state.entity_id.split(':');
     const placement = validPlacement(placementName);
     const value = integer(text);
+    const interstitial = placement.endsWith('Interstitial');
     await updateManifest(env, d => {
-      if (field === 'cooldown' && placement.endsWith('Interstitial') && value >= 60 && value <= 86400)
+      if (field === 'cooldown' && value >= (interstitial ? 60 : 0) && value <= 86400)
         d.ads.placements[placement].cooldownSeconds = value;
-      else if (field === 'daily' && placement.endsWith('Interstitial') && value >= 1 && value <= 100)
+      else if (field === 'daily' && value >= (interstitial ? 1 : 0) && value <= 100)
         d.ads.placements[placement].dailyLimit = value;
       else throw new Error('Value is outside the allowed range');
       return d;

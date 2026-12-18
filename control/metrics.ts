@@ -133,22 +133,35 @@ export async function noticeReach(env: Env, id: string) {
   return stats ?? {seen: 0, popups: 0, posted: 0, opened: 0};
 }
 
-export async function growthSeries(env: Env, days: number) {
+export type ChartKind = 'total' | 'new' | 'users' | 'sessions' | 'traffic';
+
+export async function growthSeries(env: Env, days: number, kind: ChartKind = 'total') {
   const today = localDay();
   const first = previousDay(today, days - 1);
-  const [base, rows] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) AS count FROM installations WHERE registered_day < ?')
-      .bind(first).first<{count: number}>(),
-    env.DB.prepare(`SELECT registered_day AS day, COUNT(*) AS count FROM installations
-      WHERE registered_day BETWEEN ? AND ? GROUP BY registered_day`).bind(first,today).all<{day: string; count: number}>(),
-  ]);
-  const daily = new Map(rows.results.map(item => [item.day,item.count]));
-  let total = base?.count ?? 0;
-  const points = Array.from({length: days}, (_,i) => {
-    total += daily.get(previousDay(today,days - 1 - i)) ?? 0;
-    return total;
-  });
-  return {first,today,points,added: total - (base?.count ?? 0)};
+  const dates = Array.from({length: days}, (_, i) => previousDay(today, days - 1 - i));
+  if (kind === 'total' || kind === 'new') {
+    const [base, rows] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS count FROM installations WHERE registered_day < ?')
+        .bind(first).first<{count: number}>(),
+      env.DB.prepare(`SELECT registered_day AS day, COUNT(*) AS count FROM installations
+        WHERE registered_day BETWEEN ? AND ? GROUP BY registered_day`).bind(first, today).all<{day: string; count: number}>(),
+    ]);
+    const daily = new Map(rows.results.map(item => [item.day, item.count]));
+    let total = base?.count ?? 0;
+    const added = dates.reduce((sum, day) => sum + (daily.get(day) ?? 0), 0);
+    const points = dates.map(day => {
+      const count = daily.get(day) ?? 0;
+      total += count;
+      return kind === 'total' ? total : count;
+    });
+    return {first, today, points, added, total};
+  }
+  const expression = kind === 'users' ? 'COUNT(DISTINCT install_id)' :
+    kind === 'sessions' ? 'COUNT(*)' : 'SUM(upload_bytes + download_bytes) / 1048576.0';
+  const rows = await env.DB.prepare(`SELECT local_day AS day, ${expression} AS count FROM vpn_sessions
+    WHERE local_day BETWEEN ? AND ? GROUP BY local_day`).bind(first, today).all<{day: string; count: number}>();
+  const daily = new Map(rows.results.map(item => [item.day, item.count]));
+  return {first, today, points: dates.map(day => daily.get(day) ?? 0), added: 0, total: 0};
 }
 
 function boundedInteger(value: unknown, min: number, max: number): number | null {
@@ -318,7 +331,7 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
   }
 }
 
-export async function userStats(env: Env, period: Period = 'today') {
+export async function userStats(env: Env, period: Period = 'today', versionPage = 0) {
   const today = localDay();
   const yesterday = previousDay(today, 1);
   const weekStart = previousDay(today, 6);
@@ -339,13 +352,13 @@ export async function userStats(env: Env, period: Period = 'today') {
       total: number; new_today: number; new_yesterday: number; new_yesterday_to_now: number; dau: number; wau: number; mau: number;
       active_in_period: number;
     }>();
-  const [platformsResult, versionsResult, sessions] = await Promise.all([
+  const [platformsResult, versionsResult, sessions, activity] = await Promise.all([
     env.DB.prepare(`SELECT platform, COUNT(*) AS count FROM installations
       GROUP BY platform ORDER BY count DESC`).all<{
       platform: string; count: number;
     }>(),
     env.DB.prepare(`SELECT version, COUNT(*) AS count FROM installations
-      GROUP BY version ORDER BY count DESC LIMIT 10`).all<{
+      GROUP BY version ORDER BY count DESC, version LIMIT 11 OFFSET ?`).bind(versionPage * 10).all<{
       version: string; count: number;
     }>(),
     env.DB.prepare(`SELECT COUNT(DISTINCT install_id) AS users, COUNT(*) AS count,
@@ -354,6 +367,8 @@ export async function userStats(env: Env, period: Period = 'today') {
       FROM vpn_sessions WHERE local_day BETWEEN ? AND ?`).bind(activeSince, today).first<{
         users: number; count: number; duration: number; up: number; down: number; delay: number | null;
       }>(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT install_id) AS users, COUNT(*) AS days FROM daily_activity
+      WHERE local_day BETWEEN ? AND ?`).bind(activeSince, today).first<{users: number; days: number}>(),
   ]);
   const base = row?.new_yesterday_to_now ?? 0;
   return {
@@ -361,7 +376,8 @@ export async function userStats(env: Env, period: Period = 'today') {
     newYesterday: row?.new_yesterday ?? 0, newYesterdayToNow: base,
     dau: row?.dau ?? 0, wau: row?.wau ?? 0, mau: row?.mau ?? 0,
     growthPercent: base > 0 ? ((Number(row?.new_today ?? 0) - base) * 100 / base) : null,
-    activeInPeriod: row?.active_in_period ?? 0, period, platforms: platformsResult.results, versions: versionsResult.results,
+    activeInPeriod: row?.active_in_period ?? 0, period, platforms: platformsResult.results, versions: versionsResult.results.slice(0, 10),
+    moreVersions: versionsResult.results.length > 10, activityUsers: activity?.users ?? 0, activityDays: activity?.days ?? 0,
     sessionUsers: sessions?.users ?? 0, sessionCount: sessions?.count ?? 0,
     sessionSeconds: sessions?.duration ?? 0, uploadBytes: sessions?.up ?? 0,
     downloadBytes: sessions?.down ?? 0, averageDelayMs: sessions?.delay ?? null,
