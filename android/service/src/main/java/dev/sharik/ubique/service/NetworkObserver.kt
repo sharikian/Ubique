@@ -16,11 +16,13 @@ import dev.sharik.ubique.core.Core
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 private data class NetworkInfo(
     @Volatile var losingUntilMillis: Long = 0,
     @Volatile var dnsList: List<InetAddress> = emptyList(),
+    @Volatile var fingerprint: String = "unknown",
 ) {
     val priorityPenalty: Int
         get() = if (losingUntilMillis > System.currentTimeMillis()) 10 else 0
@@ -40,6 +42,20 @@ object NetworkObserver {
     private var currentDnsList = listOf<String>()
     private var currentNetwork: Network? = null
     private var started = false
+    private val listeners = mutableSetOf<(String?) -> Unit>()
+    private var observedKey: String? = null
+    private var hasObservation = false
+
+    @Synchronized
+    fun addListener(listener: (String?) -> Unit) {
+        listeners.add(listener)
+        if (hasObservation) listener(observedKey)
+    }
+
+    @Synchronized
+    fun removeListener(listener: (String?) -> Unit) {
+        listeners.remove(listener)
+    }
 
     private val request = NetworkRequest.Builder().apply {
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -75,7 +91,20 @@ object NetworkObserver {
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            networkInfos[network]?.dnsList = linkProperties.dnsServers
+            networkInfos[network]?.let { info ->
+                info.dnsList = linkProperties.dnsServers
+                val identity = listOf(
+                    linkProperties.interfaceName.orEmpty(),
+                    linkProperties.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway?.hostAddress }.sorted().joinToString(","),
+                    linkProperties.dnsServers.mapNotNull { it.hostAddress }.sorted().joinToString(","),
+                ).joinToString("|")
+                info.fingerprint = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+                    .take(12).joinToString("") { "%02x".format(it) }
+            }
+            scheduleUpdateDns()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             scheduleUpdateDns()
         }
     }
@@ -93,7 +122,10 @@ object NetworkObserver {
     fun start() {
         if (started) return
         runCatching { requireNotNull(connectivity).registerNetworkCallback(request, callback) }
-            .onSuccess { started = true }
+            .onSuccess {
+                started = true
+                scheduleUpdateDns()
+            }
             .onFailure { error -> GlobalState.log("Unable to observe networks: $error") }
     }
 
@@ -113,7 +145,8 @@ object NetworkObserver {
                 capabilities.hasTransport(TRANSPORT_SATELLITE) -> 5
 
             else -> 20
-        } + entry.value.priorityPenalty
+        } + entry.value.priorityPenalty +
+            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) 0 else 40
     }
 
     @Synchronized
@@ -129,13 +162,20 @@ object NetworkObserver {
             currentDnsList = dnsList
             Core.updateDNS(dnsList.joinToString(","))
         }
-        val network = preferred?.key ?: return
+        val selected = preferred?.key
+        val key = preferred?.let { "${it.value.fingerprint}:${it.key.networkHandle}" }
         // Sockets protected onto the network we left stay bound to it; closing
         // them makes apps reconnect now instead of after a TCP timeout.
-        if (currentNetwork != null && currentNetwork != network) {
+        if (selected != null && currentNetwork != null &&
+            (currentNetwork != selected || (hasObservation && observedKey == null))) {
             Core.resetNetwork()
         }
-        currentNetwork = network
+        if (selected != null) currentNetwork = selected
+        if (!hasObservation || observedKey != key) {
+            observedKey = key
+            hasObservation = true
+            listeners.toList().forEach { it(key) }
+        }
     }
 }
 

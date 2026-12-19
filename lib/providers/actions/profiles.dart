@@ -8,19 +8,75 @@ class ProfilesAction extends _$ProfilesAction {
   int _foregroundProbeRuns = 0;
   bool _recoveringConfigAuto = false;
   DateTime? _lastAutoRecovery;
+  Timer? _autoHealthTimer;
+  bool _autoHealthRunning = false;
+  bool _autoHealthPending = false;
+  bool _handoverPending = false;
+  bool _configNetworkOnline = true;
+  int _configNetworkEpoch = 0;
+  int _autoRunEpoch = 0;
+  String? _configNetworkKey;
+  String? _healthNode;
+  int _stableHealthRounds = 0;
+  int _slowHealthRounds = 0;
+  DateTime? _lastHealthSignal;
+  Traffic? _lastHealthTraffic;
+  IranRulesCache? _iranRules;
+  int? _iranRulesProfileId;
+  Timer? _iranRulesApplyTimer;
 
   CoreController get _core => ref.read(coreHandlerProvider);
   Ref get _configRef => ref;
 
   @override
   void build() {
-    ref.onDispose(() => _subscriptionProbeTimer?.cancel());
+    ref.onDispose(() {
+      _subscriptionProbeTimer?.cancel();
+      _autoHealthTimer?.cancel();
+      _iranRules?.dispose();
+      _iranRulesApplyTimer?.cancel();
+    });
     ref.listen(coreStatusProvider, (_, next) {
-      if (next == CoreStatus.connected) queueSubscriptionProbes();
+      if (next == CoreStatus.connected) {
+        queueSubscriptionProbes();
+        queueAutoHealth();
+      }
     });
     ref.listen(configConnectingProvider, (previous, next) {
-      if (previous == true && !next) queueSubscriptionProbes();
+      if (previous == true && !next) {
+        queueSubscriptionProbes();
+        queueAutoHealth();
+      }
     });
+    ref.listen(isStartProvider, (_, running) {
+      _autoRunEpoch++;
+      if (running) {
+        queueAutoHealth();
+      } else {
+        _autoHealthTimer?.cancel();
+        _healthNode = null;
+        _stableHealthRounds = _slowHealthRounds = 0;
+        _lastHealthTraffic = null;
+        _lastHealthSignal = null;
+        _handoverPending = false;
+      }
+    });
+    ref.listen(
+      configSelectionProvider.select((state) => (state.poolId, state.manual)),
+      (_, _) {
+        _autoRunEpoch++;
+        queueAutoHealth();
+      },
+    );
+    ref.listen(currentProfileIdProvider, (_, _) {
+      _autoRunEpoch++;
+      queueAutoHealth();
+    });
+    ref.listen(suspendProvider, (_, _) => queueAutoHealth());
+    ref.listen(
+      patchClashConfigProvider.select((state) => state.mode),
+      (_, _) => queueAutoHealth(),
+    );
     ref.listen(profilesProvider, (previous, next) {
       List<(int, DateTime?)> subscriptions(List<Profile> profiles) => [
         for (final profile in profiles)
@@ -35,6 +91,7 @@ class ProfilesAction extends _$ProfilesAction {
       }
     });
     queueSubscriptionProbes();
+    queueAutoHealth();
   }
 
   void updateCurrentSelectedMap(String groupName, String proxyName) {

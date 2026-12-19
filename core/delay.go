@@ -106,7 +106,11 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	delay, err := proxy.URLTest(ctx, url, anyDelayTestStatus)
+	statuses := anyDelayTestStatus
+	if strings.HasPrefix(params.ProxyName, "ubq-") {
+		statuses = utils.IntRanges[uint16]{utils.NewRange[uint16](200, 299)}
+	}
+	delay, err := proxy.URLTest(ctx, url, statuses)
 	if err != nil {
 		delay = 0
 	}
