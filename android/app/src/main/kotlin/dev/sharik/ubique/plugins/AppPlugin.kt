@@ -39,6 +39,7 @@ import dev.sharik.ubique.R
 import dev.sharik.ubique.SystemCaStore
 import dev.sharik.ubique.common.Components
 import dev.sharik.ubique.common.GlobalState
+import dev.sharik.ubique.service.NetworkObserver
 import dev.sharik.ubique.common.PendingCallback
 import dev.sharik.ubique.common.QuickAction
 import dev.sharik.ubique.common.quickIntent
@@ -79,6 +80,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     private lateinit var channel: MethodChannel
 
     private var networkWatcher: DefaultNetworkWatcher? = null
+    private var watchingUnderlyingNetwork = false
+    private val underlyingNetworkListener: (String?) -> Unit = { key ->
+        onMainThread {
+            if (watchingUnderlyingNetwork) channel.invokeMethod("underlyingNetworkChanged", key)
+        }
+    }
 
     private lateinit var flutterAssets: FlutterPlugin.FlutterAssets
 
@@ -187,6 +194,17 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "watchUnderlyingNetwork" -> {
+                watchingUnderlyingNetwork = call.arguments == true
+                if (watchingUnderlyingNetwork) {
+                    NetworkObserver.addListener(underlyingNetworkListener)
+                    NetworkObserver.start()
+                } else {
+                    NetworkObserver.removeListener(underlyingNetworkListener)
+                }
+                result.success(true)
+            }
+
             "watchNetwork" -> {
                 if (call.arguments == true) {
                     networkWatcher?.start()
@@ -776,6 +794,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        watchingUnderlyingNetwork = false
+        NetworkObserver.removeListener(underlyingNetworkListener)
         networkWatcher?.stop()
         networkWatcher = null
         packageChangeContext?.unregisterReceiver(packageChangeReceiver)

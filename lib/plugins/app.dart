@@ -37,6 +37,15 @@ class App extends AppIconSource {
   );
 
   Stream<NetworkState> get networkChanges => _networkChanges.stream;
+  late final _underlyingNetworkChanges = StreamController<String?>.broadcast(
+    onListen: () =>
+        methodChannel.invokeMethod<bool>('watchUnderlyingNetwork', true),
+    onCancel: () =>
+        methodChannel.invokeMethod<bool>('watchUnderlyingNetwork', false),
+  );
+
+  Stream<String?> get underlyingNetworkChanges =>
+      _underlyingNetworkChanges.stream;
 
   App._internal() {
     methodChannel = const MethodChannel('$packageName/app');
@@ -58,6 +67,8 @@ class App extends AppIconSource {
               vpn: state['vpn'] as bool,
             ),
           );
+        case 'underlyingNetworkChanged':
+          _underlyingNetworkChanges.add(call.arguments as String?);
         default:
           throw MissingPluginException();
       }

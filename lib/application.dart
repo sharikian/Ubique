@@ -65,6 +65,7 @@ class Application extends ConsumerStatefulWidget {
 class ApplicationState extends ConsumerState<Application>
     with WidgetsBindingObserver {
   Timer? _autoUpdateProfilesTaskTimer;
+  StreamSubscription<String?>? _underlyingNetworkSubscription;
   bool _preHasVpn = false;
   bool _presentingAnnouncements = false;
   String? _lastMaintenanceMessage;
@@ -79,6 +80,20 @@ class ApplicationState extends ConsumerState<Application>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (system.isAndroid) {
+      _underlyingNetworkSubscription = app?.underlyingNetworkChanges.listen((
+        key,
+      ) {
+        unawaited(
+          ref
+              .read(profilesActionProvider.notifier)
+              .handleConfigNetworkChanged(
+                networkKey: key == null ? null : 'android:$key',
+                online: key != null,
+              ),
+        );
+      });
+    }
     control.addListener(_scheduleControlNotices);
     SystemNavigator.setFrameworkHandlesBack(true);
     unawaited(_initializeNotifications());
@@ -363,11 +378,12 @@ class ApplicationState extends ConsumerState<Application>
       ref.read(routeTrackerProvider.notifier).bumpHostEpoch();
       // Android's NetworkObserver tells the Core about a new network itself.
       if (system.isDesktop) {
-        debouncer.call(
-          FunctionTag.networkChange,
-          ref.read(coreActionProvider.notifier).reportNetworkChange,
-          duration: const Duration(milliseconds: 200),
-        );
+        debouncer.call(FunctionTag.networkChange, () async {
+          await ref.read(coreActionProvider.notifier).reportNetworkChange();
+          await ref
+              .read(profilesActionProvider.notifier)
+              .handleConfigNetworkChanged();
+        }, duration: const Duration(milliseconds: 200));
       }
     }
     _preHasVpn = hasVpn;
@@ -443,6 +459,7 @@ class ApplicationState extends ConsumerState<Application>
     control.removeListener(_scheduleControlNotices);
     linkManager.destroy();
     _autoUpdateProfilesTaskTimer?.cancel();
+    unawaited(_underlyingNetworkSubscription?.cancel());
     super.dispose();
   }
 }
