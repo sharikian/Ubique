@@ -2012,6 +2012,12 @@ abstract class AppLocalizations {
   /// **'Switches'**
   String get autoSwitches;
 
+  /// No description provided for @configSwitchRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch server'**
+  String get configSwitchRoute;
+
   /// No description provided for @runTime.
   ///
   /// In en, this message translates to:

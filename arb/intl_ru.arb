@@ -316,6 +316,7 @@
   "profilesSort": "Сортировка профилей",
   "start": "Старт",
   "autoSwitches": "Переключения",
+  "configSwitchRoute": "Сменить сервер",
   "runTime": "Время работы",
   "stop": "Стоп",
   "key": "Ключ",

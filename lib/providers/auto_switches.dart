@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/state.dart';
 
@@ -21,6 +22,93 @@ final autoConfigPoolProvider = Provider<bool>((ref) {
       !manual &&
       ref.watch(currentProfileIdProvider) == poolId;
 });
+
+typedef AutoSwitchTarget = ({String node, int catalog, String members});
+
+final autoSwitchTargetProvider = Provider<AutoSwitchTarget?>((ref) {
+  if (!ref.watch(autoConfigPoolProvider) ||
+      !ref.watch(isStartProvider) ||
+      ref.watch(coreStatusProvider) != CoreStatus.connected ||
+      ref.watch(suspendProvider) ||
+      ref.watch(configConnectingProvider))
+    return null;
+  final groups = ref.watch(groupsProvider);
+  final group = groups.getGroup(configPoolAutoGroup);
+  final node = group?.realNow;
+  if (groups.getGroup(configPoolGroup)?.realNow != configPoolAutoGroup ||
+      node == null ||
+      node.isEmpty ||
+      node == 'REJECT')
+    return null;
+  return (
+    node: node,
+    catalog: ref.watch(configCatalogRevisionProvider),
+    members: group!.all.map((proxy) => proxy.name).join('\u0000'),
+  );
+});
+
+final autoSwitchRequestProvider =
+    NotifierProvider<
+      AutoSwitchRequest,
+      ({bool busy, AutoSwitchTarget? unavailable})
+    >(AutoSwitchRequest.new);
+
+final canRequestAutoSwitchProvider = Provider<bool>((ref) {
+  final target = ref.watch(autoSwitchTargetProvider);
+  return target != null &&
+      target != ref.watch(autoSwitchRequestProvider).unavailable;
+});
+
+class AutoSwitchRequest
+    extends Notifier<({bool busy, AutoSwitchTarget? unavailable})> {
+  int _generation = 0;
+
+  @override
+  ({bool busy, AutoSwitchTarget? unavailable}) build() {
+    ref.listen(isStartProvider, (_, running) {
+      if (!running) _reset();
+    });
+    ref.listen(autoConfigPoolProvider, (_, automatic) {
+      if (!automatic) _reset();
+    });
+    return (busy: false, unavailable: null);
+  }
+
+  void _reset() {
+    _generation++;
+    state = (busy: false, unavailable: null);
+  }
+
+  Future<void> request() async {
+    final target = ref.read(autoSwitchTargetProvider);
+    if (target == null || state.busy || target == state.unavailable) return;
+    final generation = ++_generation;
+    state = (busy: true, unavailable: null);
+    bool current() =>
+        ref.mounted &&
+        generation == _generation &&
+        ref.read(autoSwitchTargetProvider) == target;
+    bool? recovered;
+    try {
+      recovered = await globalState.safeRun(
+        () => ref
+            .read(profilesActionProvider.notifier)
+            .recoverConfigAuto(
+              failingNode: target.node,
+              requested: true,
+              stillCurrent: current,
+            ),
+      );
+    } finally {
+      if (ref.mounted && generation == _generation) {
+        state = (
+          busy: false,
+          unavailable: recovered == false && current() ? target : null,
+        );
+      }
+    }
+  }
+}
 
 final autoSwitchesProvider = NotifierProvider<AutoSwitches, int>(
   AutoSwitches.new,

@@ -316,6 +316,7 @@
   "profilesSort": "프로필 정렬",
   "start": "시작",
   "autoSwitches": "전환 횟수",
+  "configSwitchRoute": "서버 전환",
   "runTime": "실행 시간",
   "stop": "중지",
   "key": "키",

@@ -621,25 +621,31 @@ extension ConfigPoolAction on ProfilesAction {
     }
   }
 
-  Future<void> recoverConfigAuto({String? failingNode}) async {
-    if (!_usesRunningAutoPool || _recoveringConfigAuto) return;
+  Future<bool?> recoverConfigAuto({
+    String? failingNode,
+    bool requested = false,
+    bool Function()? stillCurrent,
+  }) async {
+    bool current() => _usesRunningAutoPool && stillCurrent?.call() != false;
+    if (!current() || _recoveringConfigAuto) return null;
     final now = DateTime.now();
     final previous = _lastAutoRecovery;
-    if (previous != null &&
+    if (!requested &&
+        previous != null &&
         now.difference(previous) < const Duration(seconds: 30)) {
-      return;
+      return null;
     }
-    _lastAutoRecovery = now;
+    if (!requested) _lastAutoRecovery = now;
     _recoveringConfigAuto = true;
     try {
-      if (await buildConfigPool(
-            test: true,
-            failingNode: failingNode,
-            stillCurrent: () => _usesRunningAutoPool,
-          ) &&
-          _usesRunningAutoPool) {
-        await _configRef.read(setupActionProvider.notifier).applyProfile();
-      }
+      if (!await buildConfigPool(
+        test: true,
+        failingNode: failingNode,
+        stillCurrent: current,
+      ))
+        return current() ? false : null;
+      if (!current()) return null;
+      return await _configRef.read(setupActionProvider.notifier).applyProfile();
     } finally {
       _recoveringConfigAuto = false;
     }

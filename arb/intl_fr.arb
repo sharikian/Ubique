@@ -316,6 +316,7 @@
   "profilesSort": "Trier les profils",
   "start": "Démarrer",
   "autoSwitches": "Bascules",
+  "configSwitchRoute": "Changer de serveur",
   "runTime": "Durée d’exécution",
   "stop": "Arrêter",
   "key": "Clé",

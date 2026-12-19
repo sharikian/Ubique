@@ -982,6 +982,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get profilesSort => '프로필 정렬';
 
   @override
+  String get configSwitchRoute => '서버 전환';
+
+  @override
   String get start => '시작';
 
   @override

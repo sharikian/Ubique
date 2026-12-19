@@ -992,6 +992,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clipboardExport => 'Export to clipboard';
 
   @override
+  String get configSwitchRoute => 'Switch server';
+
+  @override
   String get layout => 'Layout';
 
   @override

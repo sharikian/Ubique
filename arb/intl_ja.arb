@@ -316,6 +316,7 @@
   "profilesSort": "プロファイルの並べ替え",
   "start": "開始",
   "autoSwitches": "切り替え",
+  "configSwitchRoute": "サーバーを切り替える",
   "runTime": "稼働時間",
   "stop": "停止",
   "key": "キー",
