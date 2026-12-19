@@ -125,14 +125,9 @@ class SetupAction extends _$SetupAction {
       _autoRouteFailures = (node, now, count);
       if (count < 3) continue;
       _autoRouteFailures = null;
-      unawaited(
-        globalState.safeRun(
-          () => ref
-              .read(profilesActionProvider.notifier)
-              .recoverConfigAuto(failingNode: node),
-          silence: true,
-        ),
-      );
+      ref
+          .read(profilesActionProvider.notifier)
+          .signalAutoRouteDegradation(node);
       return;
     }
   }

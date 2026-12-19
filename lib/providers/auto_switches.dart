@@ -90,7 +90,7 @@ class AutoSwitchRequest
         ref.read(autoSwitchTargetProvider) == target;
     bool? recovered;
     try {
-      recovered = await globalState.safeRun(
+      recovered = await globalState.safeRun<bool?>(
         () => ref
             .read(profilesActionProvider.notifier)
             .recoverConfigAuto(

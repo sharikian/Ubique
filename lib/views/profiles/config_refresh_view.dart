@@ -58,6 +58,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
   List<ConfigNode> _after = [];
   final _recentSubscriptionDelays = <String, int>{};
   int _target = 8;
+  int _networkEpoch = 0;
 
   @override
   void dispose() {
@@ -102,6 +103,7 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       _subscriptionTotal = 0;
     });
     final action = _action;
+    _networkEpoch = action.configNetworkEpoch;
     final l10n = context.appLocalizations;
     try {
       _target = await readConfigProbeTarget();
@@ -195,6 +197,16 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
       _errors.add(userFacingErrorMessage(error, l10n));
     } finally {
       await _cancelConfirmation?.future;
+      if (_networkEpoch != action.configNetworkEpoch) {
+        await _discard(_stages.toList());
+        _stages.clear();
+        _cancelled = true;
+        _after = _before;
+        _cachedDelays.clear();
+        _delays.clear();
+        _recentSubscriptionDelays.clear();
+        _errors.add(l10n.networkCancelledError);
+      }
       _update(() => _finished = true);
       if (mounted) {
         action.queueSubscriptionProbes();
@@ -231,6 +243,22 @@ class _ConfigRefreshButtonState extends ConsumerState<ConfigRefreshButton> {
   }
 
   Future<void> _apply() async {
+    if (_applying) return;
+    if (_networkEpoch != _action.configNetworkEpoch) {
+      await _discard(_stages.toList());
+      if (!mounted) return;
+      _update(() {
+        _stages.clear();
+        _choices.clear();
+        _cancelled = true;
+        _after = _before;
+        _recentSubscriptionDelays.clear();
+        _delays.clear();
+        _cachedDelays.clear();
+        _errors.add(context.appLocalizations.networkCancelledError);
+      });
+      return;
+    }
     _update(() => _applying = true);
     final oldIds = _before.map((node) => node.id).toSet();
     final proposedIds = _after.map((node) => node.id).toSet();

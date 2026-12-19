@@ -30,7 +30,9 @@ This document records requested behavior, including historical goals. It is a ba
 - Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
 - Limit banners to the dashboard, give users a separate close action, and retire each banner after 30 seconds of foreground visibility without repetitive reloads. Honor per-placement cooldown and daily limits. Wait for Android interstitial readiness and distinguish provider availability from verified advertising revenue.
 - Synchronize advertising provider readiness with deployed configuration, expose real platform coverage and placement failures in Telegram, and show installation growth, daily VPN-active installations, sessions, and traffic by period, with paginated version statistics.
-- Offer an animated switch-server action beside Start and in the connected Android notification for Auto mode. Reuse verified alternative selection without changing periodic Auto decisions; retract the action if no healthy alternative is available.
+- Offer an animated switch-server action beside Start and in the connected Android notification for Auto mode. Reuse verified alternative selection and keep automatic mode active; retract the action if no healthy alternative is available.
+- Rank automatic candidates by measured latency, variation, success history, and freshness. Adapt probe concurrency and timeouts, use a network-scoped cache and progressive retry delays, and prefer a verified live backup before rebuilding the pool. Revalidate on network handover, preserve healthy routes through ordinary latency variations, and adjust health-check cadence to actual activity and degradation.
+- In Rules mode, route Iranian domains and address ranges directly with separately cached and periodically updated external rule providers. Keep the last validated rules through download failures, preserve explicit process choices for tunneled destinations, and leave Global and Direct modes independent of this split routing.
 
 ## Historical product goals
 

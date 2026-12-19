@@ -14,15 +14,32 @@ typedef ConfigNode = ({
   Map<String, dynamic> definition,
 });
 
+typedef _ProbeHealth = ({
+  int delay,
+  int time,
+  int failures,
+  double mean,
+  double deviation,
+  double successRate,
+  int samples,
+});
+
 class _ConfigProbeCache {
   static const _ttl = Duration(hours: 2);
-  static const _retryDelay = Duration(minutes: 15);
-  static const _deadZone = Duration(hours: 24);
+  static const _historyTtl = Duration(days: 1);
   static final _ConfigProbeCache instance = _ConfigProbeCache();
-  final Map<String, ({int delay, int time, int failures})> _entries = {};
+  final Map<String, _ProbeHealth> _entries = {};
   final Map<String, Future<({Delay delay, String? country})>> _inFlight = {};
   Future<void>? _loading;
   Future<void> _writing = Future.value();
+  String _network = 'unknown';
+  int _generation = 0;
+  bool _dirty = false;
+
+  void setNetwork(String key) {
+    _network = key.toMd5();
+    _generation++;
+  }
 
   Future<void> load() => _loading ??= _read();
 
@@ -35,89 +52,191 @@ class _ConfigProbeCache {
       if (decoded is! Map) return;
       for (final entry in decoded.entries) {
         final value = entry.value;
-        if (entry.key is String &&
-            value is List &&
-            (value.length == 2 || value.length == 3) &&
-            value[0] is int &&
-            value[1] is int) {
-          _entries[entry.key as String] = (
-            delay: value[0] as int,
-            time: value[1] as int,
-            failures: value.length == 3 && value[2] is int
-                ? (value[2] as int).clamp(0, 3)
-                : 0,
-          );
-        }
+        if (entry.key is! String ||
+            value is! List ||
+            value.length < 2 ||
+            value[0] is! int ||
+            value[1] is! int)
+          continue;
+        final delay = value[0] as int;
+        final time = value[1] as int;
+        double numberAt(int index, double fallback) =>
+            value.length > index && value[index] is num
+            ? (value[index] as num).toDouble()
+            : fallback;
+        final health = (
+          delay: delay,
+          time: time,
+          failures: numberAt(2, 0).round().clamp(0, 6),
+          mean: numberAt(3, delay > 0 ? delay.toDouble() : 0),
+          deviation: numberAt(4, 0).clamp(0, 30000).toDouble(),
+          successRate: numberAt(5, delay > 0 ? 1 : 0).clamp(0, 1).toDouble(),
+          samples: numberAt(6, 1).round().clamp(1, 1000),
+        );
+        if (health.mean.isFinite &&
+            health.deviation.isFinite &&
+            health.successRate.isFinite)
+          _entries[entry.key as String] = health;
       }
     } on Exception {
       return;
     }
   }
 
-  String _key(String url, String id) => '${url.toMd5()}:$id';
-
-  int? delay(String url, String id) {
-    final entry = _entries[_key(url, id)];
-    if (entry == null || entry.delay <= 0) return null;
-    final age = DateTime.now().millisecondsSinceEpoch - entry.time;
-    if (age < 0 || age > _ttl.inMilliseconds) return null;
-    return entry.delay;
-  }
+  String _legacyKey(String url, String id) => '${url.toMd5()}:$id';
+  String _key(String url, String id) => '$_network:${_legacyKey(url, id)}';
+  String _flightKey(String key) => '$_generation:$key';
 
   bool _within(int time, Duration duration) {
     final age = DateTime.now().millisecondsSinceEpoch - time;
     return age >= 0 && age < duration.inMilliseconds;
   }
 
-  bool isDead(String url, String id) {
+  _ProbeHealth? recent(String url, String id) {
     final entry = _entries[_key(url, id)];
+    return entry != null && _within(entry.time, _historyTtl) ? entry : null;
+  }
+
+  int? delay(String url, String id) {
+    final entry = recent(url, id);
+    if (entry == null || entry.delay <= 0 || !_within(entry.time, _ttl))
+      return null;
+    return entry.delay;
+  }
+
+  int score(String url, String id) {
+    final entry = recent(url, id);
+    if (entry == null) {
+      final hint = _entries[_legacyKey(url, id)];
+      return hint != null && hint.delay > 0 && _within(hint.time, _historyTtl)
+          ? 20000 + hint.delay
+          : 100000;
+    }
+    if (isDead(url, id)) return 300000;
+    if (entry.delay <= 0) return 200000 + entry.failures;
+    return (entry.mean +
+            entry.deviation * 1.5 +
+            (1 - entry.successRate) * 500 +
+            (entry.samples < 3 ? 30 : 0))
+        .round();
+  }
+
+  Duration _retry(_ProbeHealth entry) {
+    const minutes = [0, 2, 5, 20, 60, 360, 1440];
+    return Duration(
+      minutes: minutes[entry.failures.clamp(1, 6)],
+      seconds: entry.time % 47,
+    );
+  }
+
+  void clearFailureStreak(String url, String id) {
+    final key = _key(url, id);
+    final entry = _entries[key];
+    if (entry == null || entry.failures == 0) return;
+    _entries[key] = (
+      delay: entry.delay,
+      time: entry.time,
+      failures: 0,
+      mean: entry.mean,
+      deviation: entry.deviation,
+      successRate: entry.successRate,
+      samples: entry.samples,
+    );
+    _dirty = true;
+  }
+
+  bool isDead(String url, String id) {
+    final entry = recent(url, id);
     return entry != null &&
         entry.failures >= 3 &&
-        _within(entry.time, _deadZone);
+        _within(entry.time, _retry(entry));
   }
 
   bool needsBackgroundProbe(String url, String id) {
     final key = _key(url, id);
-    final entry = _entries[key];
-    return !_inFlight.containsKey(key) &&
-        !isDead(url, id) &&
+    final entry = recent(url, id);
+    final stable =
+        entry != null &&
+        entry.samples >= 3 &&
+        entry.successRate >= 0.9 &&
+        entry.deviation < 60;
+    return !_inFlight.containsKey(_flightKey(key)) &&
         (entry == null ||
-            !_within(entry.time, entry.delay > 0 ? _ttl : _retryDelay));
+            !_within(
+              entry.time,
+              entry.delay <= 0
+                  ? _retry(entry)
+                  : stable
+                  ? _ttl
+                  : const Duration(minutes: 30),
+            ));
+  }
+
+  int fastTimeout(String url, String id, int maximum) {
+    final entry = recent(url, id);
+    if (entry == null || entry.delay <= 0 || entry.mean > 650) return maximum;
+    return (entry.mean * 2 + entry.deviation * 4 + 500)
+        .round()
+        .clamp(800, 2400)
+        .clamp(1, maximum);
   }
 
   Future<({Delay delay, String? country})> measure(
     String url,
     String id,
-    Future<({Delay delay, String? country})> Function() test,
-  ) => _inFlight.putIfAbsent(_key(url, id), () async {
-    try {
-      final result = await test();
-      if (result.delay.value case final value?) _put(url, id, value);
-      return result;
-    } finally {
-      _inFlight.remove(_key(url, id));
-    }
-  });
-
-  void _put(String url, String id, int delay) {
+    Future<({Delay delay, String? country})> Function() test, {
+    required bool Function() accept,
+  }) {
     final key = _key(url, id);
+    final flight = _flightKey(key);
+    return _inFlight.putIfAbsent(flight, () async {
+      try {
+        final result = await test();
+        if (accept() && result.delay.value != null)
+          _put(key, result.delay.value!);
+        return result;
+      } finally {
+        _inFlight.remove(flight);
+      }
+    });
+  }
+
+  void _put(String key, int delay) {
     final previous = _entries[key];
-    final failures =
-        delay <= 0 && previous != null && _within(previous.time, _deadZone)
-        ? (previous.failures + 1).clamp(1, 3)
-        : (delay > 0 ? 0 : 1);
+    final old = previous != null && _within(previous.time, _historyTtl)
+        ? previous
+        : null;
+    final successful = delay > 0;
+    final sample = successful ? delay.toDouble() : 0.0;
+    final oldMean = old?.mean ?? sample;
+    final mean = successful
+        ? (oldMean <= 0 ? sample : oldMean * 0.75 + sample * 0.25)
+        : oldMean;
+    final deviation = successful && oldMean > 0
+        ? (old?.deviation ?? 0) * 0.75 + (sample - oldMean).abs() * 0.25
+        : (old?.deviation ?? 0.0);
+    final successRate = old == null
+        ? (successful ? 1.0 : 0.0)
+        : old.successRate * 0.8 + (successful ? 0.2 : 0);
     _entries.remove(key);
     _entries[key] = (
       delay: delay,
       time: DateTime.now().millisecondsSinceEpoch,
-      failures: failures,
+      failures: successful ? 0 : ((old?.failures ?? 0) + 1).clamp(1, 6),
+      mean: mean,
+      deviation: deviation,
+      successRate: successRate,
+      samples: ((old?.samples ?? 0) + 1).clamp(1, 1000),
     );
+    _dirty = true;
     while (_entries.length > 4096) {
       _entries.remove(_entries.keys.first);
     }
   }
 
   Future<void> save() {
+    if (!_dirty) return _writing;
+    _dirty = false;
     _writing = _writing.then((_) async {
       try {
         await (await _file()).writeAsStringAtomically(
@@ -127,11 +246,15 @@ class _ConfigProbeCache {
                 entry.value.delay,
                 entry.value.time,
                 entry.value.failures,
+                entry.value.mean,
+                entry.value.deviation,
+                entry.value.successRate,
+                entry.value.samples,
               ],
           }),
         );
       } on Exception {
-        return;
+        _dirty = true;
       }
     });
     return _writing;
@@ -420,8 +543,14 @@ extension ConfigPoolAction on ProfilesAction {
         timeout ?? _configRef.read(appSettingProvider).delayTestTimeout;
     final fullBudget = budget <= 0 ? 5000 : budget.clamp(1, 30000);
     final cache = _ConfigProbeCache.instance;
+    final networkEpoch = _configNetworkEpoch;
     await cache.load();
-    if (!_configRef.mounted || stillCurrent?.call() == false) return [];
+    bool current() =>
+        _configRef.mounted &&
+        _configNetworkOnline &&
+        _configNetworkEpoch == networkEpoch &&
+        stillCurrent?.call() != false;
+    if (!current()) return [];
     if (!background) _foregroundProbeRuns++;
     final queue = nodes.iterator;
     final results = <Delay>[];
@@ -429,12 +558,29 @@ extension ConfigPoolAction on ProfilesAction {
     final reached = Completer<List<Delay>>();
     var succeeded = 0;
     var pending = 0;
-    bool current() => _configRef.mounted && stillCurrent?.call() != false;
+    final known = nodes
+        .map((node) => cache.recent(url, node.id))
+        .nonNulls
+        .toList();
+    final unstable = known
+        .where((health) => health.deviation > 120 || health.successRate < 0.7)
+        .length;
+    final capacity = background
+        ? 3
+        : known.isEmpty
+        ? 8
+        : unstable * 2 > known.length
+        ? 6
+        : 12;
+    final workers = parallel.clamp(1, capacity);
+    final spare = stopAfterSuccesses == null
+        ? 0
+        : (workers - stopAfterSuccesses).clamp(0, 3);
     Future<void> worker() async {
       while (!reached.isCompleted &&
           current() &&
           (stopAfterSuccesses == null ||
-              succeeded + pending < stopAfterSuccesses) &&
+              succeeded + pending < stopAfterSuccesses + spare) &&
           queue.moveNext()) {
         final node = queue.current;
         if (cache.isDead(url, node.id) ||
@@ -445,16 +591,15 @@ extension ConfigPoolAction on ProfilesAction {
         pending++;
         try {
           tested = await cache.measure(url, node.id, () async {
-            final previous = cache.delay(url, node.id);
-            final fastBudget = previous != null && previous <= 600
-                ? (previous * 3).clamp(900, 1800).clamp(1, fullBudget)
-                : fullBudget;
+            final fastBudget = cache.fastTimeout(url, node.id, fullBudget);
             final result = await _core.testProxyDefinition(
               node.definition,
               url,
               fastBudget,
             );
-            if ((result.delay.value ?? 0) <= 0 && fastBudget < fullBudget) {
+            if (current() &&
+                (result.delay.value ?? 0) <= 0 &&
+                fastBudget < fullBudget) {
               return _core.testProxyDefinition(
                 node.definition,
                 url,
@@ -462,7 +607,7 @@ extension ConfigPoolAction on ProfilesAction {
               );
             }
             return result;
-          });
+          }, accept: current);
         } on Exception {
           // A disconnected Core cannot measure a timeout for the node.
           return;
@@ -478,7 +623,7 @@ extension ConfigPoolAction on ProfilesAction {
         results.add(result);
         onResult?.call(node, result);
         if ((result.value ?? 0) > 0 && ++succeeded == stopAfterSuccesses) {
-          reached.complete(results);
+          reached.complete(List.of(results));
         }
       }
     }
@@ -487,7 +632,7 @@ extension ConfigPoolAction on ProfilesAction {
         Future.wait([
               for (
                 var index = 0;
-                index < parallel.clamp(1, 20) && index < nodes.length;
+                index < workers && index < nodes.length;
                 index++
               )
                 worker(),
@@ -530,6 +675,7 @@ extension ConfigPoolAction on ProfilesAction {
 
   bool get _canProbeSubscriptions =>
       _configRef.mounted &&
+      _configNetworkOnline &&
       !_configRef.read(safeModeProvider) &&
       _configRef.read(coreStatusProvider) == CoreStatus.connected &&
       !_configRef.read(configConnectingProvider);
@@ -537,6 +683,8 @@ extension ConfigPoolAction on ProfilesAction {
   bool get _usesRunningAutoPool =>
       _canProbeSubscriptions &&
       _configRef.read(isStartProvider) &&
+      !_configRef.read(suspendProvider) &&
+      _configRef.read(patchClashConfigProvider).mode != Mode.direct &&
       !_configRef.read(configSelectionProvider).manual &&
       _configRef.read(configSelectionProvider).poolId ==
           _configRef.read(currentProfileIdProvider) &&
@@ -600,7 +748,7 @@ extension ConfigPoolAction on ProfilesAction {
         final current = group?.all.map((proxy) => proxy.name).toSet();
         final remaining =
             current?.where((id) => !cache.isDead(url, id)).length ?? 0;
-        if (remaining < 4 &&
+        if (remaining < 2 &&
             measured.any(
               (delay) =>
                   (delay.value ?? 0) > 0 &&
@@ -624,9 +772,16 @@ extension ConfigPoolAction on ProfilesAction {
   Future<bool?> recoverConfigAuto({
     String? failingNode,
     bool requested = false,
+    bool skipLive = false,
     bool Function()? stillCurrent,
   }) async {
-    bool current() => _usesRunningAutoPool && stillCurrent?.call() != false;
+    final epoch = _configNetworkEpoch;
+    final runEpoch = _autoRunEpoch;
+    bool current() =>
+        _usesRunningAutoPool &&
+        _configNetworkEpoch == epoch &&
+        _autoRunEpoch == runEpoch &&
+        stillCurrent?.call() != false;
     if (!current() || _recoveringConfigAuto) return null;
     final now = DateTime.now();
     final previous = _lastAutoRecovery;
@@ -638,15 +793,30 @@ extension ConfigPoolAction on ProfilesAction {
     if (!requested) _lastAutoRecovery = now;
     _recoveringConfigAuto = true;
     try {
+      if (failingNode != null && !skipLive) {
+        final backup = await _verifyLiveBackup(
+          failingNode,
+          current,
+          fast: true,
+        );
+        if (backup != null &&
+            current() &&
+            await _applyLiveAutoPick(backup.name, current))
+          return true;
+        if (!current()) return null;
+      }
       if (!await buildConfigPool(
         test: true,
         failingNode: failingNode,
+        preferredNode: failingNode == null ? _activeConfigNode : null,
+        fastRecovery: failingNode != null,
         stillCurrent: current,
       ))
         return current() ? false : null;
       if (!current()) return null;
       return await _configRef.read(setupActionProvider.notifier).applyProfile();
     } finally {
+      await _ConfigProbeCache.instance.save();
       _recoveringConfigAuto = false;
     }
   }
@@ -655,11 +825,20 @@ extension ConfigPoolAction on ProfilesAction {
     List<ConfigNode>? nodes,
     required bool test,
     String? failingNode,
+    String? preferredNode,
+    bool fastRecovery = false,
     bool Function()? stillCurrent,
   }) async {
+    final epoch = _configNetworkEpoch;
+    final requestedCurrent = stillCurrent;
+    stillCurrent = () =>
+        _configRef.mounted &&
+        (!test || _configNetworkOnline && epoch == _configNetworkEpoch) &&
+        requestedCurrent?.call() != false;
     await _configRef.read(configSelectionProvider.notifier).ensureLoaded();
     final selection = _configRef.read(configSelectionProvider);
     final profile = await _ensurePoolProfile();
+    final iran = await _prepareIranRules(profile.id);
     final defaults = nodes ?? (await readConfigPool()).nodes;
     final url = _configProbeUrl;
     final cache = _ConfigProbeCache.instance;
@@ -673,9 +852,9 @@ extension ConfigPoolAction on ProfilesAction {
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
     int rank(ConfigNode node) {
-      if (cache.isDead(url, node.id)) return 300000;
-      final value = cache.delay(url, node.id) ?? delays[node.id];
-      return value == null ? 100000 : (value > 0 ? value : 200000);
+      final score = cache.score(url, node.id);
+      final previous = delays[node.id];
+      return score == 100000 && (previous ?? 0) > 0 ? 20000 + previous! : score;
     }
 
     final sorted = defaults.toList()
@@ -690,10 +869,7 @@ extension ConfigPoolAction on ProfilesAction {
             )
             .toList()
           ..sort((a, b) {
-            final comparison = (cache.delay(url, a.id) ?? 100000).compareTo(
-              cache.delay(url, b.id) ?? 100000,
-            );
-            return comparison == 0 ? rank(a).compareTo(rank(b)) : comparison;
+            return rank(a).compareTo(rank(b));
           });
     final measured = <Delay>[];
     if (test) {
@@ -717,7 +893,11 @@ extension ConfigPoolAction on ProfilesAction {
         measured.addAll(
           await probeConfigNodes(
             candidates.skip(start).take(batchSize).toList(),
-            stopAfterSuccesses: selection.manual ? null : 4,
+            stopAfterSuccesses: selection.manual
+                ? null
+                : fastRecovery
+                ? 2
+                : 3,
             stillCurrent: stillCurrent,
           ),
         );
@@ -734,7 +914,7 @@ extension ConfigPoolAction on ProfilesAction {
     }
     if (stillCurrent?.call() == false) return false;
     measured.sort(
-      (a, b) => (a.value ?? 2147483647).compareTo(b.value ?? 2147483647),
+      (a, b) => cache.score(url, a.name).compareTo(cache.score(url, b.name)),
     );
     final winner = measured
         .where(
@@ -768,6 +948,10 @@ extension ConfigPoolAction on ProfilesAction {
         if (validNames.contains(node.id)) node.id,
     ];
     final autoCandidates = <String>{
+      if (preferredNode != null &&
+          preferredNode != failingNode &&
+          validNames.contains(preferredNode))
+        preferredNode,
       if (winner != null && validNames.contains(winner)) winner,
       for (final node in reserve.take(3))
         if (validNames.contains(node.id)) node.id,
@@ -807,6 +991,7 @@ extension ConfigPoolAction on ProfilesAction {
     final config = {
       configPoolMarker: true,
       'find-process-mode': 'always',
+      if (iran.providers.isNotEmpty) 'rule-providers': iran.providers,
       'proxies': [
         for (final node in pool)
           if (validNames.contains(node.id)) node.definition,
@@ -819,7 +1004,8 @@ extension ConfigPoolAction on ProfilesAction {
             'name': configPoolAutoGroup,
             'type': 'url-test',
             'url': url,
-            'interval': 90,
+            'interval': 900,
+            'tolerance': 60,
             'timeout': _configRef.read(appSettingProvider).delayTestTimeout,
             'expected-status': '200-299',
             'empty-fallback': 'REJECT',
@@ -843,6 +1029,7 @@ extension ConfigPoolAction on ProfilesAction {
           },
       ],
       'rules': [
+        ...iran.rules,
         for (final app in apps)
           'PROCESS-NAME,${app.key},${configAppGroup(app.key)}',
         'MATCH,$configPoolGroup',
@@ -863,6 +1050,8 @@ extension ConfigPoolAction on ProfilesAction {
             selectedMap: {
               'GLOBAL': configPoolGroup,
               configPoolGroup: main,
+              if (!selection.manual && autoCandidates.isNotEmpty)
+                configPoolAutoGroup: autoCandidates.first,
               for (final app in apps)
                 configAppGroup(app.key): appTarget(app.value),
             },
