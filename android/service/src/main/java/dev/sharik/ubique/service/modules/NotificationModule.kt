@@ -38,6 +38,7 @@ private data class ExtendedNotificationParams(
     val title: String,
     val stopText: String,
     val showStopAction: Boolean,
+    val switchText: String?,
     val contentText: String,
     val expandedText: String,
 )
@@ -59,6 +60,7 @@ internal class NotificationModule(
             title,
             stopText,
             showStopAction,
+            route.switchText,
             compact,
             listOfNotNull(speed, "$total   $switches", country)
                 .filter(String::isNotBlank).joinToString("\n"),
@@ -126,6 +128,10 @@ internal class NotificationModule(
     }
 
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
+    private val switchIntent by lazy {
+        Intent().setComponent(Components.switchActionActivity)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).toPendingIntent
+    }
 
     private fun update(params: ExtendedNotificationParams) {
         service.startForeground(
@@ -137,6 +143,7 @@ internal class NotificationModule(
                 if (params.showStopAction) {
                     addAction(0, params.stopText, stopIntent)
                 }
+                params.switchText?.let { addAction(0, it, switchIntent) }
                 build()
             },
         )
@@ -144,6 +151,7 @@ internal class NotificationModule(
 
     @Suppress("DEPRECATION")
     override fun stop() {
+        ServiceConfig.updateNotificationRoute(0, "")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             service.stopForeground(STOP_FOREGROUND_REMOVE)
         } else {

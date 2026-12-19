@@ -5,7 +5,7 @@ import dev.sharik.ubique.service.models.VpnOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class NotificationRoute(val switches: Int = 0, val country: String = "")
+data class NotificationRoute(val switches: Int = 0, val country: String = "", val switchText: String? = null)
 
 object ServiceConfig {
     @Volatile
@@ -30,8 +30,8 @@ object ServiceConfig {
         mutableNotificationParams.value = params
     }
 
-    fun updateNotificationRoute(switches: Int, country: String) {
-        mutableNotificationRoute.value = NotificationRoute(switches, country)
+    fun updateNotificationRoute(switches: Int, country: String, switchText: String? = null) {
+        mutableNotificationRoute.value = NotificationRoute(switches, country, switchText)
     }
 
     fun updateMitm(enabled: Boolean) {
