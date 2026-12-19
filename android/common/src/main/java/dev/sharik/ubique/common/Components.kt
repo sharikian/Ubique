@@ -11,6 +11,9 @@ object Components {
     val quickActionActivity =
         ComponentName(GlobalState.packageName, "${PACKAGE_NAME}.QuickActionActivity")
 
+    val switchActionActivity =
+        ComponentName(GlobalState.packageName, "${PACKAGE_NAME}.SwitchActionActivity")
+
     val serviceBroadcastReceiver =
         ComponentName(GlobalState.packageName, "${PACKAGE_NAME}.ServiceBroadcastReceiver")
 }

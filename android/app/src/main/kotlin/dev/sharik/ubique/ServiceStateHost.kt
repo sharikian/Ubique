@@ -15,6 +15,7 @@ import dev.sharik.ubique.service.models.NotificationParams
 import dev.sharik.ubique.service.models.VpnOptions
 import io.flutter.embedding.engine.FlutterEngine
 import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.atomic.AtomicReference
 
 internal data class ServiceRuntime(
     val vpn: Boolean,
@@ -75,6 +76,19 @@ internal interface AppGateway {
 internal object AndroidServiceStateHost : ServiceStateHost {
     @Volatile
     private var flutterEngine: FlutterEngine? = null
+    private val pendingAutoSwitch = AtomicReference<RunRequest?>(null)
+
+    fun requestAutoSwitch(): Boolean {
+        val token = ServiceState.captureRequestToken()
+        if (!token.running || ServiceConfig.notificationRoute.value.switchText == null) return true
+        pendingAutoSwitch.set(token)
+        val plugin = flutterEngine?.plugin<ServicePlugin>() ?: return false
+        plugin.notifyAutoSwitchRequested()
+        return true
+    }
+
+    fun takeAutoSwitchRequest(): Boolean =
+        pendingAutoSwitch.getAndSet(null) === ServiceState.captureRequestToken()
 
     override val scope: CoroutineScope
         get() = GlobalState

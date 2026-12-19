@@ -995,6 +995,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get intelligentSelected => 'Selección inteligente';
 
   @override
+  String get configSwitchRoute => 'Cambiar servidor';
+
+  @override
   String get clipboardImport => 'Importar desde el portapapeles';
 
   @override

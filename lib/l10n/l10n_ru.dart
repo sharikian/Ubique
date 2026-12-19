@@ -990,6 +990,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'В буфере обмена нет допустимых имён пакетов';
 
   @override
+  String get configSwitchRoute => 'Сменить сервер';
+
+  @override
   String get clipboardExport => 'Экспорт в буфер обмена';
 
   @override

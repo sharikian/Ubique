@@ -373,17 +373,13 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
             ],
           ),
         ),
-        SizedBox(
-          width: metrics.buttonSlot,
-          child: Center(
-            child: _StartToggle(
-              size: metrics.buttonSize,
-              enabled: hasProfile,
-              running: isStart,
-              suspended: suspended,
-              connecting: connecting,
-            ),
-          ),
+        _StartActions(
+          slot: metrics.buttonSlot,
+          size: metrics.buttonSize,
+          enabled: hasProfile,
+          running: isStart,
+          suspended: suspended,
+          connecting: connecting,
         ),
       ],
     );
@@ -1036,6 +1032,98 @@ final _startMorph = Morph(MaterialShapes.circle, MaterialShapes.cookie9Sided);
 Path _morphPath(double progress) => _startMorph.toPath(progress: progress);
 
 double _morphTurn(double progress) => progress * 2 * math.pi / 9;
+
+class _StartActions extends ConsumerWidget {
+  const _StartActions({
+    required this.slot,
+    required this.size,
+    required this.enabled,
+    required this.running,
+    required this.suspended,
+    required this.connecting,
+  });
+
+  final double slot;
+  final double size;
+  final bool enabled;
+  final bool running;
+  final bool suspended;
+  final bool connecting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final visible = ref.watch(canRequestAutoSwitchProvider);
+    final busy = ref.watch(
+      autoSwitchRequestProvider.select((state) => state.busy),
+    );
+    const actionSize = 40.0;
+    final width = math.max(slot, size + 14);
+    final height = size + 28;
+    final origin = Offset(
+      (size - actionSize) / 2,
+      height - (size + actionSize) / 2,
+    );
+    final destination = Offset(width - actionSize, 0);
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: visible ? 1 : 0),
+            duration: context.motionDuration(commonDuration),
+            curve: Easing.standard,
+            builder: (_, progress, child) {
+              final offset = Offset.lerp(origin, destination, progress)!;
+              return Positioned(
+                left: offset.dx,
+                top: offset.dy,
+                child: IgnorePointer(
+                  ignoring: !visible || progress < 0.95,
+                  child: ExcludeSemantics(
+                    excluding: !visible,
+                    child: Opacity(
+                      opacity: progress,
+                      child: Transform.scale(scale: progress, child: child),
+                    ),
+                  ),
+                ),
+              );
+            },
+            child: SizedBox.square(
+              dimension: actionSize,
+              child: IconButton.filled(
+                tooltip: context.appLocalizations.configSwitchRoute,
+                onPressed: busy
+                    ? null
+                    : () => unawaited(
+                        ref.read(autoSwitchRequestProvider.notifier).request(),
+                      ),
+                icon: busy
+                    ? ActivityIndicator(
+                        size: 18,
+                        color: context.colorScheme.onSurfaceVariant,
+                      )
+                    : const GlyphIcon(AppGlyphs.shuffle, size: 20),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: _StartToggle(
+              size: size,
+              enabled: enabled,
+              running: running,
+              suspended: suspended,
+              connecting: connecting,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A circle with a play glyph while stopped that grows the cookie-9 of a
 /// running tunnel, the way the M3 Expressive loader morphs between shapes.

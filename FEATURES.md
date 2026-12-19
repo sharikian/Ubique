@@ -30,6 +30,7 @@ This document records requested behavior, including historical goals. It is a ba
 - Keep Telegram administration in one updated panel. Collect announcement drafts through temporary replies, support popup, phone notification, or both, and report unique views. Provide a visual chart of installation growth.
 - Limit banners to the dashboard, give users a separate close action, and retire each banner after 30 seconds of foreground visibility without repetitive reloads. Honor per-placement cooldown and daily limits. Wait for Android interstitial readiness and distinguish provider availability from verified advertising revenue.
 - Synchronize advertising provider readiness with deployed configuration, expose real platform coverage and placement failures in Telegram, and show installation growth, daily VPN-active installations, sessions, and traffic by period, with paginated version statistics.
+- Offer an animated switch-server action beside Start and in the connected Android notification for Auto mode. Reuse verified alternative selection without changing periodic Auto decisions; retract the action if no healthy alternative is available.
 
 ## Historical product goals
 

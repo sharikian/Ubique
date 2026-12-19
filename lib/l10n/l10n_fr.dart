@@ -994,6 +994,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get intelligentSelected => 'Sélection intelligente';
 
   @override
+  String get configSwitchRoute => 'Changer de serveur';
+
+  @override
   String get clipboardImport => 'Importer depuis le presse-papiers';
 
   @override

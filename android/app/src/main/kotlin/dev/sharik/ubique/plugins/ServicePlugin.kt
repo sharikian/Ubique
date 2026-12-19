@@ -66,9 +66,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 ServiceConfig.updateNotificationRoute(
                     call.argument<Int>("switches") ?: 0,
                     call.argument<String>("country").orEmpty(),
+                    call.argument<String>("switchText"),
                 )
                 result.success(null)
             }
+            "takeAutoSwitchRequest" -> result.success(ServiceState.takeAutoSwitchRequest())
             "start" -> start(call, result)
             "stop" -> stop(call, result)
             else -> result.notImplemented()
@@ -149,6 +151,12 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     mapOf("revision" to commandRevision, "failure" to failure?.code),
                 )
             }
+        }
+    }
+
+    internal fun notifyAutoSwitchRequested() {
+        scope.launch(Dispatchers.Main) {
+            channel.invokeMethod("autoSwitchRequested", null)
         }
     }
 

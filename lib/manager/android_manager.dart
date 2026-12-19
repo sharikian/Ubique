@@ -41,6 +41,14 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       autoSwitchesProvider,
       (_, _) => _updateNotificationRoute(),
     );
+    ref.listenManual(canRequestAutoSwitchProvider, (_, available) {
+      _updateNotificationRoute();
+      if (available) unawaited(_drainAutoSwitchRequest());
+    }, fireImmediately: true);
+    ref.listenManual(
+      autoSwitchRequestProvider.select((state) => state.busy),
+      (_, busy) => _updateNotificationRoute(),
+    );
     ref.listenManual(isStartProvider, (_, running) {
       if (_watchingOutbound == running) return;
       _watchingOutbound = running;
@@ -88,6 +96,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     ref.listenManual(loadedLocaleProvider, (prev, next) {
       if (prev != null && prev != next && !safeModeBuild) {
         app?.initShortcuts();
+        _updateNotificationRoute();
       }
     });
     ref.listenManual(sharedStateProvider, (prev, next) {
@@ -119,12 +128,32 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
           () => target.updateNotificationRoute(
             switches: ref.read(autoSwitchesProvider),
             country: _country,
+            switchText:
+                ref.read(canRequestAutoSwitchProvider) &&
+                    !ref.read(autoSwitchRequestProvider).busy
+                ? currentAppLocalizations.configSwitchRoute
+                : null,
           ),
           silence: true,
         ),
       );
     }
   }
+
+  Future<void> _drainAutoSwitchRequest() async {
+    final target = service;
+    if (target == null ||
+        !ref.read(canRequestAutoSwitchProvider) ||
+        ref.read(autoSwitchRequestProvider).busy)
+      return;
+    final requested = await globalState.safeRun(target.takeAutoSwitchRequest);
+    if (mounted && requested == true) {
+      await ref.read(autoSwitchRequestProvider.notifier).request();
+    }
+  }
+
+  @override
+  void onAutoSwitchRequested() => unawaited(_drainAutoSwitchRequest());
 
   /// A reload reads every installed app's label, and a round of store updates
   /// reports each app on its own.

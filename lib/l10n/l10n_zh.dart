@@ -981,6 +981,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get start => '启动';
 
   @override
+  String get configSwitchRoute => '切换服务器';
+
+  @override
   String get autoSwitches => '切换次数';
 
   @override

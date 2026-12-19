@@ -992,6 +992,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get tight => 'تنگ';
 
   @override
+  String get configSwitchRoute => 'تعویض سرور';
+
+  @override
   String get standard => 'استاندارد';
 
   @override

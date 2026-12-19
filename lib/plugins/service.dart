@@ -34,6 +34,8 @@ abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
 
   void onServiceStopped([ServiceStartFailure? failure]) {}
+
+  void onAutoSwitchRequested() {}
 }
 
 class Service {
@@ -56,6 +58,12 @@ class Service {
     methodChannel = const MethodChannel('$packageName/service');
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
+        case 'autoSwitchRequested':
+          _dispatch(
+            'auto switch',
+            (listener) => listener.onAutoSwitchRequested(),
+          );
+          break;
         case 'event':
           final methodCall = CoreMethodCall.fromJson(
             Map<String, Object?>.from(
@@ -152,10 +160,15 @@ class Service {
   Future<void> updateNotificationRoute({
     required int switches,
     required String country,
+    String? switchText,
   }) => methodChannel.invokeMethod<void>('notificationRoute', {
     'switches': switches,
     'country': country,
+    'switchText': switchText,
   });
+
+  Future<bool> takeAutoSwitchRequest() async =>
+      await methodChannel.invokeMethod<bool>('takeAutoSwitchRequest') ?? false;
 
   Future<bool> shutdown() async {
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;

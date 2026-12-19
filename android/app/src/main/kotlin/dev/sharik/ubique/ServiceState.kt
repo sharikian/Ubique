@@ -34,6 +34,10 @@ object ServiceState {
 
     fun syncSharedState(state: SharedState) = machine.syncSharedState(state)
 
+    fun requestAutoSwitch(): Boolean = AndroidServiceStateHost.requestAutoSwitch()
+
+    fun takeAutoSwitchRequest(): Boolean = AndroidServiceStateHost.takeAutoSwitchRequest()
+
     internal fun captureRequestToken(): RunRequest = machine.captureRequestToken()
 
     internal suspend fun handleServiceLost(token: RunRequest) = machine.handleServiceLost(token)

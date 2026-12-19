@@ -316,6 +316,7 @@
   "profilesSort": "Ordenar perfiles",
   "start": "Iniciar",
   "autoSwitches": "Cambios",
+  "configSwitchRoute": "Cambiar servidor",
   "runTime": "Tiempo de ejecución",
   "stop": "Detener",
   "key": "Clave",
