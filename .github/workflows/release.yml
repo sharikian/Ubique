@@ -13,7 +13,7 @@ on:
         default: true
         type: boolean
       pre_release:
-        description: Create a private prerelease draft for maintainer testing
+        description: Create a private draft for maintainer testing (stable-format or RC tag)
         default: false
         type: boolean
       source_run_id:
@@ -107,7 +107,7 @@ jobs:
           fi
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
           if [[ "$PRE_RELEASE" == true ]]; then
-            [[ "$TAG" == "v$version-rc."* && "$TAG" =~ -rc\.[1-9][0-9]*$ ]]
+            [[ "$TAG" == "v$version" || ( "$TAG" == "v$version-rc."* && "$TAG" =~ -rc\.[1-9][0-9]*$ ) ]]
           else
             test "$TAG" = "v$version"
           fi
@@ -128,7 +128,9 @@ jobs:
               sys.exit('Published releases must use stable MAJOR.MINOR.PATCH tags')
           major, minor, patch = map(int, old.groups())
           expected = {'major': (major + 1, 0, 0), 'minor': (major, minor + 1, 0), 'patch': (major, minor, patch + 1)}
-          if kind not in expected or tuple(map(int, new.groups())) != expected[kind]:
+          next_version = tuple(map(int, new.groups()))
+          private_patch = prerelease == 'true' and kind == 'patch' and next_version[:2] == (major, minor) and next_version[2] > patch
+          if kind not in expected or (next_version != expected[kind] and not private_patch):
               sys.exit(f'{tag} is not the requested {kind} bump from {previous}')
           def build_code(path):
               match = re.search(r'^version:\s*[^+\s]+\+(\d+)\s*$', Path(path).read_text(), re.MULTILINE)
