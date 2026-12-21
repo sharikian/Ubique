@@ -161,11 +161,7 @@ abstract class CoreHandlerInterface {
     return _query(
       CoreMethod.npvImport,
       _strings,
-      arguments: {
-        'path': path,
-        'extension': extension,
-        'password': password,
-      },
+      arguments: {'path': path, 'extension': extension, 'password': password},
       timeout: const Duration(minutes: 1),
     );
   }
@@ -423,6 +419,24 @@ abstract class CoreHandlerInterface {
       _model(OutboundIpResult.fromJson),
       arguments: params.toJson(),
       timeout: coreGuardFor(params.timeout),
+    );
+  }
+
+  Future<int> proxyGoodput(String node) {
+    return _query(
+      CoreMethod.probeGoodput,
+      (data) => (data as num).toInt(),
+      arguments: {'proxy-name': node},
+      timeout: coreGuardFor(10000),
+    );
+  }
+
+  Future<Delay> proxyLatency(TestDelayParams params) {
+    return _query(
+      CoreMethod.probeLatency,
+      (data) => Delay(name: params.proxyName, url: params.testUrl, value: (data as num).toInt()),
+      arguments: params.toJson(),
+      timeout: coreGuardFor(params.timeout <= 0 ? 5000 : params.timeout.clamp(1, 30000), budgetFactor: 2),
     );
   }
 

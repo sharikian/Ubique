@@ -54,6 +54,8 @@ enum CoreMethod {
   routeWatch('route.watch'),
   routeCheck('route.check'),
   probeOutboundIp('probe.outboundIp'),
+  probeLatency('probe.latency'),
+  probeGoodput('probe.goodput'),
   probeServices('probe.services'),
   mitmCertificate('mitm.certificate'),
   mitmGenerateCertificate('mitm.generateCertificate'),

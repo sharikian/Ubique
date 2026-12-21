@@ -238,6 +238,8 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	routeCheckMethod:    withArguments(handleCheckRoutes),
 
 	probeOutboundIPMethod: withArguments(handleOutboundIp),
+	probeLatencyMethod:    withArguments(handleProxyLatency),
+	probeGoodputMethod:    withArguments(handleProxyGoodput),
 	probeServicesMethod:   withArguments(handleServiceCheck),
 }
 
