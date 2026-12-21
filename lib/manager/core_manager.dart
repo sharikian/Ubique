@@ -182,6 +182,12 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   @override
   void onRequestTraffic(Map<String, RequestTraffic> traffic) {
+    if (ref.read(isStartProvider) &&
+        !ref.read(configSelectionProvider).manual) {
+      ref
+          .read(profilesActionProvider.notifier)
+          .recordAutoTraffic(ref.read(requestsProvider), traffic);
+    }
     if (system.isAndroid && ref.read(isStartProvider)) {
       ref
           .read(appSessionTrafficProvider.notifier)

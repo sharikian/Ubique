@@ -9,6 +9,7 @@ class ProfilesAction extends _$ProfilesAction {
   bool _recoveringConfigAuto = false;
   DateTime? _lastAutoRecovery;
   Timer? _autoHealthTimer;
+  DateTime? _autoHealthAt;
   bool _autoHealthRunning = false;
   bool _autoHealthPending = false;
   bool _handoverPending = false;
@@ -17,10 +18,9 @@ class ProfilesAction extends _$ProfilesAction {
   int _autoRunEpoch = 0;
   String? _configNetworkKey;
   String? _healthNode;
-  int _stableHealthRounds = 0;
   int _slowHealthRounds = 0;
   DateTime? _lastHealthSignal;
-  Traffic? _lastHealthTraffic;
+  final _autoQuality = AutoQualityPolicy();
   IranRulesCache? _iranRules;
   int? _iranRulesProfileId;
   Timer? _iranRulesApplyTimer;
@@ -54,9 +54,10 @@ class ProfilesAction extends _$ProfilesAction {
         queueAutoHealth();
       } else {
         _autoHealthTimer?.cancel();
+        _autoHealthAt = null;
         _healthNode = null;
-        _stableHealthRounds = _slowHealthRounds = 0;
-        _lastHealthTraffic = null;
+        _slowHealthRounds = 0;
+        _autoQuality.reset();
         _lastHealthSignal = null;
         _handoverPending = false;
       }
@@ -65,11 +66,13 @@ class ProfilesAction extends _$ProfilesAction {
       configSelectionProvider.select((state) => (state.poolId, state.manual)),
       (_, _) {
         _autoRunEpoch++;
+        _autoQuality.reset();
         queueAutoHealth();
       },
     );
     ref.listen(currentProfileIdProvider, (_, _) {
       _autoRunEpoch++;
+      _autoQuality.reset();
       queueAutoHealth();
     });
     ref.listen(suspendProvider, (_, _) => queueAutoHealth());

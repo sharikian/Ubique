@@ -73,6 +73,8 @@ const (
 	routeCheckMethod    CoreMethod = "route.check"
 
 	probeOutboundIPMethod CoreMethod = "probe.outboundIp"
+	probeLatencyMethod    CoreMethod = "probe.latency"
+	probeGoodputMethod    CoreMethod = "probe.goodput"
 	probeServicesMethod   CoreMethod = "probe.services"
 
 	mitmCertificateMethod         CoreMethod = "mitm.certificate"
