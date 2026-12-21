@@ -714,6 +714,11 @@ extension ConfigPoolAction on ProfilesAction {
         _foregroundProbeRuns != 0) {
       return;
     }
+    if (_usesRunningAutoPool &&
+        _autoQuality.activity(DateTime.now()) == AutoTrafficKind.realtime) {
+      queueSubscriptionProbes(after: const Duration(minutes: 2));
+      return;
+    }
     _subscriptionProbeRunning = true;
     var pending = false;
     try {
@@ -748,12 +753,28 @@ extension ConfigPoolAction on ProfilesAction {
         final current = group?.all.map((proxy) => proxy.name).toSet();
         final remaining =
             current?.where((id) => !cache.isDead(url, id)).length ?? 0;
-        if (remaining < 2 &&
-            measured.any(
+        final discovered = measured
+            .where(
               (delay) =>
                   (delay.value ?? 0) > 0 &&
                   current?.contains(delay.name) != true,
-            )) {
+            )
+            .toList();
+        final active = _activeConfigNode;
+        final significantlyBetter =
+            active != null &&
+            discovered.any(
+              (delay) =>
+                  cache.score(url, delay.name) + 80 <
+                      cache.score(url, active) &&
+                  cache.delay(url, active) != null,
+            );
+        if (discovered.isNotEmpty &&
+            !_autoHealthRunning &&
+            _autoQuality.activity(DateTime.now()) != AutoTrafficKind.realtime &&
+            (remaining < 2 ||
+                (significantlyBetter &&
+                    _autoQuality.mayRefreshPool(DateTime.now())))) {
           await recoverConfigAuto();
         }
       }
