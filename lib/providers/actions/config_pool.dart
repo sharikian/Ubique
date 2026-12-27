@@ -186,14 +186,17 @@ class _ConfigProbeCache {
     String id,
     Future<({Delay delay, String? country})> Function() test, {
     required bool Function() accept,
+    bool recordFailure = true,
   }) {
     final key = _key(url, id);
     final flight = _flightKey(key);
     return _inFlight.putIfAbsent(flight, () async {
       try {
         final result = await test();
-        if (accept() && result.delay.value != null)
-          _put(key, result.delay.value!);
+        final value = result.delay.value;
+        if (accept() && value != null && (value > 0 || recordFailure)) {
+          _put(key, value);
+        }
         return result;
       } finally {
         _inFlight.remove(flight);
@@ -535,6 +538,7 @@ extension ConfigPoolAction on ProfilesAction {
     int parallel = 20,
     int? stopAfterSuccesses,
     bool background = false,
+    bool startup = false,
     bool Function()? stillCurrent,
     void Function(ConfigNode, Delay)? onResult,
   }) async {
@@ -583,7 +587,7 @@ extension ConfigPoolAction on ProfilesAction {
               succeeded + pending < stopAfterSuccesses + spare) &&
           queue.moveNext()) {
         final node = queue.current;
-        if (cache.isDead(url, node.id) ||
+        if ((!startup && cache.isDead(url, node.id)) ||
             (background && !cache.needsBackgroundProbe(url, node.id))) {
           continue;
         }
@@ -605,9 +609,20 @@ extension ConfigPoolAction on ProfilesAction {
                 url,
                 fullBudget,
               );
-            }
-            return result;
-          }, accept: current);
+              if (current() &&
+                  (result.delay.value ?? 0) <= 0 &&
+                  fastBudget < fullBudget) {
+                return _core.testProxyDefinition(
+                  node.definition,
+                  url,
+                  fullBudget,
+                );
+              }
+              return result;
+            },
+            accept: current,
+            recordFailure: !startup,
+          );
         } on Exception {
           // A disconnected Core cannot measure a timeout for the node.
           return;
@@ -714,8 +729,12 @@ extension ConfigPoolAction on ProfilesAction {
         _foregroundProbeRuns != 0) {
       return;
     }
-    if (_usesRunningAutoPool &&
-        _autoQuality.activity(DateTime.now()) == AutoTrafficKind.realtime) {
+    bool canScan() =>
+        _canProbeSubscriptions &&
+        _foregroundProbeRuns == 0 &&
+        (!_runningConfigPool ||
+            _autoQuality.activity(DateTime.now()) == AutoTrafficKind.idle);
+    if (!canScan()) {
       queueSubscriptionProbes(after: const Duration(minutes: 2));
       return;
     }
@@ -739,51 +758,18 @@ extension ConfigPoolAction on ProfilesAction {
       );
       final queue = [...remote.take(6), ...local].take(13).toList();
       pending = remote.length > 6 || queue.length > 12;
-      final measured = await probeConfigNodes(
+      await probeConfigNodes(
         queue.take(12).toList(),
-        parallel: 3,
+        parallel: _runningConfigPool ? 1 : 3,
         background: true,
-        stillCurrent: () => _canProbeSubscriptions && _foregroundProbeRuns == 0,
+        stillCurrent: canScan,
       );
-      if (measured.any((delay) => (delay.value ?? 0) > 0) &&
-          _usesRunningAutoPool) {
-        final group = _configRef
-            .read(groupsProvider)
-            .getGroup(configPoolAutoGroup);
-        final current = group?.all.map((proxy) => proxy.name).toSet();
-        final remaining =
-            current?.where((id) => !cache.isDead(url, id)).length ?? 0;
-        final discovered = measured
-            .where(
-              (delay) =>
-                  (delay.value ?? 0) > 0 &&
-                  current?.contains(delay.name) != true,
-            )
-            .toList();
-        final active = _activeConfigNode;
-        final significantlyBetter =
-            active != null &&
-            discovered.any(
-              (delay) =>
-                  cache.score(url, delay.name) + 80 <
-                      cache.score(url, active) &&
-                  cache.delay(url, active) != null,
-            );
-        if (discovered.isNotEmpty &&
-            !_autoHealthRunning &&
-            _autoQuality.activity(DateTime.now()) != AutoTrafficKind.realtime &&
-            (remaining < 2 ||
-                (significantlyBetter &&
-                    _autoQuality.mayRefreshPool(DateTime.now())))) {
-          await recoverConfigAuto();
-        }
-      }
     } finally {
       _subscriptionProbeRunning = false;
       if (_canProbeSubscriptions) {
         queueSubscriptionProbes(
           after: pending
-              ? const Duration(seconds: 12)
+              ? Duration(seconds: _runningConfigPool ? 90 : 12)
               : const Duration(minutes: 15),
         );
       }
@@ -811,6 +797,8 @@ extension ConfigPoolAction on ProfilesAction {
         now.difference(previous) < const Duration(seconds: 30)) {
       return null;
     }
+    if (requested && failingNode != null)
+      _autoQuality.rejected(failingNode, now);
     if (!requested) _lastAutoRecovery = now;
     _recoveringConfigAuto = true;
     try {
@@ -826,15 +814,18 @@ extension ConfigPoolAction on ProfilesAction {
           return true;
         if (!current()) return null;
       }
+      if (!requested && _autoQuality.receiving(DateTime.now())) return null;
       if (!await buildConfigPool(
         test: true,
         failingNode: failingNode,
         preferredNode: failingNode == null ? _activeConfigNode : null,
         fastRecovery: failingNode != null,
-        stillCurrent: current,
+        stillCurrent: () =>
+            current() && (requested || !_autoQuality.receiving(DateTime.now())),
       ))
         return current() ? false : null;
-      if (!current()) return null;
+      if (!current() || !requested && _autoQuality.receiving(DateTime.now()))
+        return null;
       return await _configRef.read(setupActionProvider.notifier).applyProfile();
     } finally {
       await _ConfigProbeCache.instance.save();
@@ -872,10 +863,17 @@ extension ConfigPoolAction on ProfilesAction {
     final defaultIds = defaults.map((node) => node.id).toSet();
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
+    final rankingTime = DateTime.now();
     int rank(ConfigNode node) {
+      final penalty = selection.manual
+          ? 0
+          : _autoQuality.penalty(node.id, rankingTime);
       final score = cache.score(url, node.id);
       final previous = delays[node.id];
-      return score == 100000 && (previous ?? 0) > 0 ? 20000 + previous! : score;
+      if (score == 100000 && previous != null && previous > 0) {
+        return 20000 + previous + penalty;
+      }
+      return score + penalty;
     }
 
     final sorted = defaults.toList()
@@ -908,12 +906,18 @@ extension ConfigPoolAction on ProfilesAction {
               ...local.skip(8).take(16),
               ...remote.skip(8).take(16),
             ];
+      if (candidates.isEmpty && !selection.manual) {
+        candidates.addAll(
+          sorted.where((item) => item.id != failingNode).take(3),
+        );
+      }
       const batchSize = 16;
       for (var start = 0; start < candidates.length; start += batchSize) {
         if (stillCurrent?.call() == false) return false;
         measured.addAll(
           await probeConfigNodes(
             candidates.skip(start).take(batchSize).toList(),
+            startup: true,
             stopAfterSuccesses: selection.manual
                 ? null
                 : fastRecovery
@@ -923,6 +927,10 @@ extension ConfigPoolAction on ProfilesAction {
           ),
         );
         if (measured.any((delay) => (delay.value ?? 0) > 0)) break;
+        if (start + batchSize < candidates.length &&
+            !await _internetReachable()) {
+          return false;
+        }
       }
       if (selection.manual && measured.any((delay) => (delay.value ?? 0) > 0)) {
         measured.addAll(
@@ -934,9 +942,10 @@ extension ConfigPoolAction on ProfilesAction {
       }
     }
     if (stillCurrent?.call() == false) return false;
-    measured.sort(
-      (a, b) => cache.score(url, a.name).compareTo(cache.score(url, b.name)),
-    );
+    int measuredRank(Delay item) =>
+        cache.score(url, item.name) +
+        (selection.manual ? 0 : _autoQuality.penalty(item.name, rankingTime));
+    measured.sort((a, b) => measuredRank(a).compareTo(measuredRank(b)));
     final winner = measured
         .where(
           (item) =>
@@ -1023,13 +1032,7 @@ extension ConfigPoolAction on ProfilesAction {
         else
           {
             'name': configPoolAutoGroup,
-            'type': 'url-test',
-            'url': url,
-            'interval': 900,
-            'tolerance': 60,
-            'timeout': _configRef.read(appSettingProvider).delayTestTimeout,
-            'expected-status': '200-299',
-            'empty-fallback': 'REJECT',
+            'type': 'select',
             'proxies': autoCandidates,
           },
         {
@@ -1148,7 +1151,7 @@ extension ConfigPoolAction on ProfilesAction {
       }
       if (stillAuto()) {
         await notifier.setNode(previous.node);
-        throw MessageException(currentAppLocalizations.configNoWorking);
+        throw MessageException(await configFailureMessage());
       }
       return;
     }
@@ -1163,7 +1166,7 @@ extension ConfigPoolAction on ProfilesAction {
         if (!measured.any((delay) => (delay.value ?? 0) > 0)) {
           await notifier.setNode(previous.node);
           await notifier.setManual(previous.manual);
-          throw MessageException(currentAppLocalizations.configNoWorking);
+          throw MessageException(await configFailureMessage());
         }
       }
       final result = await _core.changeProxy(
@@ -1177,7 +1180,7 @@ extension ConfigPoolAction on ProfilesAction {
     }
     await notifier.setNode(previous.node);
     await notifier.setManual(previous.manual);
-    throw MessageException(currentAppLocalizations.configNoWorking);
+    throw MessageException(await configFailureMessage());
   }
 
   Future<void> removePoolNodes(Set<String> ids, {bool all = false}) async {

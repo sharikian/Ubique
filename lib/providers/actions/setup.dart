@@ -436,13 +436,17 @@ class SetupAction extends _$SetupAction {
     ref.read(configConnectingProvider.notifier).active = true;
     _setLocalRunning(false);
     final profiles = ref.read(profilesActionProvider.notifier);
+    String? reason;
     final ready = await globalState.safeRun(() async {
-      if (!await profiles.buildConfigPool(
-            test: true,
-            stillCurrent: () => _isCurrent(request),
-          ) ||
-          !_isCurrent(request))
+      final built = await profiles.buildConfigPool(
+        test: true,
+        stillCurrent: () => _isCurrent(request),
+      );
+      if (!_isCurrent(request)) return false;
+      if (!built) {
+        reason = await profiles.configFailureMessage();
         return false;
+      }
       if (!await applyProfile(force: true) || !_isCurrent(request))
         return false;
       await _startCoreRunning(request);
@@ -452,10 +456,12 @@ class SetupAction extends _$SetupAction {
     ref.read(configConnectingProvider.notifier).active = false;
     if (ready != true) {
       await setRunning(false);
-      dialogs.showBanner(
-        currentAppLocalizations.configNoWorking,
-        level: BannerLevel.error,
-      );
+      if (ready == false) {
+        dialogs.showBanner(
+          reason ?? currentAppLocalizations.initFailed,
+          level: BannerLevel.error,
+        );
+      }
       return false;
     }
     _setLocalRunning(true);

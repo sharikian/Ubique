@@ -48,6 +48,32 @@ final configSelectionProvider =
       ConfigSelectionNotifier.new,
     );
 
+typedef RouteHealthSample = ({
+  String node,
+  int delay,
+  bool offline,
+  bool uncertain,
+});
+
+final routeHealthProvider = NotifierProvider<RouteHealth, RouteHealthSample?>(
+  RouteHealth.new,
+);
+
+class RouteHealth extends Notifier<RouteHealthSample?> {
+  @override
+  RouteHealthSample? build() => null;
+
+  void reset({bool offline = false}) {
+    state = offline
+        ? (node: '', delay: 0, offline: true, uncertain: false)
+        : null;
+  }
+
+  void sample(String node, int delay, {required bool uncertain}) {
+    state = (node: node, delay: delay, offline: false, uncertain: uncertain);
+  }
+}
+
 final configConnectingProvider = NotifierProvider<ConfigConnecting, bool>(
   ConfigConnecting.new,
 );

@@ -422,15 +422,6 @@ abstract class CoreHandlerInterface {
     );
   }
 
-  Future<int> proxyGoodput(String node) {
-    return _query(
-      CoreMethod.probeGoodput,
-      (data) => (data as num).toInt(),
-      arguments: {'proxy-name': node},
-      timeout: coreGuardFor(10000),
-    );
-  }
-
   Future<Delay> proxyLatency(TestDelayParams params) {
     return _query(
       CoreMethod.probeLatency,

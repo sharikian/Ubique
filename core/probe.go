@@ -257,10 +257,9 @@ type ProbeResult struct {
 	CoreEpoch    uint64
 	RouteVersion uint64
 
-	header           http.Header
-	lowerBody        string
-	hits             []RouteHit
-	transferDuration time.Duration
+	header    http.Header
+	lowerBody string
+	hits      []RouteHit
 }
 
 // runProbe returns nil when the request never got a slot before its deadline.
@@ -351,7 +350,6 @@ func runProbe(parent context.Context, req probeRequest) *ProbeResult {
 	if req.maxBody > 0 {
 		result.Body = readProbeBody(response.Body, req.maxBody, req.until)
 	}
-	result.transferDuration = time.Since(start)
 	return result
 }
 
