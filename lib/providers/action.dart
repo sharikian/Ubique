@@ -11,6 +11,7 @@ import 'package:ubique/common/control_plane.dart';
 import 'package:ubique/common/macos_update.dart';
 import 'package:ubique/common/mitm_module.dart';
 import 'package:ubique/common/release_asset.dart';
+import 'package:ubique/common/route_report.dart';
 import 'package:ubique/core/core.dart';
 import 'package:ubique/database/database.dart';
 import 'package:ubique/enum/enum.dart';

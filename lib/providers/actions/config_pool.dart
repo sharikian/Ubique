@@ -594,20 +594,15 @@ extension ConfigPoolAction on ProfilesAction {
         ({Delay delay, String? country}) tested;
         pending++;
         try {
-          tested = await cache.measure(url, node.id, () async {
-            final fastBudget = cache.fastTimeout(url, node.id, fullBudget);
-            final result = await _core.testProxyDefinition(
-              node.definition,
-              url,
-              fastBudget,
-            );
-            if (current() &&
-                (result.delay.value ?? 0) <= 0 &&
-                fastBudget < fullBudget) {
-              return _core.testProxyDefinition(
+          tested = await cache.measure(
+            url,
+            node.id,
+            () async {
+              final fastBudget = cache.fastTimeout(url, node.id, fullBudget);
+              final result = await _core.testProxyDefinition(
                 node.definition,
                 url,
-                fullBudget,
+                fastBudget,
               );
               if (current() &&
                   (result.delay.value ?? 0) <= 0 &&
@@ -797,8 +792,10 @@ extension ConfigPoolAction on ProfilesAction {
         now.difference(previous) < const Duration(seconds: 30)) {
       return null;
     }
-    if (requested && failingNode != null)
+    if (requested && failingNode != null) {
+      control.routeMetric(RouteMetric.userSkip);
       _autoQuality.rejected(failingNode, now);
+    }
     if (!requested) _lastAutoRecovery = now;
     _recoveringConfigAuto = true;
     try {

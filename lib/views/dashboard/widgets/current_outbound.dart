@@ -818,20 +818,6 @@ class _IpChips extends ConsumerWidget {
                       ),
                     ],
                   },
-                  large: large,
-                ),
-              ],
-              null when loading => [
-                for (final width in _chipSkeletonWidths)
-                  SkeletonPill(width: width, height: height),
-              ],
-              null => [
-                DashboardChip(
-                  label: context.appLocalizations.ipTypeUnknown,
-                  large: large,
-                ),
-              ],
-            },
           ),
         ),
       ),

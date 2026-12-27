@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ubique/common/route_report.dart';
 
 const _baseUrl = 'https://ubique.sharik.dev';
 const _publicKey = String.fromEnvironment('UBIQUE_MANIFEST_PUBLIC_KEY');
@@ -19,6 +20,9 @@ const _joined = 'control.presenceAcknowledgedAt';
 const _lastSync = 'control.lastSync';
 const _installIdKey = 'control.installId';
 const _etagKey = 'control.manifestEtag';
+const _privateReports = bool.fromEnvironment('UBIQUE_ROUTE_REPORT');
+const _routeKey = 'control.routeDays.v1';
+const _routeBudget = 'control.routeAttempts';
 const _eventsKey = 'control.pendingEvents';
 const _batchKey = 'control.pendingBatch';
 const _batchCountKey = 'control.pendingBatchCount';
@@ -277,6 +281,9 @@ class _ControlResponse {
 
 class ControlPlane extends ChangeNotifier {
   final _random = Random.secure();
+  final _routes = DailyRouteReport();
+  bool _sendingRoutes = false;
+  Timer? _routeSave;
   final _events = <Map<String, Object?>>[];
   final _crashes = <String>{};
   final _shownThisRun = <String>{};
@@ -344,6 +351,7 @@ class ControlPlane extends ChangeNotifier {
   void acceptPolicy() {
     if (_policyAccepted) return;
     _policyAccepted = true;
+    unawaited(_flushRoutes());
     notifyListeners();
     unawaited(_registerJoin());
   }
@@ -387,6 +395,11 @@ class ControlPlane extends ChangeNotifier {
         _installId = _uuid();
         await preferences.setString(_installIdKey, _installId!);
       }
+      if (_privateReports && consent) {
+        _routes.restore(preferences.getString(_routeKey));
+      } else if (preferences.containsKey(_routeKey)) {
+        await preferences.remove(_routeKey);
+      }
       _pendingBatchId = preferences.getString(_batchKey);
       _pendingBatchCount = preferences.getInt(_batchCountKey) ?? 0;
       final pending = preferences.getString(_eventsKey);
@@ -417,6 +430,8 @@ class ControlPlane extends ChangeNotifier {
       _scheduleCampaigns();
       notifyListeners();
       unawaited(_registerJoin());
+      if (!consent || _manifest?.monitoring == false) await _discardRoutes();
+      unawaited(_flushRoutes());
       _eventsTimer = Timer.periodic(const Duration(minutes: 5), (_) {
         unawaited(_flush());
         unawaited(_registerJoin());
@@ -472,7 +487,11 @@ class ControlPlane extends ChangeNotifier {
         if (previous?.revision != next.revision) {
           _manifest = next;
           _scheduleCampaigns();
-          if (!consent || !next.monitoring) await _discardQueuedEvents();
+          if (!consent || !next.monitoring) {
+            await _discardQueuedEvents();
+          } else {
+            unawaited(_flushRoutes());
+          }
           notifyListeners();
         }
         _failedRefreshes = 0;
@@ -786,7 +805,76 @@ class ControlPlane extends ChangeNotifier {
     return _queueWrite;
   }
 
+  void routeMetric(RouteMetric metric, [int value = 1]) {
+    if (!_privateReports || !_canSend) return;
+    _routes.add(DateTime.now(), metric, value);
+    _routeSave ??= Timer(const Duration(seconds: 15), () {
+      _routeSave = null;
+      unawaited(_saveRoutes());
+    });
+  }
+
+  Future<void> _saveRoutes() async {
+    try {
+      if (_privateReports && _canSend) {
+        await _preferences?.setString(_routeKey, _routes.serialize());
+      }
+    } on Object {
+      // A diagnostics write must never interrupt the tunnel.
+    }
+  }
+
+  Future<void> _discardRoutes() async {
+    _routeSave?.cancel();
+    _routeSave = null;
+    _routes.clear();
+    if (_preferences?.containsKey(_routeKey) == true) {
+      await _preferences?.remove(_routeKey);
+    }
+  }
+
+  Future<void> _flushRoutes() async {
+    if (!_privateReports || _sendingRoutes || !_canSend) return;
+    final preferences = _preferences;
+    if (preferences == null) return;
+    _sendingRoutes = true;
+    try {
+      final now = DateTime.now();
+      final report = _routes.completed(now);
+      if (report == null) return;
+      final day = _routes.dayOf(now);
+      final previous = preferences.getStringList(_routeBudget);
+      final attempts = previous?.firstOrNull == day
+          ? int.tryParse(previous!.last) ?? 0
+          : 0;
+      if (attempts >= 8) return;
+      final data = <String, Object?>{
+        'consent': true,
+        'installId': _installId,
+        'version': _version,
+        'platform': Platform.operatingSystem,
+        'routeDay': report,
+      };
+      if (utf8.encode(jsonEncode(data)).length > 12000) return;
+      final persisted = await preferences.setStringList(_routeBudget, [
+        day,
+        '${attempts + 1}',
+      ]);
+      if (!persisted || !_canSend) return;
+      final result = await _request('/api/events', data: data);
+      if (result.statusCode == HttpStatus.noContent && _canSend) {
+        _routes.acknowledge(report['day']! as String);
+        await _saveRoutes();
+      }
+    } on Object {
+      // Keep completed days for the next scheduled sync.
+    } finally {
+      _sendingRoutes = false;
+    }
+  }
+
   Future<void> _discardQueuedEvents() async {
+    await _discardRoutes();
     _events.clear();
     _pendingBatchId = null;
     _pendingBatchCount = 0;
@@ -794,6 +882,7 @@ class ControlPlane extends ChangeNotifier {
   }
 
   Future<void> _flush() async {
+    unawaited(_flushRoutes());
     if (_sending || !_canSend || _events.isEmpty) return;
     _sending = true;
     try {
@@ -989,6 +1078,7 @@ class ControlPlane extends ChangeNotifier {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _routeSave?.cancel();
     _eventsTimer?.cancel();
     _noticeViewsTimer?.cancel();
     _campaignTimer?.cancel();
