@@ -112,6 +112,9 @@ extension ConfigHealthAction on ProfilesAction {
         online == _configNetworkOnline)
       return;
     if (!online && !_configNetworkOnline) return;
+    if (_configRef.read(isStartProvider)) {
+      control.routeMetric(RouteMetric.networkChanges);
+    }
     _configNetworkOnline = online;
     _configNetworkEpoch++;
     _configNetworkKey = networkKey;
@@ -147,6 +150,7 @@ extension ConfigHealthAction on ProfilesAction {
         now.difference(_lastHealthSignal!) < const Duration(seconds: 15))
       return;
     _lastHealthSignal = now;
+    control.routeMetric(RouteMetric.routeErrors);
     if (_autoQuality.protected(now) && _autoQuality.receiving(now)) return;
     queueAutoHealth(after: const Duration(milliseconds: 250));
   }
@@ -397,6 +401,7 @@ extension ConfigHealthAction on ProfilesAction {
 
   void _reportHealth(String node, int delay, {bool uncertain = false}) {
     if (!_runningConfigPool || _activeConfigNode != node) return;
+    if (uncertain) control.routeMetric(RouteMetric.unreachable);
     _configRef
         .read(routeHealthProvider.notifier)
         .sample(node, delay, uncertain: uncertain);
@@ -486,6 +491,16 @@ extension ConfigHealthAction on ProfilesAction {
       if (!sameRoute()) return;
       final delay = measured?.value ?? 0;
       final now = DateTime.now();
+      control.routeMetric(RouteMetric.probes);
+      if (_autoQuality.protected(now))
+        control.routeMetric(RouteMetric.realtime);
+      if (delay > 0) {
+        control.routeMetric(RouteMetric.replies);
+        control.routeMetric(RouteMetric.totalDelayMs, delay);
+        control.routeMetric(RouteMetric.maxDelayMs, delay);
+      } else {
+        control.routeMetric(RouteMetric.failures);
+      }
       next = _autoQuality.interval(now);
       final signaled =
           _lastHealthSignal != null &&
@@ -505,6 +520,7 @@ extension ConfigHealthAction on ProfilesAction {
         if (!sameRoute()) return;
         next = const Duration(seconds: 20);
         if ((secondary?.value ?? 0) > 0) {
+          control.routeMetric(RouteMetric.secondarySuccess);
           cache.clearFailureStreak(url, node);
           _reportHealth(node, secondary!.value!);
           return;
@@ -526,6 +542,7 @@ extension ConfigHealthAction on ProfilesAction {
         if (!stalled()) return;
         if (backup != null) {
           if (await _applyLiveAutoPick(backup.name, stalled)) {
+            control.routeMetric(RouteMetric.failover);
             _healthNode = backup.name;
             _reportHealth(backup.name, backup.value!);
             next = const Duration(seconds: 25);
@@ -534,7 +551,8 @@ extension ConfigHealthAction on ProfilesAction {
           await recoverConfigAuto(
             failingNode: node,
             requested: handover,
-            stillCurrent: () => sameRoute() && !_autoQuality.receiving(DateTime.now()),
+            stillCurrent: () =>
+                sameRoute() && !_autoQuality.receiving(DateTime.now()),
             skipLive: true,
           );
         } else if (sameRoute()) {
@@ -554,6 +572,12 @@ extension ConfigHealthAction on ProfilesAction {
               previous.mean > 0 &&
               delay > previous.mean + 80 &&
               delay > previous.mean * 1.35);
+      if (slow) control.routeMetric(RouteMetric.slow);
+      if (_autoQuality.slowing(now))
+        control.routeMetric(RouteMetric.downloadDrop);
+      if (!manual && _autoQuality.protected(now)) {
+        control.routeMetric(RouteMetric.protectedRounds);
+      }
       _slowHealthRounds = slow ? _slowHealthRounds + 1 : 0;
       if (manual || _autoQuality.protected(now)) return;
       if (slow) next = const Duration(seconds: 12);
@@ -573,7 +597,8 @@ extension ConfigHealthAction on ProfilesAction {
         if (_slowHealthRounds >= 3 && !_autoQuality.receiving(DateTime.now())) {
           await recoverConfigAuto(
             failingNode: node,
-            stillCurrent: () => sameRoute() && !_autoQuality.protected(DateTime.now()),
+            stillCurrent: () =>
+                sameRoute() && !_autoQuality.protected(DateTime.now()),
             skipLive: true,
           );
         }
@@ -590,6 +615,7 @@ extension ConfigHealthAction on ProfilesAction {
             degraded: _slowHealthRounds >= 2,
           ) &&
           await _applyLiveAutoPick(backup.name, canImprove, verify: true)) {
+        control.routeMetric(RouteMetric.betterRoute);
         _healthNode = backup.name;
         _slowHealthRounds = 0;
         _reportHealth(backup.name, backup.value!);

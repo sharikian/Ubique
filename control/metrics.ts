@@ -175,6 +175,32 @@ function sanitizedCrash(event: Record<string, unknown>) {
   return errorType && stack ? { errorType, stack } : null;
 }
 
+const routeFields = [
+  'probes', 'replies', 'totalDelayMs', 'maxDelayMs', 'realtime', 'failures', 'secondarySuccess', 'slow',
+  'downloadDrop', 'protectedRounds', 'betterRoute', 'failover', 'userSkip', 'routeErrors', 'unreachable', 'networkChanges',
+];
+
+async function storeRouteDay(env: Env, raw: unknown, installId: string, platform: string, version: string) {
+  const {day, rows} = record(raw);
+  const today = localDay();
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= today ||
+      day < previousDay(today, 7) || previousDay(day, 0) !== day ||
+      !Array.isArray(rows) || !rows.length || rows.length > 48) return response(400);
+  const slots = new Set<number>();
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== routeFields.length + 1 ||
+        row.some(n => !Number.isSafeInteger(n) || n < 0 || n > 99999999) ||
+        row[0] >= 48 || slots.has(row[0])) return response(400);
+    slots.add(row[0]);
+  }
+  const registered = await env.DB.prepare('SELECT 1 FROM installations WHERE install_id=?').bind(installId).first();
+  if (!registered) return response(409);
+  const key = await digest('route-v1:' + day + ':' + installId);
+  const report = {day, platform, version, fields: ['tehranHalfHour', ...routeFields], rows};
+  await env.UBIQUE_KV.put('routes:v1:' + day + ':' + key, JSON.stringify(report), { expirationTtl: 7 * 86400 });
+  return response(204);
+}
+
 export async function metrics(request: Request, env: Env, feedback: boolean, registration = false) {
   try {
     if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
@@ -198,6 +224,9 @@ export async function metrics(request: Request, env: Env, feedback: boolean, reg
     if (data.consent !== true || !validInstallId(data.installId)) return response(403);
     const manifest = registration ? null : (await controlState(env)).manifest;
     if (manifest && !manifest.monitoring.enabled) return response(403);
+    if (!registration && data.routeDay !== undefined) {
+      return await storeRouteDay(env, data.routeDay, data.installId, platform, version);
+    }
     const batchId = data.batch;
     if (typeof batchId !== 'string' || !/^[0-9a-f]{32}$/.test(batchId) ||
         !Array.isArray(data.events) || data.events.length < 1 || data.events.length > 50)

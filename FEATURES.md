@@ -4,6 +4,8 @@ This document records requested behavior, including historical goals. It is a ba
 
 ## Current requests
 
+- In the requested private diagnostics build, summarize route health and switch decisions per half hour. Upload completed Tehran days with consent, cap daily diagnostic traffic below 2 MB, and expire reports after seven days. Exclude destinations, IPs, credentials and configuration contents.
+
 - Restore dashboard customization from a top-level settings control: users can add, remove, and arrange available cards. Preserve the desktop layout and menus users liked, and balance automatic behavior with meaningful customization.
 - Make labels visible and responsive to language changes throughout the app, including the dashboard, configuration names, import popup, and settings. Verify contrast, Persian text, and RTL layout on device.
 - Diagnose and repair connection and ping failures with real configurations and device debugging. Distinguish timeout from other failures and show useful results. Reuse cached dependencies where possible and use the Android Myket workflow for Android setup.

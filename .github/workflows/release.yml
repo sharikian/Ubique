@@ -16,6 +16,10 @@ on:
         description: Create a private draft for maintainer testing (stable-format or RC tag)
         default: false
         type: boolean
+      route_report:
+        description: Include consent-gated daily route counters in a private test build
+        default: false
+        type: boolean
       source_run_id:
         description: Reuse the artifacts from a successful full build
         type: string
@@ -218,10 +222,11 @@ jobs:
           fi
       - name: Prepare public Control Plane settings
         env:
+          UBIQUE_ROUTE_REPORT: ${{ inputs.pre_release && inputs.route_report }}
           UBIQUE_MANIFEST_PUBLIC_KEY: ${{ secrets.MANIFEST_SIGNING_PUBLIC_KEY }}
           UBIQUE_MANIFEST_AES_KEY: ${{ secrets.MANIFEST_ENCRYPTION_KEY }}
         run: |
-          node -e 'const {UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY} = process.env; if (!UBIQUE_MANIFEST_PUBLIC_KEY || !UBIQUE_MANIFEST_AES_KEY) process.exit(1); require("node:fs").writeFileSync("control-client.json", JSON.stringify({UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY}));'
+          node -e 'const {UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY} = process.env; if (!UBIQUE_MANIFEST_PUBLIC_KEY || !UBIQUE_MANIFEST_AES_KEY) process.exit(1); require("node:fs").writeFileSync("control-client.json", JSON.stringify({UBIQUE_MANIFEST_PUBLIC_KEY, UBIQUE_MANIFEST_AES_KEY, UBIQUE_ROUTE_REPORT: process.env.UBIQUE_ROUTE_REPORT}));'
       - name: Resolve dependencies
         run: flutter pub get
       - name: Fetch Android Flutter engine artifacts
