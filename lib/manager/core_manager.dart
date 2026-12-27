@@ -17,6 +17,24 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/banner.dart';
 
+class _TrackedRoute {
+  _TrackedRoute(TrackerInfo info)
+    : node = info.chains.first,
+      automatic = info.chains.contains(configPoolAutoGroup),
+      udp =
+          info.metadata.network.toLowerCase() == 'udp' &&
+          !const {'53', '123', '853'}.contains(info.metadata.destinationPort),
+      upload = info.upload,
+      download = info.download;
+
+  final String node;
+  final bool automatic;
+  final bool udp;
+  int upload;
+  int download;
+  int smallRounds = 0;
+}
+
 class CoreManager extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -29,7 +47,7 @@ class CoreManager extends ConsumerStatefulWidget {
 class _CoreContainerState extends ConsumerState<CoreManager>
     with CoreEventListener {
   CoreController get _core => ref.read(coreHandlerProvider);
-  final _trafficNodes = <String, String>{};
+  final _trafficNodes = <String, _TrackedRoute>{};
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +191,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
           'PASS',
           'COMPATIBLE',
         }.contains(node)) {
-      _trafficNodes[trackerInfo.id] = node;
+      _trafficNodes[trackerInfo.id] = _TrackedRoute(trackerInfo);
     }
     ref.read(requestsProvider.notifier).addRequest(trackerInfo);
     ref.read(requestCountProvider.notifier).update((count) => count + 1);
@@ -182,12 +200,6 @@ class _CoreContainerState extends ConsumerState<CoreManager>
 
   @override
   void onRequestTraffic(Map<String, RequestTraffic> traffic) {
-    if (ref.read(isStartProvider) &&
-        !ref.read(configSelectionProvider).manual) {
-      ref
-          .read(profilesActionProvider.notifier)
-          .recordAutoTraffic(ref.read(requestsProvider), traffic);
-    }
     if (system.isAndroid && ref.read(isStartProvider)) {
       ref
           .read(appSessionTrafficProvider.notifier)
@@ -195,13 +207,48 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     }
     final history = ref.read(trafficHistoryProvider);
     final samples = <String, ({String node, Traffic total})>{};
+    var download = 0;
+    var upload = 0;
+    var realtime = false;
+    final active = ref
+        .read(groupsProvider)
+        .getGroup(configPoolAutoGroup)
+        ?.realNow;
     for (final entry in traffic.entries) {
-      final node = _trafficNodes[entry.key];
-      if (node == null) continue;
+      final route = _trafficNodes[entry.key];
+      if (route == null) continue;
+      final total = entry.value;
+      if (route.automatic && route.node == active) {
+        final down = total.download > route.download
+            ? total.download - route.download
+            : 0;
+        final up = total.upload > route.upload
+            ? total.upload - route.upload
+            : 0;
+        download += down;
+        upload += up;
+        if (route.udp) {
+          route.smallRounds = down > 0 && up > 0 && down + up < 96 * 1024
+              ? route.smallRounds + 1
+              : 0;
+          realtime |= route.smallRounds >= 2;
+        }
+      }
+      route.upload = total.upload;
+      route.download = total.download;
       samples[entry.key] = (
-        node: node,
-        total: Traffic(up: entry.value.upload, down: entry.value.download),
+        node: route.node,
+        total: Traffic(up: total.upload, down: total.download),
       );
+    }
+    if (download + upload > 0) {
+      ref
+          .read(profilesActionProvider.notifier)
+          .recordAutoTraffic(
+            download: download,
+            upload: upload,
+            realtime: realtime,
+          );
     }
     if (samples.isNotEmpty) {
       unawaited(history.record(samples, DateTime.now()));

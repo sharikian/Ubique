@@ -29,7 +29,8 @@ extension ConfigHealthAction on ProfilesAction {
           _configRef.read(currentProfileIdProvider) != profileId ||
           !_configRef.read(isStartProvider))
         return;
-      if (_recoveringConfigAuto ||
+      if (_autoQuality.protected(DateTime.now()) ||
+          _recoveringConfigAuto ||
           _autoHealthRunning ||
           _foregroundProbeRuns > 0 ||
           _configRef.read(configConnectingProvider)) {
@@ -77,7 +78,9 @@ extension ConfigHealthAction on ProfilesAction {
         _configRef.read(profilesProvider.notifier).put(saved);
         if (_configRef.read(currentProfileIdProvider) == profileId &&
             _configRef.read(isStartProvider)) {
-          await _configRef.read(setupActionProvider.notifier).applyProfile();
+          if (!_autoQuality.protected(DateTime.now())) {
+            await _configRef.read(setupActionProvider.notifier).applyProfile();
+          }
         }
       } on Exception catch (error) {
         commonPrint.log(
@@ -114,6 +117,7 @@ extension ConfigHealthAction on ProfilesAction {
     _configNetworkKey = networkKey;
     _slowHealthRounds = 0;
     _autoQuality.reset();
+    _configRef.read(routeHealthProvider.notifier).reset(offline: !online);
     _lastHealthSignal = null;
     _healthNode = null;
     _autoHealthTimer?.cancel();
@@ -143,38 +147,16 @@ extension ConfigHealthAction on ProfilesAction {
         now.difference(_lastHealthSignal!) < const Duration(seconds: 15))
       return;
     _lastHealthSignal = now;
+    if (_autoQuality.protected(now) && _autoQuality.receiving(now)) return;
     queueAutoHealth(after: const Duration(milliseconds: 250));
   }
 
-  void recordAutoTraffic(
-    ConnectionLog log,
-    Map<String, RequestTraffic> traffic,
-  ) {
+  void recordAutoTraffic({
+    required int download,
+    required int upload,
+    required bool realtime,
+  }) {
     if (!_usesRunningAutoPool) return;
-    var download = 0;
-    var upload = 0;
-    var realtime = false;
-    for (final entry in traffic.entries) {
-      final previous = log[entry.key];
-      if (previous == null || !previous.chains.contains(configPoolAutoGroup))
-        continue;
-      final down = (entry.value.download - previous.download).clamp(0, 1 << 45);
-      final up = (entry.value.upload - previous.upload).clamp(0, 1 << 45);
-      download += down;
-      upload += up;
-      final metadata = previous.metadata;
-      if (metadata.network.toLowerCase() == 'udp' &&
-          !const {
-            '53',
-            '123',
-            '443',
-            '853',
-          }.contains(metadata.destinationPort) &&
-          down > 0 &&
-          up > 0 &&
-          down + up < 96 * 1024)
-        realtime = true;
-    }
     final now = DateTime.now();
     if (_autoQuality.record(
           now,
@@ -182,8 +164,10 @@ extension ConfigHealthAction on ProfilesAction {
           upload: upload,
           realtime: realtime,
         ) &&
-        _autoQuality.activity(now) != AutoTrafficKind.idle) {
-      queueAutoHealth(after: const Duration(seconds: 8));
+        !_autoQuality.protected(now)) {
+      queueAutoHealth(
+        after: Duration(seconds: _autoQuality.slowing(now) ? 2 : 8),
+      );
     }
   }
 
@@ -195,14 +179,12 @@ extension ConfigHealthAction on ProfilesAction {
         : selected;
   }
 
-  void queueAutoHealth({Duration after = const Duration(minutes: 2)}) {
+  void queueAutoHealth({Duration after = const Duration(seconds: 5)}) {
     if (!_runningConfigPool) {
       _autoHealthTimer?.cancel();
       _autoHealthAt = null;
       return;
     }
-    if (_configRef.read(configSelectionProvider).manual && !_handoverPending)
-      return;
     if (_autoHealthRunning) {
       if (after <= const Duration(seconds: 8)) _autoHealthPending = true;
       return;
@@ -227,11 +209,18 @@ extension ConfigHealthAction on ProfilesAction {
     await cache.load();
     if (!current()) return null;
     final configured = _configRef.read(appSettingProvider).delayTestTimeout;
-    final timeout = configured <= 0 ? 5000 : configured.clamp(1, 30000);
+    final budget = configured <= 0 ? 5000 : configured.clamp(1, 30000);
+    final timeout = independent ? budget.clamp(1, 4000) : budget;
     try {
       final measured = await cache.measure(url, node, () async {
-        final params = TestDelayParams(proxyName: node, testUrl: url, timeout: timeout);
-        final delay = await (independent ? _core.proxyLatency(params) : _core.testDelay(params));
+        final params = TestDelayParams(
+          proxyName: node,
+          testUrl: url,
+          timeout: timeout,
+        );
+        final delay = await (independent
+            ? _core.proxyLatency(params)
+            : _core.testDelay(params));
         return (delay: delay, country: null);
       }, accept: current);
       if (!current()) return null;
@@ -249,6 +238,7 @@ extension ConfigHealthAction on ProfilesAction {
   List<String> _liveBackupNames(String? excluded) {
     final cache = _ConfigProbeCache.instance;
     final url = _configProbeUrl;
+    final now = DateTime.now();
     final group = _configRef.read(groupsProvider).getGroup(configPoolAutoGroup);
     return (group?.all.map((proxy) => proxy.name) ?? const <String>[])
         .where(
@@ -258,7 +248,11 @@ extension ConfigHealthAction on ProfilesAction {
               !cache.isDead(url, node),
         )
         .toList()
-      ..sort((a, b) => cache.score(url, a).compareTo(cache.score(url, b)));
+      ..sort((a, b) {
+        return (cache.score(url, a) + _autoQuality.penalty(a, now)).compareTo(
+          cache.score(url, b) + _autoQuality.penalty(b, now),
+        );
+      });
   }
 
   Future<Delay?> _verifyLiveBackup(
@@ -271,51 +265,72 @@ extension ConfigHealthAction on ProfilesAction {
     if (!current()) return null;
     final url = _configProbeUrl;
     final candidates = _liveBackupNames(excluded);
-    for (var start = 0; start < candidates.length && current(); start += 3) {
-      final first = Completer<Delay?>();
-      final tested =
-          Future.wait(
-            candidates.skip(start).take(3).map((node) async {
-              final result = await _testLiveNode(node, url, current);
-              if (fast &&
-                  result != null &&
-                  (result.value ?? 0) > 0 &&
-                  !first.isCompleted)
-                first.complete(result);
-              return result;
-            }),
-          ).then((results) {
-            final good =
-                results
-                    .whereType<Delay>()
-                    .where((delay) => (delay.value ?? 0) > 0)
-                    .toList()
-                  ..sort(
-                    (a, b) => cache
-                        .score(url, a.name)
-                        .compareTo(cache.score(url, b.name)),
-                  );
-            return good.firstOrNull;
-          });
-      final best = fast
-          ? await Future.any([first.future, tested])
-          : await tested;
-      if (best != null) return best;
+    final checkedAt = DateTime.now();
+    final preferred = candidates.where(
+      (id) => _autoQuality.penalty(id, checkedAt) == 0,
+    );
+    final fallback = candidates.where(
+      (id) => _autoQuality.penalty(id, checkedAt) > 0,
+    );
+    final batches = [preferred.toList(), fallback.toList()];
+    for (final batch in batches) {
+      for (var start = 0; start < batch.length && current(); start += 3) {
+        final first = Completer<Delay?>();
+        final tested =
+            Future.wait(
+              batch.skip(start).take(3).map((node) async {
+                final result = await _testLiveNode(node, url, current);
+                if (fast &&
+                    result != null &&
+                    (result.value ?? 0) > 0 &&
+                    !first.isCompleted)
+                  first.complete(result);
+                return result;
+              }),
+            ).then((results) {
+              final good =
+                  results
+                      .whereType<Delay>()
+                      .where((delay) => (delay.value ?? 0) > 0)
+                      .toList()
+                    ..sort(
+                      (a, b) => cache
+                          .score(url, a.name)
+                          .compareTo(cache.score(url, b.name)),
+                    );
+              return good.firstOrNull;
+            });
+        final best = fast
+            ? await Future.any([first.future, tested])
+            : await tested;
+        if (best != null) return best;
+      }
     }
     return null;
   }
 
-  Future<bool> _applyLiveAutoPick(String node, bool Function() current, {bool verify = false}) async {
+  Future<bool> _applyLiveAutoPick(
+    String node,
+    bool Function() current, {
+    bool verify = false,
+  }) async {
     if (!current() || !_usesRunningAutoPool) return false;
     if (verify) {
       final timeout = _configRef.read(appSettingProvider).delayTestTimeout;
-      final measured = await _core.testDelay(TestDelayParams(proxyName: node,
-          testUrl: _configProbeUrl, timeout: timeout));
-      if ((measured.value ?? 0) <= 0 || !current() || !_usesRunningAutoPool) return false;
+      final measured = await _core.testDelay(
+        TestDelayParams(
+          proxyName: node,
+          testUrl: _configProbeUrl,
+          timeout: timeout,
+        ),
+      );
+      if ((measured.value ?? 0) <= 0 || !current() || !_usesRunningAutoPool)
+        return false;
     }
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
     final profileId = _configRef.read(currentProfileIdProvider);
+    final previous = _activeConfigNode;
     final result = await _core.changeProxy(
       ChangeProxyParams(groupName: configPoolAutoGroup, proxyName: node),
     );
@@ -332,7 +347,11 @@ extension ConfigHealthAction on ProfilesAction {
         _activeConfigNode != node)
       return false;
     updateCurrentSelectedMap(configPoolAutoGroup, node);
-    _autoQuality.switched(DateTime.now());
+    final now = DateTime.now();
+    if (result.changed && previous != null && previous != node) {
+      _autoQuality.failed(previous, now);
+    }
+    _autoQuality.switched(now);
     if (result.changed)
       _configRef.read(routeTrackerProvider.notifier).markPicked();
     return true;
@@ -355,9 +374,10 @@ extension ConfigHealthAction on ProfilesAction {
     final tested = await Future.wait(
       {
         candidates.first,
-        recent.first,
+        if (_slowHealthRounds > 0) recent.first,
       }.map((node) => _testLiveNode(node, url, current, independent: true)),
     );
+    final rankedAt = DateTime.now();
     final good =
         tested
             .whereType<Delay>()
@@ -365,28 +385,60 @@ extension ConfigHealthAction on ProfilesAction {
             .toList()
           ..sort(
             (a, b) =>
-                cache.score(url, a.name).compareTo(cache.score(url, b.name)),
+                (cache.score(url, a.name) +
+                        _autoQuality.penalty(a.name, rankedAt))
+                    .compareTo(
+                      cache.score(url, b.name) +
+                          _autoQuality.penalty(b.name, rankedAt),
+                    ),
           );
     return good;
   }
 
-  Future<int?> _sampleAutoGoodput(String node, bool Function() current) async {
-    if (!current() ||
-        _autoQuality.activity(DateTime.now()) != AutoTrafficKind.bulk)
-      return null;
-    try {
-      final value = await _core.proxyGoodput(node);
-      return current() && value > 0 ? value : null;
-    } on Exception {
-      return null;
+  void _reportHealth(String node, int delay, {bool uncertain = false}) {
+    if (!_runningConfigPool || _activeConfigNode != node) return;
+    _configRef
+        .read(routeHealthProvider.notifier)
+        .sample(node, delay, uncertain: uncertain);
+  }
+
+  Future<bool> _internetReachable() async {
+    if (!_configRef.mounted || !_configNetworkOnline) return false;
+    final epoch = _configNetworkEpoch;
+    final core = _core;
+    Future<bool> check(String url) async {
+      try {
+        final result = await core.proxyLatency(
+          TestDelayParams(proxyName: 'DIRECT', testUrl: url, timeout: 2400),
+        );
+        return (result.value ?? 0) > 0;
+      } on Exception {
+        return false;
+      }
     }
+
+    final checks = [
+      check('https://cp.cloudflare.com/generate_204'),
+      check('https://www.gstatic.com/generate_204'),
+    ];
+    final success = await Stream.fromFutures(checks).contains(true);
+    return epoch == _configNetworkEpoch && _configNetworkOnline && success;
+  }
+
+  Future<String> configFailureMessage() async {
+    final strings = currentAppLocalizations;
+    if (!_configNetworkOnline) return strings.noNetwork;
+    if (await _internetReachable()) return strings.configNoWorking;
+    return _configNetworkOnline
+        ? '${strings.internet} · ${strings.networkTimeoutError.trim()}'
+        : strings.noNetwork;
   }
 
   Future<void> _runAutoHealth() async {
     if (!_runningConfigPool || _autoHealthRunning) return;
     final selection = _configRef.read(configSelectionProvider);
     final manual = selection.manual;
-    if (manual && !_handoverPending) return;
+
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
     bool current() =>
@@ -404,10 +456,16 @@ extension ConfigHealthAction on ProfilesAction {
       await cache.load();
       if (!current()) return;
       final node = _activeConfigNode;
-      if (node == null || !node.startsWith('ubq-')) {
-        if (!manual)
+      if (node == null || node.isEmpty) {
+        next = const Duration(seconds: 5);
+        return;
+      }
+      if (!node.startsWith('ubq-')) {
+        if (!manual &&
+            node == 'REJECT' &&
+            !_autoQuality.receiving(DateTime.now())) {
           await recoverConfigAuto(requested: handover, stillCurrent: current);
-        if (manual) _handoverPending = true;
+        }
         next = const Duration(seconds: 20);
         return;
       }
@@ -418,83 +476,110 @@ extension ConfigHealthAction on ProfilesAction {
       }
       final url = _configProbeUrl;
       final previous = cache.recent(url, node);
-      final measured = await _testLiveNode(node, url, current, independent: true);
-      if (!current() || measured == null) return;
-      final delay = measured.value ?? 0;
-      final slow =
-          delay > 0 &&
-          previous != null &&
-          previous.samples >= 2 &&
-          previous.mean > 0 &&
-          delay > previous.mean + 80 &&
-          delay > previous.mean * 1.35;
-      _slowHealthRounds = slow ? _slowHealthRounds + 1 : 0;
-      if (manual) {
-        if (delay <= 0) {
-          _handoverPending = true;
-          next = const Duration(seconds: 20);
-        }
-        return;
-      }
-      if (_activeConfigNode != node) {
-        if (handover) _handoverPending = true;
-        next = const Duration(seconds: 2);
-        return;
-      }
-      final activity = _autoQuality.activity(DateTime.now());
-      next = _autoQuality.interval(DateTime.now());
+      bool sameRoute() => current() && _activeConfigNode == node;
+      final measured = await _testLiveNode(
+        node,
+        url,
+        sameRoute,
+        independent: true,
+      );
+      if (!sameRoute()) return;
+      final delay = measured?.value ?? 0;
+      final now = DateTime.now();
+      next = _autoQuality.interval(now);
+      final signaled =
+          _lastHealthSignal != null &&
+          now.difference(_lastHealthSignal!) < const Duration(seconds: 30);
       if (delay <= 0) {
-        final actualFailure = _lastHealthSignal != null &&
-            DateTime.now().difference(_lastHealthSignal!) < const Duration(seconds: 30);
+        _slowHealthRounds = 0;
+        _reportHealth(node, delay);
         final secondUrl = url.contains('cloudflare.com')
             ? 'https://www.gstatic.com/generate_204'
             : 'https://cp.cloudflare.com/generate_204';
-        final secondary = actualFailure ? null : await _testLiveNode(node, secondUrl, current, independent: true);
-        if (!current()) return;
+        final secondary = await _testLiveNode(
+          node,
+          secondUrl,
+          sameRoute,
+          independent: true,
+        );
+        if (!sameRoute()) return;
+        next = const Duration(seconds: 20);
         if ((secondary?.value ?? 0) > 0) {
           cache.clearFailureStreak(url, node);
-          next = const Duration(seconds: 25);
+          _reportHealth(node, secondary!.value!);
           return;
         }
-        final backup = await _verifyLiveBackup(node, current, fast: true);
-        if (!current()) return;
-        if (backup != null && await _applyLiveAutoPick(backup.name, current)) {
-          _slowHealthRounds = 0;
-          next = const Duration(minutes: 1);
-        } else if (current()) {
+        bool stalled() =>
+            sameRoute() &&
+            !_recoveringConfigAuto &&
+            !_autoQuality.receiving(DateTime.now());
+        if (!stalled()) {
+          cache.clearFailureStreak(url, node);
+          return;
+        }
+        if (manual) {
+          final reachable = await _internetReachable();
+          if (sameRoute()) _reportHealth(node, delay, uncertain: !reachable);
+          return;
+        }
+        final backup = await _verifyLiveBackup(node, stalled, fast: true);
+        if (!stalled()) return;
+        if (backup != null) {
+          if (await _applyLiveAutoPick(backup.name, stalled)) {
+            _healthNode = backup.name;
+            _reportHealth(backup.name, backup.value!);
+            next = const Duration(seconds: 25);
+          }
+        } else if (await _internetReachable() && stalled()) {
           await recoverConfigAuto(
             failingNode: node,
             requested: handover,
-            stillCurrent: current,
+            stillCurrent: () => sameRoute() && !_autoQuality.receiving(DateTime.now()),
             skipLive: true,
           );
-          next = const Duration(seconds: 25);
+        } else if (sameRoute()) {
+          cache.clearFailureStreak(url, node);
+          _reportHealth(node, delay, uncertain: true);
         }
         return;
       }
-      if (slow) next = const Duration(seconds: 20);
-      if (activity == AutoTrafficKind.idle && !handover && !slow) return;
-      if (_recoveringConfigAuto || _foregroundProbeRuns > 0) return;
-      final backups = await _exploreAutoBackups(node, current);
-      if (backups.isEmpty || !current() || _activeConfigNode != node) return;
-      var backup = backups.first;
-      if (_autoQuality.maySampleGoodput(DateTime.now())) {
-        final bySampleAge = backups.toList()
-          ..sort(
-            (a, b) => _autoQuality
-                .goodputSampledAt(a.name)
-                .compareTo(_autoQuality.goodputSampledAt(b.name)),
-          );
-        backup = bySampleAge.first;
-        final activeGoodput = await _sampleAutoGoodput(node, current);
-        final candidateGoodput = await _sampleAutoGoodput(backup.name, current);
-        if (!current()) return;
-        final now = DateTime.now();
-        _autoQuality.recordGoodput(node, now, activeGoodput);
-        _autoQuality.recordGoodput(backup.name, now, candidateGoodput);
-      }
-      if (!current() || _activeConfigNode != node || _recoveringConfigAuto)
+
+      _reportHealth(node, delay);
+      final slow =
+          delay >= 450 ||
+          signaled ||
+          _autoQuality.slowing(now) ||
+          (previous != null &&
+              previous.samples >= 2 &&
+              previous.mean > 0 &&
+              delay > previous.mean + 80 &&
+              delay > previous.mean * 1.35);
+      _slowHealthRounds = slow ? _slowHealthRounds + 1 : 0;
+      if (manual || _autoQuality.protected(now)) return;
+      if (slow) next = const Duration(seconds: 12);
+      if (_autoQuality.activity(now) == AutoTrafficKind.idle &&
+          !handover &&
+          !slow)
         return;
+      bool canImprove() =>
+          sameRoute() &&
+          !_recoveringConfigAuto &&
+          _foregroundProbeRuns == 0 &&
+          !_autoQuality.protected(DateTime.now());
+      if (!canImprove()) return;
+      final backups = await _exploreAutoBackups(node, canImprove);
+      if (!canImprove()) return;
+      if (backups.isEmpty) {
+        if (_slowHealthRounds >= 3 && !_autoQuality.receiving(DateTime.now())) {
+          await recoverConfigAuto(
+            failingNode: node,
+            stillCurrent: () => sameRoute() && !_autoQuality.protected(DateTime.now()),
+            skipLive: true,
+          );
+        }
+        return;
+      }
+      final backup = backups.first;
       if (_autoQuality.prefer(
             now: DateTime.now(),
             node: backup.name,
@@ -502,16 +587,12 @@ extension ConfigHealthAction on ProfilesAction {
             candidateDelay: backup.value!,
             activeScore: cache.score(url, node),
             candidateScore: cache.score(url, backup.name),
-            activeGoodput: _autoQuality.recentGoodput(node, DateTime.now()),
-            candidateGoodput: _autoQuality.recentGoodput(
-              backup.name,
-              DateTime.now(),
-            ),
             degraded: _slowHealthRounds >= 2,
           ) &&
-          await _applyLiveAutoPick(backup.name, current, verify: true)) {
+          await _applyLiveAutoPick(backup.name, canImprove, verify: true)) {
         _healthNode = backup.name;
         _slowHealthRounds = 0;
+        _reportHealth(backup.name, backup.value!);
         next = _autoQuality.interval(DateTime.now());
       }
     } on Exception catch (error) {

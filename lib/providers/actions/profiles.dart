@@ -58,21 +58,32 @@ class ProfilesAction extends _$ProfilesAction {
         _healthNode = null;
         _slowHealthRounds = 0;
         _autoQuality.reset();
+        ref
+            .read(routeHealthProvider.notifier)
+            .reset(offline: !_configNetworkOnline);
         _lastHealthSignal = null;
         _handoverPending = false;
       }
     });
     ref.listen(
-      configSelectionProvider.select((state) => (state.poolId, state.manual)),
+      configSelectionProvider.select(
+        (state) => (state.poolId, state.manual, state.node),
+      ),
       (_, _) {
         _autoRunEpoch++;
         _autoQuality.reset();
+        ref
+            .read(routeHealthProvider.notifier)
+            .reset(offline: !_configNetworkOnline);
         queueAutoHealth();
       },
     );
     ref.listen(currentProfileIdProvider, (_, _) {
       _autoRunEpoch++;
       _autoQuality.reset();
+      ref
+          .read(routeHealthProvider.notifier)
+          .reset(offline: !_configNetworkOnline);
       queueAutoHealth();
     });
     ref.listen(suspendProvider, (_, _) => queueAutoHealth());

@@ -237,6 +237,9 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final isStart = ref.watch(isStartProvider);
     final connecting = ref.watch(configConnectingProvider);
     final suspended = isStart && ref.watch(suspendProvider);
+    final offline = ref.watch(
+      routeHealthProvider.select((value) => value?.offline == true),
+    );
     final rootAccess =
         rsFeature && (ref.watch(rootAccessProvider).value ?? false);
     final entry = ref.watch(
@@ -296,7 +299,9 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final colors = DashboardColors.of(context);
-    final (chipLabel, chipTone) = suspended
+    final (chipLabel, chipTone) = offline
+        ? (appLocalizations.noNetwork, DashboardChipTone.warn)
+        : suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
         : connecting
         ? (appLocalizations.connecting, DashboardChipTone.warn)
@@ -345,9 +350,10 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                         info: ipInfo,
                         failed: failed,
                         offline:
+                            offline ||
                             !isStart &&
-                            cache._directHost == host &&
-                            cache._directOffline,
+                                cache._directHost == host &&
+                                cache._directOffline,
                         loading: loading,
                         checking:
                             (live && phase == ProbePhase.probing) ||
@@ -712,7 +718,7 @@ double _chipHeight(bool large) => large ? 28 : 24;
 
 const _chipSkeletonWidths = [48.0, 72.0];
 
-class _IpChips extends StatelessWidget {
+class _IpChips extends ConsumerWidget {
   const _IpChips({
     required this.quality,
     required this.loading,
@@ -724,7 +730,45 @@ class _IpChips extends StatelessWidget {
   final bool large;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.appLocalizations;
+    final pool = ref.watch(
+      configSelectionProvider.select((selection) => selection.poolId),
+    );
+    final running =
+        pool != null &&
+        ref.watch(isStartProvider) &&
+        ref.watch(currentProfileIdProvider) == pool &&
+        !ref.watch(suspendProvider);
+    final active = running
+        ? ref.watch(
+            groupsProvider.select((groups) {
+              final pick = groups.getGroup(configPoolGroup)?.realNow;
+              return pick == configPoolAutoGroup
+                  ? groups.getGroup(configPoolAutoGroup)?.realNow
+                  : pick;
+            }),
+          )
+        : null;
+    final health = running ? ref.watch(routeHealthProvider) : null;
+    final delay = health?.node == active ? health?.delay : null;
+    final liveChip = DashboardChip(
+      label: delay == null
+          ? '${l10n.delay} —'
+          : health!.uncertain
+          ? '${l10n.internet} · ${l10n.timeout}'
+          : delay <= 0
+          ? '${l10n.delay} · ${l10n.timeout}'
+          : '${l10n.delay} $delay ms',
+      tone: delay == null
+          ? DashboardChipTone.idle
+          : delay <= 0 || delay >= 450
+          ? DashboardChipTone.warn
+          : delay >= 200
+          ? DashboardChipTone.idle
+          : DashboardChipTone.ok,
+      large: large,
+    );
     final quality = this.quality;
     final height = _chipHeight(large);
     return SizedBox(
@@ -738,16 +782,41 @@ class _IpChips extends StatelessWidget {
           child: Row(
             spacing: 6,
             mainAxisSize: MainAxisSize.min,
-            children: switch (quality) {
-              final quality? => [
-                DashboardChip(label: quality.type.label(context), large: large),
-                DashboardChip(
-                  label:
-                      '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
-                  tone: switch (quality.level) {
-                    IpQualityLevel.good => DashboardChipTone.ok,
-                    IpQualityLevel.normal => DashboardChipTone.idle,
-                    IpQualityLevel.risky => DashboardChipTone.warn,
+            children: running
+                ? [
+                    if (quality != null)
+                      DashboardChip(
+                        label: quality.type.label(context),
+                        large: large,
+                      ),
+                    liveChip,
+                  ]
+                : switch (quality) {
+                    final quality? => [
+                      DashboardChip(
+                        label: quality.type.label(context),
+                        large: large,
+                      ),
+                      DashboardChip(
+                        label: 'IP · ${quality.level.label(context)}',
+                        tone: switch (quality.level) {
+                          IpQualityLevel.good => DashboardChipTone.ok,
+                          IpQualityLevel.normal => DashboardChipTone.idle,
+                          IpQualityLevel.risky => DashboardChipTone.warn,
+                        },
+                        large: large,
+                      ),
+                    ],
+                    null when loading => [
+                      for (final width in _chipSkeletonWidths)
+                        SkeletonPill(width: width, height: height),
+                    ],
+                    null => [
+                      DashboardChip(
+                        label: context.appLocalizations.ipTypeUnknown,
+                        large: large,
+                      ),
+                    ],
                   },
                   large: large,
                 ),
