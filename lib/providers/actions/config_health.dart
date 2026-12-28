@@ -145,6 +145,11 @@ extension ConfigHealthAction on ProfilesAction {
     queueSubscriptionProbes(after: const Duration(seconds: 15));
   }
 
+  void protectSensitiveRoute(String node) {
+    if (!_usesRunningAutoPool || _activeConfigNode != node) return;
+    _autoQuality.protectSensitiveRoute(DateTime.now());
+  }
+
   void signalAutoRouteDegradation(String node) {
     if (!_usesRunningAutoPool || _activeConfigNode != node) return;
     final now = DateTime.now();
@@ -161,6 +166,7 @@ extension ConfigHealthAction on ProfilesAction {
     required int download,
     required int upload,
     required bool realtime,
+    required bool sensitive,
   }) {
     if (!_usesRunningAutoPool) return;
     final now = DateTime.now();
@@ -169,6 +175,7 @@ extension ConfigHealthAction on ProfilesAction {
           download: download,
           upload: upload,
           realtime: realtime,
+          sensitive: sensitive,
         ) &&
         !_autoQuality.protected(now)) {
       queueAutoHealth(
@@ -488,7 +495,7 @@ extension ConfigHealthAction on ProfilesAction {
       final delay = measured?.value ?? 0;
       final now = DateTime.now();
       control.routeMetric(RouteMetric.probes);
-      if (_autoQuality.protected(now))
+      if (_autoQuality.activity(now) == AutoTrafficKind.realtime)
         control.routeMetric(RouteMetric.realtime);
       if (delay > 0) {
         control.routeMetric(RouteMetric.replies);

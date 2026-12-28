@@ -5,6 +5,7 @@ import 'package:ubique/core/core.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/providers/action.dart';
+import 'package:ubique/providers/actions/auto_quality_policy.dart';
 import 'package:ubique/providers/app.dart';
 import 'package:ubique/providers/config.dart';
 import 'package:ubique/providers/config_pool.dart';
@@ -21,6 +22,9 @@ class _TrackedRoute {
   _TrackedRoute(TrackerInfo info)
     : node = info.chains.first,
       automatic = info.chains.contains(configPoolAutoGroup),
+      sensitive =
+          info.chains.contains(configPoolAutoGroup) &&
+          AutoQualityPolicy.sensitiveHost(info.metadata.host),
       udp =
           info.metadata.network.toLowerCase() == 'udp' &&
           !const {'53', '123', '853'}.contains(info.metadata.destinationPort),
@@ -29,6 +33,7 @@ class _TrackedRoute {
 
   final String node;
   final bool automatic;
+  final bool sensitive;
   final bool udp;
   int upload;
   int download;
@@ -191,7 +196,11 @@ class _CoreContainerState extends ConsumerState<CoreManager>
           'PASS',
           'COMPATIBLE',
         }.contains(node)) {
-      _trafficNodes[trackerInfo.id] = _TrackedRoute(trackerInfo);
+      final route = _TrackedRoute(trackerInfo);
+      _trafficNodes[trackerInfo.id] = route;
+      if (route.sensitive) {
+        ref.read(profilesActionProvider.notifier).protectSensitiveRoute(node);
+      }
     }
     ref.read(requestsProvider.notifier).addRequest(trackerInfo);
     ref.read(requestCountProvider.notifier).update((count) => count + 1);
@@ -210,6 +219,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     var download = 0;
     var upload = 0;
     var realtime = false;
+    var sensitive = false;
     final active = ref
         .read(groupsProvider)
         .getGroup(configPoolAutoGroup)
@@ -227,6 +237,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
             : 0;
         download += down;
         upload += up;
+        sensitive |= route.sensitive && down + up > 0;
         if (route.udp) {
           route.smallRounds = down > 0 && up > 0 && down + up < 96 * 1024
               ? route.smallRounds + 1
@@ -248,6 +259,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
             download: download,
             upload: upload,
             realtime: realtime,
+            sensitive: sensitive,
           );
     }
     if (samples.isNotEmpty) {

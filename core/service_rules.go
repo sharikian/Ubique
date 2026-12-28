@@ -112,8 +112,8 @@ func checkChatGpt(env serviceEnv) ServiceCheckItem {
 	readChatGptTrace(&item, env.get("https://chat.openai.com/cdn-cgi/trace", serviceSmallMaxBody))
 
 	web := env.get("https://api.openai.com/compliance/cookie_requirements", serviceSmallMaxBody)
-	if webItem := itemFrom(web); answered(webItem, web) &&
-		bodyContains(web, "unsupported_country") {
+	if webItem := itemFrom(web); webItem.Status == serviceUnsupportedRegion ||
+		(answered(webItem, web) && bodyContains(web, "unsupported_country")) {
 		item.Status = serviceUnsupportedRegion
 	}
 	return item

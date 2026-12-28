@@ -4,6 +4,9 @@ This document records requested behavior, including historical goals. It is a ba
 
 ## Current requests
 
+- Keep Auto stable during recognized sign-in, payment and AI sessions. Defer latency-only switches for 90 seconds after activity while preserving manual switches and verified outage recovery. Detect explicit region denials in service probes without inspecting user traffic.
+- In the generated rules profile, send Iranian domains and resolved Iranian IP ranges directly, including the internationalized Iranian suffix. Keep the cached providers up to date across startup.
+
 - When switching from Auto to Manual, keep the current server, including subscription routes. Long-press Manual to choose from the eight best measured routes. Handle Android notification switches in the background without opening an activity.
 - Confirm improvements with a fresh comparison of both routes and keep inconclusive network failures out of active server scoring.
 - In the private diagnostics build, include Android manufacturer, model, OS release and API level with enabled statistics. Show them in the admin installation list. Exclude personal device names, hardware identifiers and serials.
