@@ -836,15 +836,22 @@ extension ConfigPoolAction on ProfilesAction {
     final selection = _configRef.read(configSelectionProvider);
     final profile = await _ensurePoolProfile();
     final iran = await _prepareIranRules(profile.id);
-    final defaults = nodes ?? (await readConfigPool()).nodes;
+    var defaults = nodes ?? (await readConfigPool()).nodes;
     final url = _configProbeUrl;
     final cache = _ConfigProbeCache.instance;
     await cache.load();
-    final subscriptions = selection.manual
-        ? const <ConfigNode>[]
-        : (await readConfigPool(includePersonalSubscriptions: true)).nodes
-              .where((node) => node.source.type == ProfileType.url)
-              .toList();
+    final needsRemote =
+        !selection.manual || !defaults.any((node) => node.id == selection.node);
+    final subscriptions = needsRemote
+        ? (await readConfigPool(
+            includePersonalSubscriptions: true,
+          )).nodes.where((node) => node.source.type == ProfileType.url).toList()
+        : const <ConfigNode>[];
+    if (selection.manual && needsRemote) {
+      final pinned = subscriptions.where((node) => node.id == selection.node);
+      if (pinned.isEmpty) return false;
+      defaults = [...defaults, pinned.first];
+    }
     final defaultIds = defaults.map((node) => node.id).toSet();
     final delays =
         _configRef.read(delayDataSourceProvider)[url] ?? const <String, int>{};
@@ -867,6 +874,7 @@ extension ConfigPoolAction on ProfilesAction {
         subscriptions
             .where(
               (node) =>
+                  !selection.manual &&
                   node.id != failingNode &&
                   !defaultIds.contains(node.id) &&
                   !cache.isDead(url, node.id),
@@ -959,7 +967,7 @@ extension ConfigPoolAction on ProfilesAction {
         if (!invalid.containsKey(index)) node.id,
     };
     final allowed = [
-      for (final node in sorted)
+      for (final node in [...sorted, ...reserve])
         if (validNames.contains(node.id)) node.id,
     ];
     final autoCandidates = <String>{
@@ -1107,10 +1115,75 @@ extension ConfigPoolAction on ProfilesAction {
     }
   }
 
+  Future<bool> pinActiveConfig() async {
+    if (!_usesRunningAutoPool) return false;
+    final node = _activeConfigNode;
+    if (node == null || !node.startsWith('ubq-')) return false;
+    await setConfigMode(true, node: node);
+    return true;
+  }
+
+  Future<List<({ConfigNode node, int delay})>> bestManualRoutes({
+    required bool onlyRanked,
+  }) async {
+    final epoch = _configNetworkEpoch;
+    final cache = _ConfigProbeCache.instance;
+    await cache.load();
+    final pool = await readConfigPool(includePersonalSubscriptions: onlyRanked);
+    if (!_configRef.mounted || epoch != _configNetworkEpoch) return [];
+    final url = _configProbeUrl;
+    final connected = _runningConfigPool;
+    final members = connected && onlyRanked
+        ? _configRef
+              .read(groupsProvider)
+              .getGroup(configPoolGroup)
+              ?.all
+              .map((proxy) => proxy.name)
+              .toSet()
+        : null;
+    final eligible = pool.nodes
+        .where(
+          (node) =>
+              (members == null || members.contains(node.id)) &&
+              !cache.isDead(url, node.id),
+        )
+        .toList();
+    List<({ConfigNode node, int delay})> ranked() {
+      final delays = _configRef.read(delayDataSourceProvider)[url];
+      final results = [
+        for (final node in eligible)
+          if ((delays?[node.id] ?? cache.delay(url, node.id))
+              case final int delay when delay > 0)
+            (node: node, delay: delay),
+      ]..sort((a, b) => a.delay.compareTo(b.delay));
+      return onlyRanked ? results.take(8).toList() : results;
+    }
+
+    final known = ranked();
+    if (!onlyRanked && known.isEmpty) {
+      return [for (final node in pool.nodes) (node: node, delay: 0)];
+    }
+    if (known.isNotEmpty || eligible.isEmpty || !_configNetworkOnline)
+      return known;
+    await probeConfigNodes(
+      eligible.take(8).toList(),
+      timeout: 2400,
+      parallel: 4,
+      stopAfterSuccesses: 4,
+    );
+    if (!_configRef.mounted || epoch != _configNetworkEpoch) return [];
+    return ranked();
+  }
+
   Future<void> setConfigMode(bool manual, {String? node}) async {
     final notifier = _configRef.read(configSelectionProvider.notifier);
     await notifier.ensureLoaded();
     final previous = _configRef.read(configSelectionProvider);
+    final keepActive =
+        manual &&
+        node != null &&
+        _usesRunningAutoPool &&
+        node == _activeConfigNode;
     if (node != null) {
       await notifier.setNode(node);
     } else {
@@ -1121,7 +1194,16 @@ extension ConfigPoolAction on ProfilesAction {
       return;
     }
     final current = _configRef.read(configSelectionProvider);
-    if (!current.manual && previous.manual) {
+    final resumeInPlace =
+        !current.manual &&
+        previous.manual &&
+        _configRef
+                .read(groupsProvider)
+                .getGroup(configPoolAutoGroup)
+                ?.realNow ==
+            previous.node &&
+        previous.node.startsWith('ubq-');
+    if (!current.manual && previous.manual && !resumeInPlace) {
       bool stillAuto() {
         final selection = _configRef.read(configSelectionProvider);
         return _configRef.read(isStartProvider) &&
@@ -1142,24 +1224,33 @@ extension ConfigPoolAction on ProfilesAction {
     }
     final target = current.manual ? current.node : configPoolAutoGroup;
     if (target.isNotEmpty) {
-      if (current.manual) {
-        final pool = await readConfigPool();
+      if (current.manual && !keepActive) {
+        final pool = await readConfigPool(includePersonalSubscriptions: true);
         final candidate = pool.nodes
             .where((entry) => entry.id == target)
             .toList();
         final measured = await probeConfigNodes(candidate);
+        if (_configRef.read(configSelectionProvider) != current) return;
         if (!measured.any((delay) => (delay.value ?? 0) > 0)) {
           await notifier.setNode(previous.node);
           await notifier.setManual(previous.manual);
           throw MessageException(await configFailureMessage());
         }
       }
+      final latest = _configRef.read(configSelectionProvider);
+      if (latest.manual != current.manual ||
+          latest.node != current.node ||
+          !_configRef.read(isStartProvider) ||
+          _configRef.read(currentProfileIdProvider) != current.poolId)
+        return;
       final result = await _core.changeProxy(
         ChangeProxyParams(groupName: configPoolGroup, proxyName: target),
       );
       if (result.message.isEmpty) {
         updateCurrentSelectedMap(configPoolGroup, target);
-        _configRef.read(routeTrackerProvider.notifier).markPicked();
+        await _configRef.read(proxiesActionProvider.notifier).updateGroups();
+        if (!keepActive && !resumeInPlace)
+          _configRef.read(routeTrackerProvider.notifier).markPicked();
         return;
       }
     }

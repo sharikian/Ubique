@@ -494,6 +494,12 @@ class _MobileStatusControls extends ConsumerWidget {
                 radius: AppCorner.md,
                 showIcon: false,
                 onTap: () => showDefaultConfigRoute(context, ref, !manual),
+                onLongPress: () => showDefaultConfigRoute(
+                  context,
+                  ref,
+                  true,
+                  pickerOnly: true,
+                ),
                 onChanged: (value) =>
                     showDefaultConfigRoute(context, ref, value),
               ),
