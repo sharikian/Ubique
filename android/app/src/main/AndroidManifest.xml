@@ -109,11 +109,9 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".SwitchActionActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:theme="@style/TransparentTheme" />
+        <receiver
+            android:name=".SwitchActionReceiver"
+            android:exported="false" />
 
         <service
             android:name=".TileService"
