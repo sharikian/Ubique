@@ -323,10 +323,7 @@ extension ConfigHealthAction on ProfilesAction {
   }
 
   Future<bool> _applyLiveAutoPick(String node, bool Function() current) async {
-    if (!current() ||
-        !_usesRunningAutoPool ||
-        _configRef.read(autoSwitchPausedProvider))
-      return false;
+    if (!current() || !_usesRunningAutoPool) return false;
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
     final profileId = _configRef.read(currentProfileIdProvider);
@@ -439,7 +436,6 @@ extension ConfigHealthAction on ProfilesAction {
     if (!_runningConfigPool || _autoHealthRunning) return;
     final selection = _configRef.read(configSelectionProvider);
     final manual = selection.manual;
-    final pinned = manual || _configRef.read(autoSwitchPausedProvider);
 
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
@@ -463,7 +459,7 @@ extension ConfigHealthAction on ProfilesAction {
         return;
       }
       if (!node.startsWith('ubq-')) {
-        if (!pinned &&
+        if (!manual &&
             node == 'REJECT' &&
             !_autoQuality.receiving(DateTime.now())) {
           await recoverConfigAuto(requested: handover, stillCurrent: current);
@@ -537,7 +533,7 @@ extension ConfigHealthAction on ProfilesAction {
           _reportHealth(node, delay);
         }
 
-        if (pinned) {
+        if (manual) {
           final reachable = await _internetReachable();
           if (stalled() && reachable) {
             confirmFailure();
@@ -584,11 +580,11 @@ extension ConfigHealthAction on ProfilesAction {
       if (slow) control.routeMetric(RouteMetric.slow);
       if (_autoQuality.slowing(now))
         control.routeMetric(RouteMetric.downloadDrop);
-      if (!pinned && _autoQuality.protected(now)) {
+      if (!manual && _autoQuality.protected(now)) {
         control.routeMetric(RouteMetric.protectedRounds);
       }
       _slowHealthRounds = slow ? _slowHealthRounds + 1 : 0;
-      if (pinned || _autoQuality.protected(now)) return;
+      if (manual || _autoQuality.protected(now)) return;
       if (slow) next = const Duration(seconds: 12);
       if (_autoQuality.activity(now) == AutoTrafficKind.idle &&
           !handover &&

@@ -316,8 +316,6 @@
   "profilesSort": "配置排序",
   "start": "启动",
   "autoSwitches": "切换次数",
-  "pauseAutoSwitching": "暂停自动切换",
-  "resumeAutoSwitching": "恢复自动切换",
   "configSwitchRoute": "切换服务器",
   "runTime": "运行时长",
   "stop": "暂停",

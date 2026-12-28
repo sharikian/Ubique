@@ -1107,8 +1107,6 @@ class _StartActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final paused = ref.watch(autoSwitchPausedProvider);
-    final pauseVisible = ref.watch(autoSwitchTargetProvider) != null;
     final visible = ref.watch(canRequestAutoSwitchProvider);
     final busy = ref.watch(
       autoSwitchRequestProvider.select((state) => state.busy),
@@ -1126,46 +1124,6 @@ class _StartActions extends ConsumerWidget {
       height: height,
       child: Stack(
         children: [
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: pauseVisible ? 1 : 0),
-            duration: context.motionDuration(commonDuration),
-            curve: Easing.standard,
-            builder: (_, progress, child) {
-              final offset = Offset.lerp(origin, Offset.zero, progress)!;
-              return Positioned(
-                left: offset.dx,
-                top: offset.dy,
-                child: IgnorePointer(
-                  ignoring: !pauseVisible || progress < 0.95,
-                  child: ExcludeSemantics(
-                    excluding: !pauseVisible,
-                    child: Opacity(
-                      opacity: progress,
-                      child: Transform.scale(scale: progress, child: child),
-                    ),
-                  ),
-                ),
-              );
-            },
-            child: SizedBox.square(
-              dimension: actionSize,
-              child: IconButton.filled(
-                tooltip: paused
-                    ? context.appLocalizations.resumeAutoSwitching
-                    : context.appLocalizations.pauseAutoSwitching,
-                onPressed: busy
-                    ? null
-                    : () =>
-                          ref.read(autoSwitchPausedProvider.notifier).toggle(),
-                icon: TweenAnimationBuilder<double>(
-                  tween: Tween(end: paused ? 0 : 1),
-                  duration: context.motionDuration(commonDuration),
-                  builder: (_, progress, _) =>
-                      GlyphIcon(AppGlyphs.playPause(progress), size: 20),
-                ),
-              ),
-            ),
-          ),
           TweenAnimationBuilder<double>(
             tween: Tween(end: visible ? 1 : 0),
             duration: context.motionDuration(commonDuration),

@@ -12,8 +12,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopServers => 'Servers';
 
   @override
-  String get persianSuggestion =>
-      'Your time zone suggests Persian. Would you like to use Persian?';
+  String get persianSuggestion => 'Your time zone suggests Persian. Would you like to use Persian?';
 
   @override
   String get configs => 'Configs';
@@ -993,6 +992,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clipboardExport => 'Export to clipboard';
 
   @override
+  String get configSwitchRoute => 'Switch server';
+
+  @override
   String get layout => 'Layout';
 
   @override
@@ -1015,15 +1017,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoSwitches => 'Switches';
-
-  @override
-  String get pauseAutoSwitching => 'Pause automatic switching';
-
-  @override
-  String get resumeAutoSwitching => 'Resume automatic switching';
-
-  @override
-  String get configSwitchRoute => 'Switch server';
 
   @override
   String get runTime => 'Run time';

@@ -365,8 +365,6 @@
   "profilesSort": "Sort profiles",
   "start": "Start",
   "autoSwitches": "Switches",
-  "pauseAutoSwitching": "Pause automatic switching",
-  "resumeAutoSwitching": "Resume automatic switching",
   "configSwitchRoute": "Switch server",
   "runTime": "Run time",
   "stop": "Stop",

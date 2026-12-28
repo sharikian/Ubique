@@ -366,8 +366,6 @@
   "profilesSort": "مرتب سازی پروفایل ها",
   "start": "شروع",
   "autoSwitches": "تعویض مسیر",
-  "pauseAutoSwitching": "توقف تعویض خودکار",
-  "resumeAutoSwitching": "ادامه تعویض خودکار",
   "configSwitchRoute": "تعویض سرور",
   "runTime": "زمان اجرا",
   "stop": "توقف",
