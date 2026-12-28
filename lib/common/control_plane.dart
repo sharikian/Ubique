@@ -16,6 +16,7 @@ const _cache = 'control.manifest';
 const _nextFetch = 'control.nextFetch';
 const _consent = 'control.telemetryConsent';
 const _managedConsent = 'control.managedSubscriptionsConsent';
+const _deviceAck = 'control.androidDeviceVersion';
 const _joined = 'control.presenceAcknowledgedAt';
 const _lastSync = 'control.lastSync';
 const _installIdKey = 'control.installId';
@@ -307,6 +308,7 @@ class ControlPlane extends ChangeNotifier {
   final _sentNoticeViews = <String>{};
   Timer? _campaignTimer;
   String _version = '';
+  Map<String, Object?>? _androidDevice;
   String Function(Uri)? _findProxy;
   bool _retryAfterRoute = false;
   bool _retryJoinAfterRoute = false;
@@ -370,7 +372,11 @@ class ControlPlane extends ChangeNotifier {
       _preferences != null &&
       _manifest?.monitoring != false;
 
-  Future<void> start(String version, {String Function(Uri)? findProxy}) async {
+  Future<void> start(
+    String version, {
+    Map<String, Object?>? androidDevice,
+    String Function(Uri)? findProxy,
+  }) async {
     if (_started ||
         !_enabled ||
         !(Platform.isAndroid ||
@@ -380,6 +386,7 @@ class ControlPlane extends ChangeNotifier {
       return;
     _started = true;
     _version = version;
+    if (_privateReports && Platform.isAndroid) _androidDevice = androidDevice;
     _findProxy = findProxy;
     try {
       final preferences = _preferences = await SharedPreferences.getInstance();
@@ -491,6 +498,7 @@ class ControlPlane extends ChangeNotifier {
             await _discardQueuedEvents();
           } else {
             unawaited(_flushRoutes());
+            unawaited(_registerJoin());
           }
           notifyListeners();
         }
@@ -668,18 +676,29 @@ class ControlPlane extends ChangeNotifier {
       _crashes.clear();
     }
     notifyListeners();
-    if (value) unawaited(_flush());
+    if (value) {
+      unawaited(_flush());
+      unawaited(_registerJoin());
+    }
   }
 
   Future<void> _registerJoin({bool routeChanged = false}) async {
     final preferences = _preferences;
     final now = DateTime.now();
     final previous = preferences?.getInt(_joined);
+    final device = _canSend ? _androidDevice : null;
+    final deviceVersion = device == null
+        ? null
+        : '$_version/${device['sdk']}/${device['release']}';
+    final changed =
+        deviceVersion != null &&
+        preferences?.getString(_deviceAck) != deviceVersion;
     if (!_policyAccepted ||
         _installId == null ||
         preferences == null ||
         _registering ||
-        (previous != null &&
+        (!changed &&
+            previous != null &&
             now.difference(DateTime.fromMillisecondsSinceEpoch(previous)) <
                 const Duration(days: 3))) {
       return;
@@ -698,11 +717,14 @@ class ControlPlane extends ChangeNotifier {
         '/api/presence',
         data: {
           'policyAccepted': true,
+          if (device != null) ...{'consent': true, 'device': device},
           'installId': _installId,
           'version': _version,
           'platform': Platform.operatingSystem,
         },
       );
+      if (deviceVersion != null)
+        await preferences.setString(_deviceAck, deviceVersion);
       await preferences.setInt(_joined, now.millisecondsSinceEpoch);
       _presenceRetryAt = null;
       unawaited(_flushNoticeViews());
@@ -711,7 +733,12 @@ class ControlPlane extends ChangeNotifier {
       _presenceRetryAt = now.add(const Duration(minutes: 15));
     } finally {
       _registering = false;
-      if (_retryJoinAfterRoute) {
+      if (device == null &&
+          _androidDevice != null &&
+          _canSend &&
+          _presenceRetryAt == null) {
+        unawaited(_registerJoin());
+      } else if (_retryJoinAfterRoute) {
         _retryJoinAfterRoute = false;
         unawaited(_registerJoin(routeChanged: true));
       }

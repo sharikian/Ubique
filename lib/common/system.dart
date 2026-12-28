@@ -20,6 +20,7 @@ typedef ProcessRunner =
 class System {
   static System? _instance;
   bool _isTV = false;
+  Map<String, Object?>? androidDevice;
 
   @visibleForTesting
   ProcessRunner runProcess = Process.run;
@@ -49,6 +50,7 @@ class System {
     if (isAndroid) {
       final info = await app!.getDeviceInfo();
       _isTV = info.isTelevision;
+      androidDevice = info.device;
       return info.sdkInt;
     }
     return rust_api.osMajorVersion();

@@ -67,6 +67,16 @@ function validInstallId(value: unknown): value is string {
 }
 function response(status: number) { return new Response(null, { status, headers: { 'cache-control': 'no-store' } }); }
 
+function androidDevice(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const {manufacturer, model, release, sdk} = record(raw);
+  const label = (v: unknown, max: number): v is string =>
+    typeof v === 'string' && v.length <= max && /^[\p{L}\p{N} ._()+-]+$/u.test(v) && !!v.trim();
+  if (!label(manufacturer, 32) || !label(model, 64) || !label(release, 16) ||
+      typeof sdk !== 'number' || boundedInteger(sdk, 1, 200) === null) return null;
+  return {manufacturer: manufacturer.trim(), model: model.trim(), release: release.trim(), sdk};
+}
+
 export async function registerPresence(request: Request, env: Env) {
   if (request.headers.has('origin') || request.headers.has('sec-fetch-site')) return response(403);
   if (!limited(300)) return response(429);
@@ -78,14 +88,24 @@ export async function registerPresence(request: Request, env: Env) {
     if (policyAccepted !== true || !validInstallId(installId) ||
         typeof platform !== 'string' || !platforms.includes(platform) || !validVersion(version))
       return response(400);
+    const device = platform === 'android' && data.consent === true ? androidDevice(data.device) : null;
     const now = new Date();
     const stamp = now.toISOString();
     const cutoff = new Date(now.getTime() - 3 * 86400_000).toISOString();
-    await env.DB.prepare(`INSERT INTO installations (install_id, first_seen, last_seen, registered_day, platform, version)
+    const presence = env.DB.prepare(`INSERT INTO installations (install_id, first_seen, last_seen, registered_day, platform, version)
       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(install_id) DO UPDATE SET
       last_seen = excluded.last_seen, platform = excluded.platform, version = excluded.version
       WHERE installations.last_seen <= ? OR installations.version <> excluded.version`)
-      .bind(installId, stamp, stamp, localDay(now), platform, version, cutoff).run();
+      .bind(installId, stamp, stamp, localDay(now), platform, version, cutoff);
+    if (device && (await controlState(env)).manifest.monitoring.enabled) {
+      await env.DB.batch([presence, env.DB.prepare(`INSERT INTO android_devices
+        (install_id, manufacturer, model, android_release, sdk) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(install_id) DO UPDATE SET manufacturer=excluded.manufacturer,
+          model=excluded.model, android_release=excluded.android_release, sdk=excluded.sdk`)
+        .bind(installId, device.manufacturer, device.model, device.release, device.sdk)]);
+    } else {
+      await presence.run();
+    }
     return response(204);
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof TypeError ||
@@ -513,7 +533,11 @@ export async function pruneData(env: Env) {
 }
 
 export async function installationList(env: Env, offset: number) {
-  const rows = await env.DB.prepare(`SELECT install_id, first_seen, last_seen, platform, version FROM installations ORDER BY first_seen DESC, install_id DESC LIMIT 10 OFFSET ?`)
-    .bind(offset).all<{ install_id: string; first_seen: string; last_seen: string; platform: string; version: string }>();
+  const rows = await env.DB.prepare(`SELECT i.install_id, i.first_seen, i.last_seen, i.platform, i.version,
+    d.manufacturer, d.model, d.android_release, d.sdk FROM installations i
+    LEFT JOIN android_devices d ON i.install_id = d.install_id AND i.platform = 'android'
+    ORDER BY i.first_seen DESC, i.install_id DESC LIMIT 10 OFFSET ?`)
+    .bind(offset).all<{ install_id: string; first_seen: string; last_seen: string; platform: string; version: string;
+      manufacturer: string | null; model: string | null; android_release: string | null; sdk: number | null }>();
   return Promise.all(rows.results.map(async row => ({ ...row, install_id: (await digest(row.install_id)).slice(0, 10) })));
 }
