@@ -26,8 +26,10 @@ extension ConfigHealthAction on ProfilesAction {
     _iranRulesApplyTimer = Timer(const Duration(seconds: 3), () async {
       if (!_configRef.mounted ||
           _iranRulesProfileId != profileId ||
-          _configRef.read(currentProfileIdProvider) != profileId ||
-          !_configRef.read(isStartProvider))
+          _configRef.read(currentProfileIdProvider) != profileId)
+        return;
+      if (!_configRef.read(isStartProvider) &&
+          !_configRef.read(configConnectingProvider))
         return;
       if (_autoQuality.protected(DateTime.now()) ||
           _recoveringConfigAuto ||
@@ -60,7 +62,7 @@ extension ConfigHealthAction on ProfilesAction {
           (rule) =>
               !rule.startsWith('MATCH,') &&
               !rule.startsWith('RULE-SET,ubique-iran-') &&
-              rule != 'DOMAIN-SUFFIX,ir,DIRECT',
+              !IranRulesCache.directSuffixes.contains(rule),
         );
         raw['rule-providers'] = {
           if (providers is Map) ...providers,
