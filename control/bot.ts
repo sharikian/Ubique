@@ -1157,7 +1157,11 @@ async function showGrowth(env: Env, admin: number, chat: number, messageId: numb
 async function joinsPage(env: Env, pageNumber: number): Promise<Menu> {
   const pageIndex = Number.isSafeInteger(pageNumber) && pageNumber >= 0 && pageNumber <= 10000 ? pageNumber : 0;
   const rows = await installationList(env, pageIndex * 10);
-  const lines = rows.map(row => `${row.install_id} · ${row.platform} · ${row.version}\nعضویت: ${row.first_seen.slice(0, 10)} · آخرین حضور ثبت‌شده: ${row.last_seen.slice(0, 10)}`);
+  const lines = rows.map(row => [
+    `${row.install_id} · ${row.platform} · ${row.version}`,
+    ...(row.model ? [`${row.manufacturer} ${row.model} · Android ${row.android_release} (API ${row.sdk})`] : []),
+    `عضویت: ${row.first_seen.slice(0, 10)} · آخرین حضور ثبت‌شده: ${row.last_seen.slice(0, 10)}`,
+  ].join('\n'));
   const navigation: Button[] = [];
   if (pageIndex > 0) navigation.push(b('⬅️ قبلی', `joins:${pageIndex - 1}`));
   if (rows.length === 10) navigation.push(b('بعدی ➡️', `joins:${pageIndex + 1}`));
