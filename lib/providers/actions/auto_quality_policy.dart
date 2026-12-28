@@ -74,8 +74,7 @@ class AutoQualityPolicy {
     _normalRate = 0;
     _lowRateRounds = 0;
     _kind = next;
-    _candidate = null;
-    _confirmations = 0;
+    resetCandidate();
     return true;
   }
 
@@ -104,8 +103,7 @@ class AutoQualityPolicy {
     _skipped.remove(node);
     _skipped[node] = now;
     if (_skipped.length > 32) _skipped.remove(_skipped.keys.first);
-    _candidate = null;
-    _confirmations = 0;
+    resetCandidate();
   }
 
   int penalty(String node, DateTime now) {
@@ -113,6 +111,12 @@ class AutoQualityPolicy {
     if (at == null) return 0;
     final age = now.difference(at).inMinutes;
     return age < 0 || age >= 15 ? 0 : (15 - age) * 100;
+  }
+
+  void resetCandidate() {
+    _candidate = null;
+    _confirmedAt = null;
+    _confirmations = 0;
   }
 
   bool prefer({
@@ -143,8 +147,7 @@ class AutoQualityPolicy {
         candidateDelay <= activeDelay * (degraded ? 0.85 : 0.75) &&
         candidateScore + penalty(node, now) + margin < activeScore;
     if (!better) {
-      _candidate = null;
-      _confirmations = 0;
+      resetCandidate();
       return false;
     }
     if (_candidate == node &&
@@ -163,8 +166,7 @@ class AutoQualityPolicy {
     _lastReply = _rateAt = null;
     _normalRate = 0;
     _lowRateRounds = 0;
-    _candidate = null;
-    _confirmations = 0;
+    resetCandidate();
   }
 
   void reset() {
@@ -176,8 +178,7 @@ class AutoQualityPolicy {
     _lastDownHeavy = null;
     _downHeavyRounds = 0;
     _skipped.clear();
-    _candidate = null;
-    _confirmations = 0;
+    resetCandidate();
   }
 
   bool _recent(DateTime? at, DateTime now, Duration duration) =>

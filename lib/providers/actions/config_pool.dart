@@ -129,20 +129,8 @@ class _ConfigProbeCache {
     );
   }
 
-  void clearFailureStreak(String url, String id) {
-    final key = _key(url, id);
-    final entry = _entries[key];
-    if (entry == null || entry.failures == 0) return;
-    _entries[key] = (
-      delay: entry.delay,
-      time: entry.time,
-      failures: 0,
-      mean: entry.mean,
-      deviation: entry.deviation,
-      successRate: entry.successRate,
-      samples: entry.samples,
-    );
-    _dirty = true;
+  void recordFailure(String url, String id, int delay) {
+    if (delay < 0) _put(_key(url, id), delay);
   }
 
   bool isDead(String url, String id) {
