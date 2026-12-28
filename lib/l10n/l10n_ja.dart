@@ -982,19 +982,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profilesSort => 'プロファイルの並べ替え';
 
   @override
+  String get configSwitchRoute => 'サーバーを切り替える';
+
+  @override
   String get start => '開始';
 
   @override
   String get autoSwitches => '切り替え';
-
-  @override
-  String get pauseAutoSwitching => '自動切り替えを一時停止';
-
-  @override
-  String get resumeAutoSwitching => '自動切り替えを再開';
-
-  @override
-  String get configSwitchRoute => 'サーバーを切り替える';
 
   @override
   String get runTime => '稼働時間';

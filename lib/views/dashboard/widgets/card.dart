@@ -580,6 +580,7 @@ class DashboardSwitchRow extends StatelessWidget {
     required this.radius,
     this.color,
     this.onTap,
+    this.onLongPress,
     this.showIcon = true,
   });
 
@@ -593,6 +594,7 @@ class DashboardSwitchRow extends StatelessWidget {
   final double radius;
   final Color? color;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final bool showIcon;
 
   static const _gap = 12.0;
@@ -627,69 +629,72 @@ class DashboardSwitchRow extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final colors = DashboardColors.of(context);
     final glyphSize = iconSize * 0.5;
-    return DashboardBlock(
-      radius: radius,
-      color: color,
-      padding: padding,
-      onTap: onTap,
-      semanticLabel: title,
-      child: Row(
-        spacing: _gap,
-        children: [
-          if (showIcon)
-            AnimatedSwitcher(
-              duration: context.motionDuration(commonDuration),
-              child: value
-                  ? ShapeBadge(
-                      key: const ValueKey(true),
-                      shape: MaterialShapes.cookie6Sided,
-                      color: colorScheme.primary,
-                      size: iconSize,
-                      child: GlyphIcon(
-                        glyph,
-                        size: glyphSize,
-                        color: colorScheme.onPrimary,
+    return GestureDetector(
+      onLongPress: onLongPress,
+      child: DashboardBlock(
+        radius: radius,
+        color: color,
+        padding: padding,
+        onTap: onTap,
+        semanticLabel: title,
+        child: Row(
+          spacing: _gap,
+          children: [
+            if (showIcon)
+              AnimatedSwitcher(
+                duration: context.motionDuration(commonDuration),
+                child: value
+                    ? ShapeBadge(
+                        key: const ValueKey(true),
+                        shape: MaterialShapes.cookie6Sided,
+                        color: colorScheme.primary,
+                        size: iconSize,
+                        child: GlyphIcon(
+                          glyph,
+                          size: glyphSize,
+                          color: colorScheme.onPrimary,
+                        ),
+                      )
+                    : ShapeBadge(
+                        key: const ValueKey(false),
+                        shape: MaterialShapes.circle,
+                        color: colors.card,
+                        size: iconSize,
+                        child: GlyphIcon(
+                          glyph,
+                          size: glyphSize,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    )
-                  : ShapeBadge(
-                      key: const ValueKey(false),
-                      shape: MaterialShapes.circle,
-                      color: colors.card,
-                      size: iconSize,
-                      child: GlyphIcon(
-                        glyph,
-                        size: glyphSize,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-            ),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashboardText.rowTitle(context),
-                ),
-                if (subtitle case final subtitle?)
+              ),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DashboardText.label(context),
+                    style: DashboardText.rowTitle(context),
                   ),
-              ],
+                  if (subtitle case final subtitle?)
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DashboardText.label(context),
+                    ),
+                ],
+              ),
             ),
-          ),
-          DashboardSwitch(
-            value: value,
-            onChanged: onChanged,
-            semanticLabel: title,
-          ),
-        ],
+            DashboardSwitch(
+              value: value,
+              onChanged: onChanged,
+              semanticLabel: title,
+            ),
+          ],
+        ),
       ),
     );
   }

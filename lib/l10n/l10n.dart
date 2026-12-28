@@ -2012,18 +2012,6 @@ abstract class AppLocalizations {
   /// **'Switches'**
   String get autoSwitches;
 
-  /// No description provided for @pauseAutoSwitching.
-  ///
-  /// In en, this message translates to:
-  /// **'Pause automatic switching'**
-  String get pauseAutoSwitching;
-
-  /// No description provided for @resumeAutoSwitching.
-  ///
-  /// In en, this message translates to:
-  /// **'Resume automatic switching'**
-  String get resumeAutoSwitching;
-
   /// No description provided for @configSwitchRoute.
   ///
   /// In en, this message translates to:

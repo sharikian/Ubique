@@ -12,8 +12,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get desktopServers => 'سرورها';
 
   @override
-  String get persianSuggestion =>
-      'منطقه زمانی شما فارسی را پیشنهاد می‌کند. مایلید از فارسی استفاده کنید؟';
+  String get persianSuggestion => 'منطقه زمانی شما فارسی را پیشنهاد می‌کند. مایلید از فارسی استفاده کنید؟';
 
   @override
   String get configs => 'کانفیگ‌ها';
@@ -993,6 +992,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get tight => 'تنگ';
 
   @override
+  String get configSwitchRoute => 'تعویض سرور';
+
+  @override
   String get standard => 'استاندارد';
 
   @override
@@ -1009,15 +1011,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get autoSwitches => 'تعویض مسیر';
-
-  @override
-  String get pauseAutoSwitching => 'توقف تعویض خودکار';
-
-  @override
-  String get resumeAutoSwitching => 'ادامه تعویض خودکار';
-
-  @override
-  String get configSwitchRoute => 'تعویض سرور';
 
   @override
   String get runTime => 'زمان اجرا';

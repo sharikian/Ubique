@@ -55,50 +55,74 @@ final poolHiddenProfilesProvider = Provider.autoDispose<Set<int>>((ref) {
 Future<void> showDefaultConfigRoute(
   BuildContext context,
   WidgetRef ref,
-  bool manual,
-) async {
+  bool manual, {
+  bool pickerOnly = false,
+}) async {
   final action = ref.read(profilesActionProvider.notifier);
   if (!manual) {
     await globalState.safeRun(() => action.setConfigMode(false));
     return;
   }
-  final pool = await action.readConfigPool();
-  if (!context.mounted) return;
-  final l10n = context.appLocalizations;
-  final url = configProbeUrlOf(ref.read(realTestUrlProvider()));
-  final delays =
-      ref.read(delayDataSourceProvider)[url] ?? const <String, int>{};
-  final chosen = ref.read(configSelectionProvider).node;
-  final healthy =
-      pool.nodes.where((node) => (delays[node.id] ?? 0) > 0).toList()
-        ..sort((a, b) => delays[a.id]!.compareTo(delays[b.id]!));
-  final nodes = healthy.isEmpty ? pool.nodes : healthy;
-  if (nodes.isEmpty) {
-    dialogs.showBanner(l10n.configNoWorking, level: BannerLevel.warning);
-    return;
+  if (!pickerOnly && ref.read(isStartProvider)) {
+    final pinned = await globalState.safeRun(action.pinActiveConfig);
+    if (!context.mounted || pinned != false) return;
   }
+  final l10n = context.appLocalizations;
+  final selection = ref.read(configSelectionProvider);
+  final chosen = selection.manual
+      ? selection.node
+      : ref.read(groupsProvider).getGroup(configPoolAutoGroup)?.realNow;
+  final routes = action.bestManualRoutes(onlyRanked: pickerOnly);
   final picked = await dialogs.showCommonDialog<String>(
     context: context,
-    child: _ChoiceDialog<String>(
-      title: l10n.manual,
-      single: true,
-      selection: {chosen},
-      items: [
-        for (final node in nodes)
-          (
-            node.id,
-            node.name,
-            delays[node.id] == null || delays[node.id]! < 1
-                ? ''
-                : '${delays[node.id]} ms',
-          ),
-      ],
+    child: FutureBuilder<List<({ConfigNode node, int delay})>>(
+      future: routes,
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return AlertDialog(
+            title: l10n.manual,
+            child: const Center(child: ActivityIndicator(size: 24)),
+          );
+        }
+        if (items == null || items.isEmpty) {
+          return AlertDialog(
+            title: l10n.manual,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.cancel),
+              ),
+            ],
+            child: Text(l10n.configNoWorking),
+          );
+        }
+        return _ChoiceDialog<String>(
+          title: l10n.manual,
+          single: true,
+          selection: {if (chosen != null) chosen},
+          items: [
+            for (final item in items)
+              (
+                item.node.id,
+                item.node.name,
+                item.delay > 0 ? '${item.delay} ms' : '',
+              ),
+          ],
+        );
+      },
     ),
   );
   if (picked == null || !context.mounted) return;
   await globalState.safeRun(() async {
-    await action.setConfigMode(true, node: picked);
-    await action.selectConfigPool();
+    final selection = ref.read(configSelectionProvider);
+    if (!selection.manual || selection.node != picked) {
+      await action.setConfigMode(true, node: picked);
+    }
+    if (ref.read(currentProfileIdProvider) != selection.poolId ||
+        selection.poolId == null) {
+      await action.selectConfigPool();
+    }
   });
 }
 

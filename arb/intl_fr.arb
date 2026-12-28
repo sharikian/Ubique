@@ -316,8 +316,6 @@
   "profilesSort": "Trier les profils",
   "start": "Démarrer",
   "autoSwitches": "Bascules",
-  "pauseAutoSwitching": "Suspendre le changement automatique",
-  "resumeAutoSwitching": "Reprendre le changement automatique",
   "configSwitchRoute": "Changer de serveur",
   "runTime": "Durée d’exécution",
   "stop": "Arrêter",
