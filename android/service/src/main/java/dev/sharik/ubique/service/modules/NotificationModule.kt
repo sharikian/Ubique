@@ -2,6 +2,7 @@ package dev.sharik.ubique.service.modules
 
 import android.app.Notification.FOREGROUND_SERVICE_IMMEDIATE
 import android.app.Service
+import android.app.PendingIntent
 import android.app.Service.STOP_FOREGROUND_REMOVE
 import android.content.Intent
 import android.os.Build
@@ -129,8 +130,12 @@ internal class NotificationModule(
 
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
     private val switchIntent by lazy {
-        Intent().setComponent(Components.switchActionActivity)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).toPendingIntent
+        PendingIntent.getBroadcast(
+            service,
+            0,
+            Intent().setComponent(Components.switchActionReceiver),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     private fun update(params: ExtendedNotificationParams) {
