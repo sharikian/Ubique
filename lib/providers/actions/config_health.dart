@@ -208,6 +208,7 @@ extension ConfigHealthAction on ProfilesAction {
     String url,
     bool Function() current, {
     bool independent = false,
+    bool deferFailure = false,
   }) async {
     final cache = _ConfigProbeCache.instance;
     await cache.load();
@@ -216,19 +217,27 @@ extension ConfigHealthAction on ProfilesAction {
     final budget = configured <= 0 ? 5000 : configured.clamp(1, 30000);
     final timeout = independent ? budget.clamp(1, 4000) : budget;
     try {
-      final measured = await cache.measure(url, node, () async {
-        final params = TestDelayParams(
-          proxyName: node,
-          testUrl: url,
-          timeout: timeout,
-        );
-        final delay = await (independent
-            ? _core.proxyLatency(params)
-            : _core.testDelay(params));
-        return (delay: delay, country: null);
-      }, accept: current);
+      final measured = await cache.measure(
+        url,
+        node,
+        () async {
+          final params = TestDelayParams(
+            proxyName: node,
+            testUrl: url,
+            timeout: timeout,
+          );
+          final delay = await (independent
+              ? _core.proxyLatency(params)
+              : _core.testDelay(params));
+          return (delay: delay, country: null);
+        },
+        accept: current,
+        recordFailure: !deferFailure,
+      );
       if (!current()) return null;
-      if (url == _configProbeUrl && measured.delay.value != null) {
+      if (url == _configProbeUrl &&
+          measured.delay.value != null &&
+          (!deferFailure || measured.delay.value! > 0)) {
         _configRef
             .read(delayDataSourceProvider.notifier)
             .setDelay(measured.delay);
@@ -313,24 +322,8 @@ extension ConfigHealthAction on ProfilesAction {
     return null;
   }
 
-  Future<bool> _applyLiveAutoPick(
-    String node,
-    bool Function() current, {
-    bool verify = false,
-  }) async {
+  Future<bool> _applyLiveAutoPick(String node, bool Function() current) async {
     if (!current() || !_usesRunningAutoPool) return false;
-    if (verify) {
-      final timeout = _configRef.read(appSettingProvider).delayTestTimeout;
-      final measured = await _core.testDelay(
-        TestDelayParams(
-          proxyName: node,
-          testUrl: _configProbeUrl,
-          timeout: timeout,
-        ),
-      );
-      if ((measured.value ?? 0) <= 0 || !current() || !_usesRunningAutoPool)
-        return false;
-    }
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
     final profileId = _configRef.read(currentProfileIdProvider);
@@ -487,6 +480,7 @@ extension ConfigHealthAction on ProfilesAction {
         url,
         sameRoute,
         independent: true,
+        deferFailure: true,
       );
       if (!sameRoute()) return;
       final delay = measured?.value ?? 0;
@@ -507,7 +501,7 @@ extension ConfigHealthAction on ProfilesAction {
           now.difference(_lastHealthSignal!) < const Duration(seconds: 30);
       if (delay <= 0) {
         _slowHealthRounds = 0;
-        _reportHealth(node, delay);
+        _autoQuality.resetCandidate();
         final secondUrl = url.contains('cloudflare.com')
             ? 'https://www.gstatic.com/generate_204'
             : 'https://cp.cloudflare.com/generate_204';
@@ -521,7 +515,6 @@ extension ConfigHealthAction on ProfilesAction {
         next = const Duration(seconds: 20);
         if ((secondary?.value ?? 0) > 0) {
           control.routeMetric(RouteMetric.secondarySuccess);
-          cache.clearFailureStreak(url, node);
           _reportHealth(node, secondary!.value!);
           return;
         }
@@ -530,17 +523,29 @@ extension ConfigHealthAction on ProfilesAction {
             !_recoveringConfigAuto &&
             !_autoQuality.receiving(DateTime.now());
         if (!stalled()) {
-          cache.clearFailureStreak(url, node);
+          _reportHealth(node, delay, uncertain: true);
           return;
         }
+        void confirmFailure() {
+          if (measured == null || measured.value == null) return;
+          cache.recordFailure(url, node, delay);
+          _configRef.read(delayDataSourceProvider.notifier).setDelay(measured);
+          _reportHealth(node, delay);
+        }
+
         if (manual) {
           final reachable = await _internetReachable();
-          if (sameRoute()) _reportHealth(node, delay, uncertain: !reachable);
+          if (stalled() && reachable) {
+            confirmFailure();
+          } else if (sameRoute()) {
+            _reportHealth(node, delay, uncertain: true);
+          }
           return;
         }
         final backup = await _verifyLiveBackup(node, stalled, fast: true);
         if (!stalled()) return;
         if (backup != null) {
+          confirmFailure();
           if (await _applyLiveAutoPick(backup.name, stalled)) {
             control.routeMetric(RouteMetric.failover);
             _healthNode = backup.name;
@@ -548,6 +553,7 @@ extension ConfigHealthAction on ProfilesAction {
             next = const Duration(seconds: 25);
           }
         } else if (await _internetReachable() && stalled()) {
+          confirmFailure();
           await recoverConfigAuto(
             failingNode: node,
             requested: handover,
@@ -556,7 +562,6 @@ extension ConfigHealthAction on ProfilesAction {
             skipLive: true,
           );
         } else if (sameRoute()) {
-          cache.clearFailureStreak(url, node);
           _reportHealth(node, delay, uncertain: true);
         }
         return;
@@ -594,6 +599,7 @@ extension ConfigHealthAction on ProfilesAction {
       final backups = await _exploreAutoBackups(node, canImprove);
       if (!canImprove()) return;
       if (backups.isEmpty) {
+        _autoQuality.resetCandidate();
         if (_slowHealthRounds >= 3 && !_autoQuality.receiving(DateTime.now())) {
           await recoverConfigAuto(
             failingNode: node,
@@ -605,20 +611,36 @@ extension ConfigHealthAction on ProfilesAction {
         return;
       }
       final backup = backups.first;
-      if (_autoQuality.prefer(
-            now: DateTime.now(),
-            node: backup.name,
-            activeDelay: delay,
-            candidateDelay: backup.value!,
-            activeScore: cache.score(url, node),
-            candidateScore: cache.score(url, backup.name),
-            degraded: _slowHealthRounds >= 2,
-          ) &&
-          await _applyLiveAutoPick(backup.name, canImprove, verify: true)) {
+      bool better(int active, int candidate) => _autoQuality.prefer(
+        now: DateTime.now(),
+        node: backup.name,
+        activeDelay: active,
+        candidateDelay: candidate,
+        activeScore: cache.score(url, node),
+        candidateScore: cache.score(url, backup.name),
+        degraded: _slowHealthRounds >= 2,
+      );
+      if (!better(delay, backup.value!)) return;
+      final confirmed = await Future.wait([
+        for (final name in [node, backup.name])
+          _testLiveNode(
+            name,
+            url,
+            canImprove,
+            independent: true,
+            deferFailure: true,
+          ),
+      ]);
+      if (!canImprove()) return;
+      final activeDelay = confirmed.first?.value ?? 0;
+      final candidateDelay = confirmed.last?.value ?? 0;
+      if (activeDelay <= 0) next = const Duration(seconds: 2);
+      if (!better(activeDelay, candidateDelay)) return;
+      if (await _applyLiveAutoPick(backup.name, canImprove)) {
         control.routeMetric(RouteMetric.betterRoute);
         _healthNode = backup.name;
         _slowHealthRounds = 0;
-        _reportHealth(backup.name, backup.value!);
+        _reportHealth(backup.name, candidateDelay);
         next = _autoQuality.interval(DateTime.now());
       }
     } on Exception catch (error) {
