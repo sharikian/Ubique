@@ -257,6 +257,9 @@ func itemFrom(result *ProbeResult) ServiceCheckItem {
 	item := ServiceCheckItem{Delay: result.Delay, Chains: result.Chains}
 	switch result.Error {
 	case "":
+		if explicitRegionDenial(result) {
+			item.Status = serviceUnsupportedRegion
+		}
 	case probeErrorTimeout:
 		item.Status = serviceTimeout
 		item.Delay = 0
@@ -265,6 +268,18 @@ func itemFrom(result *ProbeResult) ServiceCheckItem {
 		item.Delay = 0
 	}
 	return item
+}
+
+func explicitRegionDenial(result *ProbeResult) bool {
+	if result.Body == "" || len(result.Body) > serviceSmallMaxBody {
+		return false
+	}
+	switch result.StatusCode {
+	case http.StatusOK, http.StatusBadRequest, http.StatusForbidden, http.StatusUnavailableForLegalReasons:
+		return bodyContains(result, "your region is not supported", "your region not supported",
+			"not available in your region", "not available in your country", "unsupported_country_region_territory")
+	}
+	return false
 }
 
 func statusFromCode(code int) string {

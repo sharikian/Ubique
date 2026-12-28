@@ -415,3 +415,23 @@ func TestTraceValue(t *testing.T) {
 		t.Errorf("colo = %q, want empty", got)
 	}
 }
+
+func TestServiceProbeRegionDenial(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		body string
+		want string
+	}{
+		{403, "Your region NOT supported", serviceUnsupportedRegion},
+		{400, `{"code":"unsupported_country_region_territory"}`, serviceUnsupportedRegion},
+		{200, "Not available in your country", serviceUnsupportedRegion},
+		{403, "Access denied", ""},
+		{429, "Too many requests", ""},
+		{503, "Not available in your country", ""},
+	} {
+		got := itemFrom(&ProbeResult{StatusCode: tc.code, Body: tc.body})
+		if got.Status != tc.want {
+			t.Errorf("code %d, body %q: got %q, want %q", tc.code, tc.body, got.Status, tc.want)
+		}
+	}
+}
