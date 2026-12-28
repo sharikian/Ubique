@@ -316,6 +316,8 @@
   "profilesSort": "Ordenar perfiles",
   "start": "Iniciar",
   "autoSwitches": "Cambios",
+  "pauseAutoSwitching": "Pausar cambio automático",
+  "resumeAutoSwitching": "Reanudar cambio automático",
   "configSwitchRoute": "Cambiar servidor",
   "runTime": "Tiempo de ejecución",
   "stop": "Detener",
