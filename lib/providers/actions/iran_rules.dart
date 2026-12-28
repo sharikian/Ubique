@@ -34,10 +34,15 @@ class IranRulesCache {
     if (_ips.available) _ips.id: _provider(_ips),
   };
 
-  List<String> get rules => [
+  static const directSuffixes = [
     'DOMAIN-SUFFIX,ir,DIRECT',
+    'DOMAIN-SUFFIX,xn--mgba3a4f16a,DIRECT',
+  ];
+
+  List<String> get rules => [
+    ...directSuffixes,
     if (_domains.available) 'RULE-SET,${_domains.id},DIRECT',
-    if (_ips.available) 'RULE-SET,${_ips.id},DIRECT,no-resolve',
+    if (_ips.available) 'RULE-SET,${_ips.id},DIRECT',
   ];
 
   File _file(_IranRuleSet set) => File(
