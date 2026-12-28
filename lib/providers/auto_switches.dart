@@ -23,6 +23,30 @@ final autoConfigPoolProvider = Provider<bool>((ref) {
       ref.watch(currentProfileIdProvider) == poolId;
 });
 
+final autoSwitchPausedProvider = NotifierProvider<AutoSwitchPaused, bool>(
+  AutoSwitchPaused.new,
+);
+
+class AutoSwitchPaused extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen(isStartProvider, (_, running) {
+      if (!running) state = false;
+    });
+    ref.listen(autoConfigPoolProvider, (_, automatic) {
+      if (!automatic) state = false;
+    });
+    return false;
+  }
+
+  void toggle() {
+    if (ref.read(autoSwitchTargetProvider) == null ||
+        ref.read(autoSwitchRequestProvider).busy)
+      return;
+    state = !state;
+  }
+}
+
 typedef AutoSwitchTarget = ({String node, int catalog, String members});
 
 final autoSwitchTargetProvider = Provider<AutoSwitchTarget?>((ref) {
@@ -55,7 +79,8 @@ final autoSwitchRequestProvider =
 
 final canRequestAutoSwitchProvider = Provider<bool>((ref) {
   final target = ref.watch(autoSwitchTargetProvider);
-  return target != null &&
+  return !ref.watch(autoSwitchPausedProvider) &&
+      target != null &&
       target != ref.watch(autoSwitchRequestProvider).unavailable;
 });
 
@@ -81,12 +106,17 @@ class AutoSwitchRequest
 
   Future<void> request() async {
     final target = ref.read(autoSwitchTargetProvider);
-    if (target == null || state.busy || target == state.unavailable) return;
+    if (ref.read(autoSwitchPausedProvider) ||
+        target == null ||
+        state.busy ||
+        target == state.unavailable)
+      return;
     final generation = ++_generation;
     state = (busy: true, unavailable: null);
     bool current() =>
         ref.mounted &&
         generation == _generation &&
+        !ref.read(autoSwitchPausedProvider) &&
         ref.read(autoSwitchTargetProvider) == target;
     bool? recovered;
     try {
