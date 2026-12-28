@@ -80,13 +80,20 @@ class App extends AppIconSource {
     return _instance!;
   }
 
-  Future<({int sdkInt, bool isTelevision})> getDeviceInfo() async {
+  Future<({int sdkInt, bool isTelevision, Map<String, Object?> device})>
+  getDeviceInfo() async {
     final info = await methodChannel.invokeMapMethod<String, Object?>(
       'getDeviceInfo',
     );
     return (
       sdkInt: info!['sdkInt'] as int,
       isTelevision: info['isTelevision'] as bool,
+      device: {
+        'sdk': info['sdkInt'],
+        'manufacturer': info['manufacturer'],
+        'model': info['model'],
+        'release': info['release'],
+      },
     );
   }
 

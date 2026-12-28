@@ -45,6 +45,7 @@ void main() {
         unawaited(
           control.start(
             globalState.packageInfo.version,
+            androidDevice: system.androidDevice,
             findProxy: (uri) =>
                 FlClashHttpOverrides.findProxyFor(container, uri),
           ),

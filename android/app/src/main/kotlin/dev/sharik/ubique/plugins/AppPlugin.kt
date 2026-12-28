@@ -218,6 +218,9 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 result.success(
                     mapOf(
                         "sdkInt" to Build.VERSION.SDK_INT,
+                        "manufacturer" to Build.MANUFACTURER,
+                        "model" to Build.MODEL,
+                        "release" to Build.VERSION.RELEASE,
                         "isTelevision" to isTelevision,
                     )
                 )
