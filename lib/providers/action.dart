@@ -22,6 +22,7 @@ import 'package:ubique/providers/actions/system_exit.dart';
 import 'package:ubique/providers/actions/iran_rules.dart';
 import 'package:ubique/providers/actions/auto_quality_policy.dart';
 import 'package:ubique/providers/mitm.dart';
+import 'package:ubique/providers/auto_switches.dart' show autoSwitchPausedProvider;
 import 'package:ubique/providers/config_pool.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/state.dart';

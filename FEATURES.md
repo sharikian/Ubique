@@ -4,6 +4,10 @@ This document records requested behavior, including historical goals. It is a ba
 
 ## Current requests
 
+- While connected in Auto, let the user pause switching and stay on the current server until resumed or disconnected. Handle Android notification switches in the background without opening an activity.
+- Confirm improvements with a fresh comparison of both routes and keep inconclusive network failures out of active server scoring.
+- In the private diagnostics build, include Android manufacturer, model, OS release and API level with enabled statistics. Show them in the admin installation list. Exclude personal device names, hardware identifiers and serials.
+
 - In the requested private diagnostics build, summarize route health and switch decisions per half hour. Upload completed Tehran days with consent, cap daily diagnostic traffic below 2 MB, and expire reports after seven days. Exclude destinations, IPs, credentials and configuration contents.
 
 - Restore dashboard customization from a top-level settings control: users can add, remove, and arrange available cards. Preserve the desktop layout and menus users liked, and balance automatic behavior with meaningful customization.

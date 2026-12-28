@@ -769,6 +769,7 @@ extension ConfigPoolAction on ProfilesAction {
     final runEpoch = _autoRunEpoch;
     bool current() =>
         _usesRunningAutoPool &&
+        !_configRef.read(autoSwitchPausedProvider) &&
         _configNetworkEpoch == epoch &&
         _autoRunEpoch == runEpoch &&
         stillCurrent?.call() != false;

@@ -86,6 +86,15 @@ class ProfilesAction extends _$ProfilesAction {
           .reset(offline: !_configNetworkOnline);
       queueAutoHealth();
     });
+    ref.listen(autoSwitchPausedProvider, (_, paused) {
+      _autoRunEpoch++;
+      _slowHealthRounds = 0;
+      _autoQuality.resetCandidate();
+      _lastHealthSignal = null;
+      queueAutoHealth(
+        after: paused ? const Duration(seconds: 30) : Duration.zero,
+      );
+    });
     ref.listen(suspendProvider, (_, _) => queueAutoHealth());
     ref.listen(
       patchClashConfigProvider.select((state) => state.mode),
