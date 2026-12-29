@@ -1,5 +1,5 @@
 import {
-  allowedProviders, consumedFeatureFlags, placementNames, record,
+  allowedProviders, consumedFeatureFlags, placementNames, record, str,
 } from './manifest.ts';
 import type { Announcement, Campaign, Draft, ManagedSubscription, PlacementName, Provider } from './manifest.ts';
 import type { D1Statement } from './database.ts';
@@ -7,7 +7,7 @@ import {
   controlState, restoreRevision, revisionList, updateManifest,
 } from './database.ts';
 import { adStats, crashItem, crashList, feedbackItem, feedbackList, feedbackUnread, newCrashCount, setCrashRead,
-  setFeedbackRead, deleteFeedback, userStats, installationList, growthSeries, noticeReach } from './metrics.ts';
+  setFeedbackRead, deleteFeedback, userStats, installationList, growthSeries, noticeReach, routeStats } from './metrics.ts';
 import type { ChartKind, Period } from './metrics.ts';
 import { github, telegram, TelegramApiError } from './worker.ts';
 import type { Env } from './worker.ts';
@@ -600,6 +600,10 @@ async function route(env: Env, admin: number, chat: number, messageId: number, a
     await showGrowth(env, admin, chat, messageId, days as 7 | 30, kind);
     return null;
   }
+  if (action.startsWith('routes:')) {
+    const [, days, offset] = action.split(':');
+    return routeReportPage(env, days === '1' ? 1 : 7, readOffset(offset));
+  }
   if (action === 'stats' || action.startsWith('stats:')) {
     const [, period = 'today', rawPage = '0'] = action.split(':');
     const versionPage = Number(rawPage);
@@ -1084,6 +1088,48 @@ async function flagsPage(env: Env): Promise<Menu> {
     consumedFeatureFlags.map(flag => [b(`${manifest.featureFlags[flag] !== false ? '🟢' : '🔴'} ${flag}`, `settings:toggle:flag-${flag}`)]), 'settings');
 }
 
+async function routeReportPage(env: Env, days: 1 | 7, offset: number): Promise<Menu> {
+  const {data: d, more} = await routeStats(env, days, offset);
+  const lines = ['🩺 بررسی لاگ اتصال', days === 1 ? 'دیروز به وقت تهران' : '۷ روز کامل گذشته به وقت تهران'];
+  if (!d) {
+    lines.push('هنوز گزارشی در این بازه نرسیده. گزارش هر روز در اولین همگام‌سازی پس از نیمه‌شب ارسال می‌شود.');
+  } else {
+    lines.push(`${d.platform} · v${d.version} · ${formatNumber(d.reports)} گزارش روزانه`, '');
+    const rate = (name: string, ok: number, failed: number) => {
+      const total = ok + failed;
+      if (!total) return;
+      const warn = total >= 10 && failed / total >= 0.2;
+      lines.push(`${warn ? '⚠️ ' : ''}${name}  ${(100 * ok / total).toFixed(1)}%  (${formatNumber(ok)} از ${formatNumber(total)})`);
+    };
+    rate('شروع خودکار', d.autoConnected, d.autoFailed);
+    rate('شروع دستی', d.manualConnected, d.manualFailed);
+    rate('تعویض خودکار زنده', d.liveSwitched, d.liveSwitchFailed);
+    rate('تعویض درخواستی', d.requestedSwitched, d.requestedSwitchFailed);
+    rate('پاسخ پینگ اصلی', d.replies, d.failures);
+    if (d.replies) lines.push(`پینگ میانگین ${formatNumber(d.totalDelayMs / d.replies)} و بیشینه ${formatNumber(d.maxDelayMs)} میلی‌ثانیه`);
+    const count = (name: string, n: number) => { if (n) lines.push(`${name}  ${formatNumber(n)}`); };
+    if (d.autoFailed + d.manualFailed) lines.push('', 'علت‌های شروع ناموفق');
+    count('اینترنت تأیید نشد', d.internetUnconfirmed);
+    count('کانفیگ سالم پیدا نشد', d.noCandidate);
+    count('خطای آماده‌سازی پروفایل', d.profileFailure);
+    count('خطای اجرای هسته', d.coreFailure);
+    lines.push('');
+    count('پاسخ مقصد دوم پس از خطا', d.secondarySuccess);
+    count('نشانه‌های افت دانلود', d.downloadDrop);
+    count('بازیابی با سرور جایگزین', d.failover);
+    count('تعویض برای مسیر بهتر', d.betterRoute);
+    count('تغییر شبکه', d.networkChanges);
+    if (lines.some(line => line.startsWith('⚠️'))) lines.push('⚠️ حداقل ۲۰٪ خطا در ۱۰ تلاش یا بیشتر');
+  }
+  const nav: Button[] = [];
+  if (offset > 0) nav.push(b('قبلی', `routes:${days}:${offset - 1}`));
+  if (more) nav.push(b('بعدی', `routes:${days}:${offset + 1}`));
+  return page(lines.join('\n').trim(), [
+    [b('دیروز', 'routes:1:0'), b('۷ روز', 'routes:7:0'), b('🔄', `routes:${days}:${offset}`)],
+    ...(nav.length ? [nav] : []),
+  ], 'stats:today');
+}
+
 async function statsPage(env: Env, period: Period, versionPage = 0): Promise<Menu> {
   if (!['today', '7d', '30d'].includes(period)) throw new Error('Invalid analytics period');
   const data = await userStats(env, period, versionPage);
@@ -1114,7 +1160,7 @@ async function statsPage(env: Env, period: Period, versionPage = 0): Promise<Men
     [b(period === 'today' ? '✓ امروز' : 'امروز', 'stats:today'), b(period === '7d' ? '✓ ۷ روز' : '۷ روز', 'stats:7d'), b(period === '30d' ? '✓ ۳۰ روز' : '۳۰ روز', 'stats:30d')],
     ...(versionPage > 0 || data.moreVersions ? [[...(versionPage > 0 ? [b('نسخه‌های قبلی', `stats:${period}:${versionPage - 1}`)] : []), ...(data.moreVersions && versionPage < 10000 ? [b('نسخه‌های بعدی', `stats:${period}:${versionPage + 1}`)] : [])]] : []),
     [b('📋 فهرست نصب‌ها', 'joins:0'), b('🔄 بروزرسانی', `stats:${period}`)],
-    [b('📈 نمودارها', 'growth:total:30')],
+    [b('📈 نمودارها', 'growth:total:30'), b('🩺 بررسی لاگ اتصال', 'routes:7:0')],
   ], 'home');
 }
 

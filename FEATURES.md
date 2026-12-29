@@ -4,6 +4,8 @@ This document records requested behavior, including historical goals. It is a ba
 
 ## Current requests
 
+- In the private diagnostics draft, count completed manual and Auto starts, classify failures and measure ping and switch outcomes. Reuse the daily upload and show deduplicated rates and sample sizes by platform and version in Telegram for yesterday or seven complete Tehran days.
+
 - Keep Auto stable during recognized sign-in, payment and AI sessions. Defer latency-only switches for 90 seconds after activity while preserving manual switches and verified outage recovery. Detect explicit region denials in service probes without inspecting user traffic.
 - In the generated rules profile, send Iranian domains and resolved Iranian IP ranges directly, including the internationalized Iranian suffix. Keep the cached providers up to date across startup.
 
