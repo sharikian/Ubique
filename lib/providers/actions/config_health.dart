@@ -331,7 +331,32 @@ extension ConfigHealthAction on ProfilesAction {
     return null;
   }
 
-  Future<bool> _applyLiveAutoPick(String node, bool Function() current) async {
+  Future<bool> _applyLiveAutoPick(
+    String node,
+    bool Function() current, {
+    bool requested = false,
+  }) async {
+    if (!current() || !_usesRunningAutoPool) return false;
+    final network = _configNetworkEpoch;
+    final run = _autoRunEpoch;
+    var switched = false;
+    try {
+      switched = await _changeLiveRoute(node, current);
+      return switched;
+    } finally {
+      if (!requested &&
+          network == _configNetworkEpoch &&
+          run == _autoRunEpoch &&
+          _usesRunningAutoPool &&
+          (switched || current())) {
+        control.routeMetric(
+          switched ? RouteMetric.liveSwitched : RouteMetric.liveSwitchFailed,
+        );
+      }
+    }
+  }
+
+  Future<bool> _changeLiveRoute(String node, bool Function() current) async {
     if (!current() || !_usesRunningAutoPool) return false;
     final epoch = _configNetworkEpoch;
     final runEpoch = _autoRunEpoch;
@@ -432,13 +457,20 @@ extension ConfigHealthAction on ProfilesAction {
     return epoch == _configNetworkEpoch && _configNetworkOnline && success;
   }
 
-  Future<String> configFailureMessage() async {
+  Future<String> configFailureMessage() async =>
+      (await configFailure()).message;
+
+  Future<({String message, RouteMetric cause})> configFailure() async {
     final strings = currentAppLocalizations;
-    if (!_configNetworkOnline) return strings.noNetwork;
-    if (await _internetReachable()) return strings.configNoWorking;
-    return _configNetworkOnline
-        ? '${strings.internet} · ${strings.networkTimeoutError.trim()}'
-        : strings.noNetwork;
+    if (_configNetworkOnline && await _internetReachable()) {
+      return (message: strings.configNoWorking, cause: RouteMetric.noCandidate);
+    }
+    return (
+      message: _configNetworkOnline
+          ? '${strings.internet} · ${strings.networkTimeoutError.trim()}'
+          : strings.noNetwork,
+      cause: RouteMetric.internetUnconfirmed,
+    );
   }
 
   Future<void> _runAutoHealth() async {

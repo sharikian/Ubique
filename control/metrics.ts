@@ -198,27 +198,70 @@ function sanitizedCrash(event: Record<string, unknown>) {
 const routeFields = [
   'probes', 'replies', 'totalDelayMs', 'maxDelayMs', 'realtime', 'failures', 'secondarySuccess', 'slow',
   'downloadDrop', 'protectedRounds', 'betterRoute', 'failover', 'userSkip', 'routeErrors', 'unreachable', 'networkChanges',
-];
+  'autoConnected', 'autoFailed', 'manualConnected', 'manualFailed', 'noCandidate', 'internetUnconfirmed',
+  'profileFailure', 'coreFailure', 'liveSwitched', 'liveSwitchFailed', 'requestedSwitched', 'requestedSwitchFailed',
+] as const;
+
+type RouteCounts = Record<typeof routeFields[number], number>;
+
+function unpackRoute(row: unknown, compact: boolean) {
+  if (!Array.isArray(row) || !row.length || row.some(n => !Number.isSafeInteger(n) || n < 0) || row[0] >= 48)
+    return null;
+  if (!compact) {
+    if (row.length !== 17 || row.some(n => n > 99999999)) return null;
+    return [...row.slice(1), ...Array(routeFields.length - 16).fill(0)];
+  }
+  const mask = row[1];
+  if (!mask || mask >= 2 ** routeFields.length) return null;
+  const counts: number[] = [];
+  let pos = 2;
+  for (let index = 0; index < routeFields.length; index++) {
+    if (!(mask & (1 << index))) {
+      counts.push(0);
+      continue;
+    }
+    const value = row[pos++];
+    if (!value || value > (index < 16 ? 99999999 : 65535)) return null;
+    counts.push(value);
+  }
+  return pos === row.length ? counts : null;
+}
 
 async function storeRouteDay(env: Env, raw: unknown, installId: string, platform: string, version: string) {
-  const {day, rows} = record(raw);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return response(400);
+  const {day, rows, v = 1} = record(raw);
   const today = localDay();
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= today ||
+  if ((v !== 1 && v !== 2) || typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= today ||
       day < previousDay(today, 7) || previousDay(day, 0) !== day ||
       !Array.isArray(rows) || !rows.length || rows.length > 48) return response(400);
   const slots = new Set<number>();
+  const totals = Object.fromEntries(routeFields.map(field => [field, 0])) as RouteCounts;
   for (const row of rows) {
-    if (!Array.isArray(row) || row.length !== routeFields.length + 1 ||
-        row.some(n => !Number.isSafeInteger(n) || n < 0 || n > 99999999) ||
-        row[0] >= 48 || slots.has(row[0])) return response(400);
+    const values = unpackRoute(row, v === 2);
+    if (!values || slots.has(row[0])) return response(400);
     slots.add(row[0]);
+    routeFields.forEach((field, i) => {
+      totals[field] = field === 'maxDelayMs' ? Math.max(totals[field], values[i]) : totals[field] + values[i];
+    });
   }
-  const registered = await env.DB.prepare('SELECT 1 FROM installations WHERE install_id=?').bind(installId).first();
-  if (!registered) return response(409);
   const key = await digest('route-v1:' + day + ':' + installId);
-  const report = {day, platform, version, fields: ['tehranHalfHour', ...routeFields], rows};
-  await env.UBIQUE_KV.put('routes:v1:' + day + ':' + key, JSON.stringify(report), { expirationTtl: 7 * 86400 });
-  return response(204);
+  const saved = await env.DB.prepare(`INSERT INTO route_reports (local_day, report_key, platform, version, totals, slots)
+    SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM installations WHERE install_id = ?)
+    ON CONFLICT(local_day, report_key) DO UPDATE SET totals=excluded.totals, slots=excluded.slots`)
+    .bind(day, key, platform, version, JSON.stringify(totals), JSON.stringify({v, rows}), installId).run();
+  return response(saved.meta.changes ? 204 : 409);
+}
+
+export async function routeStats(env: Env, days: 1 | 7, offset: number) {
+  const today = localDay();
+  const sums = routeFields.map(field =>
+    `${field === 'maxDelayMs' ? 'MAX' : 'SUM'}(json_extract(totals, '$.${field}')) AS ${field}`).join(', ');
+  const result = await env.DB.prepare(`SELECT version, platform, COUNT(*) AS reports, ${sums}
+    FROM route_reports WHERE local_day BETWEEN ? AND ?
+    GROUP BY version, platform ORDER BY MAX(local_day) DESC, reports DESC, version DESC, platform
+    LIMIT 2 OFFSET ?`).bind(previousDay(today, days), previousDay(today, 1), offset)
+    .all<RouteCounts & { version: string; platform: string; reports: number }>();
+  return {data: result.results[0], more: result.results.length > 1};
 }
 
 export async function metrics(request: Request, env: Env, feedback: boolean, registration = false) {
@@ -516,6 +559,7 @@ export async function pruneData(env: Env) {
   const cutoff = Date.now() - 30 * 86400_000;
   return env.DB.batch([
     env.DB.prepare('DELETE FROM event_batches WHERE received_at < ?').bind(cutoff),
+    env.DB.prepare('DELETE FROM route_reports WHERE local_day < ?').bind(previousDay(localDay(), 7)),
     env.DB.prepare('DELETE FROM vpn_sessions WHERE local_day < ?').bind(previousDay(localDay(), 89)),
     env.DB.prepare('DELETE FROM notice_views WHERE seen_at < ? AND notice_id NOT IN (SELECT id FROM announcements)')
       .bind(new Date(Date.now() - 90 * 86400_000).toISOString()),

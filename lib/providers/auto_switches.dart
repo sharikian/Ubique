@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ubique/common/control_plane.dart';
+import 'package:ubique/common/route_report.dart';
 import 'package:ubique/enum/enum.dart';
 import 'package:ubique/models/models.dart';
 import 'package:ubique/state.dart';
@@ -101,6 +103,13 @@ class AutoSwitchRequest
       );
     } finally {
       if (ref.mounted && generation == _generation) {
+        if (recovered != null) {
+          control.routeMetric(
+            recovered
+                ? RouteMetric.requestedSwitched
+                : RouteMetric.requestedSwitchFailed,
+          );
+        }
         state = (
           busy: false,
           unavailable: recovered == false && current() ? target : null,

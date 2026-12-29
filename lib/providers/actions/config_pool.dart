@@ -795,7 +795,11 @@ extension ConfigPoolAction on ProfilesAction {
         );
         if (backup != null &&
             current() &&
-            await _applyLiveAutoPick(backup.name, current))
+            await _applyLiveAutoPick(
+              backup.name,
+              current,
+              requested: requested && failingNode != null,
+            ))
           return true;
         if (!current()) return null;
       }

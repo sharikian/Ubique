@@ -17,6 +17,18 @@ enum RouteMetric {
   routeErrors,
   unreachable,
   networkChanges,
+  autoConnected,
+  autoFailed,
+  manualConnected,
+  manualFailed,
+  noCandidate,
+  internetUnconfirmed,
+  profileFailure,
+  coreFailure,
+  liveSwitched,
+  liveSwitchFailed,
+  requestedSwitched,
+  requestedSwitchFailed,
 }
 
 class DailyRouteReport {
@@ -38,21 +50,36 @@ class DailyRouteReport {
     final index = metric.index;
     if (metric == RouteMetric.maxDelayMs && value < row[index]) return;
     if (metric != RouteMetric.maxDelayMs) value += row[index];
-    row[index] = value.clamp(0, 99999999);
+    row[index] = value.clamp(0, index < 16 ? 99999999 : 65535);
     if (_days.length > 8) _days.remove(_days.keys.first);
   }
 
-  Map<String, Object> _payload(String day) => {
+  List<int> _compact(int slot, List<int> values) {
+    final row = [slot, 0];
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] == 0) continue;
+      row[1] |= 1 << i;
+      row.add(values[i]);
+    }
+    return row;
+  }
+
+  Map<String, Object> _payload(String day, {bool compact = false}) => {
+    if (compact) 'v': 2,
     'day': day,
     'rows': [
-      for (final entry in _days[day]!.entries) [entry.key, ...entry.value],
+      for (final entry in _days[day]!.entries)
+        compact
+            ? _compact(entry.key, entry.value)
+            : [entry.key, ...entry.value],
     ],
   };
 
-  String serialize() => jsonEncode(_days.keys.map(_payload).toList());
+  String serialize() =>
+      jsonEncode([for (final day in _days.keys) _payload(day)]);
 
   void restore(String? raw) {
-    if (raw == null || raw.length > 88000) return;
+    if (raw == null || raw.length > 96000) return;
     try {
       final entries = jsonDecode(raw) as List;
       for (final item in entries.take(8)) {
@@ -62,10 +89,14 @@ class DailyRouteReport {
         final slots = <int, List<int>>{};
         for (final data in rows) {
           final row = List<int>.from(data as List);
+          if (row.length == 17) {
+            row.addAll(List.filled(RouteMetric.values.length - 16, 0));
+          }
           if (row.length != RouteMetric.values.length + 1 ||
               row.first < 0 ||
               row.first >= 48 ||
-              row.any((n) => n < 0 || n > 99999999))
+              row.any((n) => n < 0 || n > 99999999) ||
+              row.skip(17).any((n) => n > 65535))
             continue;
           slots[row.first] = row.sublist(1);
         }
@@ -83,7 +114,7 @@ class DailyRouteReport {
       (day, _) => day.compareTo(oldest) < 0 || day.compareTo(today) > 0,
     );
     for (final day in _days.keys) {
-      if (day != today) return _payload(day);
+      if (day != today) return _payload(day, compact: true);
     }
     return null;
   }

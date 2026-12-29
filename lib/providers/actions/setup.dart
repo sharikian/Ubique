@@ -436,6 +436,8 @@ class SetupAction extends _$SetupAction {
     ref.read(configConnectingProvider.notifier).active = true;
     _setLocalRunning(false);
     final profiles = ref.read(profilesActionProvider.notifier);
+    final manual = ref.read(configSelectionProvider).manual;
+    var failure = RouteMetric.profileFailure;
     String? reason;
     final ready = await globalState.safeRun(() async {
       final built = await profiles.buildConfigPool(
@@ -444,17 +446,24 @@ class SetupAction extends _$SetupAction {
       );
       if (!_isCurrent(request)) return false;
       if (!built) {
-        reason = await profiles.configFailureMessage();
+        final problem = await profiles.configFailure();
+        failure = problem.cause;
+        reason = problem.message;
         return false;
       }
       if (!await applyProfile(force: true) || !_isCurrent(request))
         return false;
+      failure = RouteMetric.coreFailure;
       await _startCoreRunning(request);
       return _isCurrent(request);
     });
     if (!_isCurrent(request)) return false;
     ref.read(configConnectingProvider.notifier).active = false;
     if (ready != true) {
+      control.routeMetric(
+        manual ? RouteMetric.manualFailed : RouteMetric.autoFailed,
+      );
+      control.routeMetric(failure);
       await setRunning(false);
       if (ready == false) {
         dialogs.showBanner(
@@ -465,6 +474,9 @@ class SetupAction extends _$SetupAction {
       return false;
     }
     _setLocalRunning(true);
+    control.routeMetric(
+      manual ? RouteMetric.manualConnected : RouteMetric.autoConnected,
+    );
     return true;
   }
 
