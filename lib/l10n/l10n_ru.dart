@@ -12,7 +12,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get desktopServers => 'Серверы';
 
   @override
-  String get persianSuggestion => 'Ваш часовой пояс указывает на персидский язык. Использовать его?';
+  String get persianSuggestion =>
+      'Ваш часовой пояс указывает на персидский язык. Использовать его?';
 
   @override
   String get configs => 'Конфигурации';
@@ -878,6 +879,17 @@ class AppLocalizationsRu extends AppLocalizations {
   String get testUrl => 'URL для теста';
 
   @override
+  String get startManagedPrompt =>
+      'У вас нет конфигураций. Использовать наши подписки?';
+
+  @override
+  String get continueAction => 'Продолжить';
+
+  @override
+  String get noConfigsAvailable =>
+      'Нет доступных конфигураций. Добавьте конфигурацию в разделе «Конфигурации» и повторите попытку.';
+
+  @override
   String get connectManagedConfigs => 'Подключить конфигурации';
 
   @override
@@ -990,9 +1002,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'В буфере обмена нет допустимых имён пакетов';
 
   @override
-  String get configSwitchRoute => 'Сменить сервер';
-
-  @override
   String get clipboardExport => 'Экспорт в буфер обмена';
 
   @override
@@ -1018,6 +1027,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get autoSwitches => 'Переключения';
+
+  @override
+  String get configSwitchRoute => 'Сменить сервер';
 
   @override
   String get runTime => 'Время работы';

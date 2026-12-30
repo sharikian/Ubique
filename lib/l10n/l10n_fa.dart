@@ -12,7 +12,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get desktopServers => 'سرورها';
 
   @override
-  String get persianSuggestion => 'منطقه زمانی شما فارسی را پیشنهاد می‌کند. مایلید از فارسی استفاده کنید؟';
+  String get persianSuggestion =>
+      'منطقه زمانی شما فارسی را پیشنهاد می‌کند. مایلید از فارسی استفاده کنید؟';
 
   @override
   String get configs => 'کانفیگ‌ها';
@@ -872,6 +873,17 @@ class AppLocalizationsFa extends AppLocalizations {
   String get testUrl => 'نشانی آزمون';
 
   @override
+  String get startManagedPrompt =>
+      'کانفیگی ندارید. می‌خواهید از اشتراک‌های ما استفاده کنید؟';
+
+  @override
+  String get continueAction => 'ادامه';
+
+  @override
+  String get noConfigsAvailable =>
+      'کانفیگی در دسترس نیست. از بخش کانفیگ‌ها یکی اضافه کنید و دوباره تلاش کنید.';
+
+  @override
   String get connectManagedConfigs => 'اتصال به کانفیگ‌ها';
 
   @override
@@ -992,9 +1004,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get tight => 'تنگ';
 
   @override
-  String get configSwitchRoute => 'تعویض سرور';
-
-  @override
   String get standard => 'استاندارد';
 
   @override
@@ -1011,6 +1020,9 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get autoSwitches => 'تعویض مسیر';
+
+  @override
+  String get configSwitchRoute => 'تعویض سرور';
 
   @override
   String get runTime => 'زمان اجرا';

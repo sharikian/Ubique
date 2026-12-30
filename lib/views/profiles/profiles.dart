@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'add.dart';
 import 'config_pool_view.dart';
 import 'config_refresh_view.dart';
+import 'connect_managed.dart';
 import 'edit.dart';
 import 'preview.dart';
 
@@ -106,18 +107,13 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
     if (_connectingManaged) return;
     final selected = await dialogs.showCommonDialog<Set<String>>(
       context: context,
-      child: _ConnectManagedDialog(sources: sources),
+      child: ConnectManagedDialog(sources: sources),
     );
     if (selected == null || selected.isEmpty || !mounted) return;
     setState(() => _connectingManaged = true);
     final action = ref.read(profilesActionProvider.notifier);
     try {
-      for (final source in control.availableManagedSubscriptions) {
-        if (!control.managedConsent) break;
-        if (selected.contains(source.id)) {
-          await globalState.safeRun(() => action.activateManagedSource(source));
-        }
-      }
+      await importManagedSelection(action, selected);
       await globalState.safeRun(action.refreshActiveConfigPool);
     } finally {
       if (mounted) setState(() => _connectingManaged = false);
@@ -490,73 +486,6 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
         );
         return grid;
       },
-    );
-  }
-}
-
-class _ConnectManagedDialog extends StatefulWidget {
-  const _ConnectManagedDialog({required this.sources});
-
-  final List<ManagedSubscription> sources;
-
-  @override
-  State<_ConnectManagedDialog> createState() => _ConnectManagedDialogState();
-}
-
-class _ConnectManagedDialogState extends State<_ConnectManagedDialog> {
-  late final _selected = widget.sources.map((source) => source.id).toSet();
-
-  void _toggle(String id) {
-    setState(() {
-      if (!_selected.add(id)) _selected.remove(id);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.appLocalizations;
-    return AlertDialog(
-      title: l10n.connectManagedConfigs,
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        TextButton(
-          onPressed: _selected.isEmpty
-              ? null
-              : () => Navigator.of(context).pop(_selected.toSet()),
-          child: Text(l10n.add),
-        ),
-      ],
-      child: SizedBox(
-        width: 380,
-        height: math.min(300.0, widget.sources.length * 64.0),
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: widget.sources.length,
-          itemBuilder: (_, index) {
-            final source = widget.sources[index];
-            return DecorationListItem(
-              onPressed: () => _toggle(source.id),
-              title: Text(
-                source.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                source.url.host,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Checkbox(
-                value: _selected.contains(source.id),
-                onChanged: (_) => _toggle(source.id),
-              ),
-            );
-          },
-        ),
-      ),
     );
   }
 }

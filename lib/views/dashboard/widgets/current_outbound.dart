@@ -16,11 +16,13 @@ import 'package:ubique/providers/outbound_ip.dart';
 import 'package:ubique/providers/providers.dart';
 import 'package:ubique/providers/route_state.dart';
 import 'package:ubique/providers/routed_probe.dart';
+import 'package:ubique/state.dart';
 import 'package:ubique/ui/icons/icons.dart';
 import 'package:ubique/views/access.dart';
 import 'package:ubique/views/dashboard/layout.dart';
 import 'package:ubique/views/dashboard/style.dart';
 import 'package:ubique/views/profiles/config_pool_view.dart';
+import 'package:ubique/views/profiles/connect_managed.dart';
 import 'package:ubique/widgets/lan_endpoint.dart';
 import 'package:ubique/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -231,9 +233,6 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
 
   Widget _buildCard(BuildContext context, _DashboardOutboundCache cache) {
     final density = DashboardDensityScope.of(context);
-    final hasProfile = ref.watch(
-      profilesProvider.select((state) => state.isNotEmpty),
-    );
     final isStart = ref.watch(isStartProvider);
     final connecting = ref.watch(configConnectingProvider);
     final suspended = isStart && ref.watch(suspendProvider);
@@ -382,7 +381,6 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
         _StartActions(
           slot: metrics.buttonSlot,
           size: metrics.buttonSize,
-          enabled: hasProfile,
           running: isStart,
           suspended: suspended,
           connecting: connecting,
@@ -1098,7 +1096,6 @@ class _StartActions extends ConsumerWidget {
   const _StartActions({
     required this.slot,
     required this.size,
-    required this.enabled,
     required this.running,
     required this.suspended,
     required this.connecting,
@@ -1106,7 +1103,6 @@ class _StartActions extends ConsumerWidget {
 
   final double slot;
   final double size;
-  final bool enabled;
   final bool running;
   final bool suspended;
   final bool connecting;
@@ -1174,7 +1170,6 @@ class _StartActions extends ConsumerWidget {
             bottom: 0,
             child: _StartToggle(
               size: size,
-              enabled: enabled,
               running: running,
               suspended: suspended,
               connecting: connecting,
@@ -1191,14 +1186,12 @@ class _StartActions extends ConsumerWidget {
 class _StartToggle extends ConsumerStatefulWidget {
   const _StartToggle({
     required this.size,
-    required this.enabled,
     required this.running,
     required this.suspended,
     required this.connecting,
   });
 
   final double size;
-  final bool enabled;
   final bool running;
   final bool suspended;
   final bool connecting;
@@ -1225,7 +1218,7 @@ class _StartToggleState extends ConsumerState<_StartToggle>
 
   /// The M3 state layer, painted inside the shape: the card's decoration
   /// covers the button, so ink on the card would never show.
-  double get _overlay => !widget.enabled
+  double get _overlay => _preparing
       ? 0
       : _focused
       ? 0.1
@@ -1248,7 +1241,26 @@ class _StartToggleState extends ConsumerState<_StartToggle>
     super.dispose();
   }
 
-  void _toggle() {
+  var _preparing = false;
+
+  Future<void> _toggle() async {
+    if (_preparing) return;
+    if (!ref.read(isStartProvider) && !ref.read(configConnectingProvider)) {
+      setState(() => _preparing = true);
+      try {
+        final ready = await globalState.safeRun(
+          () => prepareDashboardStart(context, ref),
+        );
+        if (!mounted ||
+            ready != true ||
+            ref.read(isStartProvider) ||
+            ref.read(configConnectingProvider)) {
+          return;
+        }
+      } finally {
+        if (mounted) setState(() => _preparing = false);
+      }
+    }
     ref.read(commonActionProvider.notifier).toggleRunning();
   }
 
@@ -1258,7 +1270,7 @@ class _StartToggleState extends ConsumerState<_StartToggle>
     final appLocalizations = context.appLocalizations;
     final glass = LiquidGlassScope.of(context);
     final size = widget.size;
-    final enabled = widget.enabled;
+    final enabled = !_preparing;
     final fill = enabled
         ? colorScheme.primary
         : DashboardColors.of(context).tone2;
@@ -1321,7 +1333,9 @@ class _StartToggleState extends ConsumerState<_StartToggle>
               child: SizedBox.square(
                 dimension: size,
                 child: Center(
-                  child: widget.connecting
+                  child: _preparing
+                      ? ActivityIndicator(color: ink, size: size * 0.52)
+                      : widget.connecting
                       ? SizedBox.square(
                           dimension: size * 0.52,
                           child: Stack(

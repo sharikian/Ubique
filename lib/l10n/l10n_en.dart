@@ -12,7 +12,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopServers => 'Servers';
 
   @override
-  String get persianSuggestion => 'Your time zone suggests Persian. Would you like to use Persian?';
+  String get persianSuggestion =>
+      'Your time zone suggests Persian. Would you like to use Persian?';
 
   @override
   String get configs => 'Configs';
@@ -877,6 +878,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get testUrl => 'Test URL';
 
   @override
+  String get startManagedPrompt =>
+      'You don’t have any configs. Use our subscriptions?';
+
+  @override
+  String get continueAction => 'Continue';
+
+  @override
+  String get noConfigsAvailable =>
+      'No configs available. Add one in Configs and try again.';
+
+  @override
   String get connectManagedConfigs => 'Connect to configs';
 
   @override
@@ -992,9 +1004,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clipboardExport => 'Export to clipboard';
 
   @override
-  String get configSwitchRoute => 'Switch server';
-
-  @override
   String get layout => 'Layout';
 
   @override
@@ -1017,6 +1026,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoSwitches => 'Switches';
+
+  @override
+  String get configSwitchRoute => 'Switch server';
 
   @override
   String get runTime => 'Run time';

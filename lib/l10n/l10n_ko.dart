@@ -850,6 +850,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get testUrl => '테스트 URL';
 
   @override
+  String get startManagedPrompt => '구성이 없습니다. 제공되는 구독을 사용하시겠어요?';
+
+  @override
+  String get continueAction => '계속';
+
+  @override
+  String get noConfigsAvailable => '사용 가능한 구성이 없습니다. 구성 탭에서 추가한 후 다시 시도하세요.';
+
+  @override
   String get connectManagedConfigs => '구성에 연결';
 
   @override
@@ -982,13 +991,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get profilesSort => '프로필 정렬';
 
   @override
-  String get configSwitchRoute => '서버 전환';
-
-  @override
   String get start => '시작';
 
   @override
   String get autoSwitches => '전환 횟수';
+
+  @override
+  String get configSwitchRoute => '서버 전환';
 
   @override
   String get runTime => '실행 시간';
