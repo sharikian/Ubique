@@ -12,7 +12,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get desktopServers => 'Serveurs';
 
   @override
-  String get persianSuggestion => 'Votre fuseau horaire suggère le persan. Voulez-vous l’utiliser ?';
+  String get persianSuggestion =>
+      'Votre fuseau horaire suggère le persan. Voulez-vous l’utiliser ?';
 
   @override
   String get configs => 'Configurations';
@@ -888,6 +889,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get testUrl => 'URL de test';
 
   @override
+  String get startManagedPrompt =>
+      'Aucune configuration. Utiliser nos abonnements ?';
+
+  @override
+  String get continueAction => 'Continuer';
+
+  @override
+  String get noConfigsAvailable =>
+      'Aucune configuration disponible. Ajoutez-en une dans Configurations et réessayez.';
+
+  @override
   String get connectManagedConfigs => 'Se connecter aux configurations';
 
   @override
@@ -994,9 +1006,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get intelligentSelected => 'Sélection intelligente';
 
   @override
-  String get configSwitchRoute => 'Changer de serveur';
-
-  @override
   String get clipboardImport => 'Importer depuis le presse-papiers';
 
   @override
@@ -1029,6 +1038,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get autoSwitches => 'Bascules';
+
+  @override
+  String get configSwitchRoute => 'Changer de serveur';
 
   @override
   String get runTime => 'Durée d’exécution';

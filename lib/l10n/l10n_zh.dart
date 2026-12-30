@@ -846,6 +846,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get testUrl => '测速链接';
 
   @override
+  String get startManagedPrompt => '暂无配置。要使用我们的订阅吗？';
+
+  @override
+  String get continueAction => '继续';
+
+  @override
+  String get noConfigsAvailable => '暂无可用配置。请在配置页添加配置后重试。';
+
+  @override
   String get connectManagedConfigs => '连接到配置';
 
   @override
@@ -981,10 +990,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get start => '启动';
 
   @override
-  String get configSwitchRoute => '切换服务器';
+  String get autoSwitches => '切换次数';
 
   @override
-  String get autoSwitches => '切换次数';
+  String get configSwitchRoute => '切换服务器';
 
   @override
   String get runTime => '运行时长';

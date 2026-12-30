@@ -1736,6 +1736,24 @@ abstract class AppLocalizations {
   /// **'Test URL'**
   String get testUrl;
 
+  /// No description provided for @startManagedPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'You don’t have any configs. Use our subscriptions?'**
+  String get startManagedPrompt;
+
+  /// No description provided for @continueAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueAction;
+
+  /// No description provided for @noConfigsAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No configs available. Add one in Configs and try again.'**
+  String get noConfigsAvailable;
+
   /// No description provided for @connectManagedConfigs.
   ///
   /// In en, this message translates to:

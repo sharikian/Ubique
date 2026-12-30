@@ -850,6 +850,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get testUrl => 'テストURL';
 
   @override
+  String get startManagedPrompt => '設定がありません。提供中のサブスクリプションを使いますか？';
+
+  @override
+  String get continueAction => '続ける';
+
+  @override
+  String get noConfigsAvailable => '利用できる設定がありません。設定一覧に追加してから再試行してください。';
+
+  @override
   String get connectManagedConfigs => '設定に接続';
 
   @override
@@ -982,13 +991,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profilesSort => 'プロファイルの並べ替え';
 
   @override
-  String get configSwitchRoute => 'サーバーを切り替える';
-
-  @override
   String get start => '開始';
 
   @override
   String get autoSwitches => '切り替え';
+
+  @override
+  String get configSwitchRoute => 'サーバーを切り替える';
 
   @override
   String get runTime => '稼働時間';
